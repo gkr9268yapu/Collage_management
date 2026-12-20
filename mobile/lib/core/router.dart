@@ -1,0 +1,283 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import '../data/assignment_models.dart' show FileInfo;
+import '../features/files/file_viewer_screen.dart';
+import '../features/admin/course_screens.dart';
+import '../features/admin/people_screens.dart';
+import '../features/assignments/assignment_detail_screen.dart';
+import '../features/assignments/assignment_form_screen.dart';
+import '../features/assignments/assignment_providers.dart';
+import '../features/assignments/class_assignments_screen.dart';
+import '../features/assignments/discussion_screen.dart';
+import '../features/assignments/grade_screen.dart';
+import '../features/assignments/hand_in_screen.dart';
+import '../features/attendance/classes_screen.dart';
+import '../features/attendance/history_summary_screens.dart';
+import '../features/attendance/settings_screen.dart';
+import '../features/attendance/sheet_screen.dart';
+import '../features/attendance/student_screens.dart';
+import '../features/auth/auth_controller.dart';
+import '../features/course/course_screens.dart';
+import '../features/grades/admin_grade_screens.dart';
+import '../features/grades/grades_screens.dart';
+import '../features/grades/student_grades_view.dart';
+import '../features/announcements/announcement_screens.dart';
+import '../features/students/student_detail_screen.dart';
+import '../features/auth/change_password_screen.dart';
+import '../features/auth/login_screen.dart';
+import '../features/auth/splash_screen.dart';
+import '../features/home/coming_soon_screen.dart';
+import '../features/home/home_screen.dart';
+import '../features/notifications/notification_settings_screen.dart';
+import '../features/profile/edit_profile_screen.dart';
+import '../features/notifications/notifications_screen.dart';
+import '../features/search/my_teachers_screen.dart';
+import '../features/search/search_screen.dart';
+import '../features/profile/profile_screen.dart';
+
+/// Decides which screen is allowed, based on the login state:
+/// - still reading the saved session  -> splash
+/// - logged out                       -> login only
+/// - temporary password               -> "set your password" only
+/// - logged in                        -> everything except login
+/// - /admin/... screens                -> admins only (the server checks this too)
+/// - /attendance/class/... (taking)    -> teachers and admin only
+/// - creating/editing/marking work     -> teachers and admin only; handing in -> students only
+/// - /attendance/my/... (own marks)    -> students only
+/// What [redirectFor] looks at. The router re-checks only when this changes.
+Object redirectInputs(AuthState? auth) => switch (auth) {
+  LoggedIn(:final user) => (user.id, user.role, user.mustChangePassword),
+  LoggedOut() => 'out',
+  _ => 'loading',
+};
+
+String? redirectFor(AuthState auth, String location) {
+  switch (auth) {
+    case AuthLoading():
+      return location == '/splash' ? null : '/splash';
+    case LoggedOut():
+      return location == '/login' ? null : '/login';
+    case LoggedIn(:final user):
+      if (user.mustChangePassword) return location == '/set-password' ? null : '/set-password';
+      const authOnly = {'/login', '/splash', '/set-password'};
+      if (authOnly.contains(location)) return '/';
+      if (location.startsWith('/admin') && user.role != Role.admin) return '/';
+      if (location.startsWith('/attendance/class') && user.role == Role.student) return '/';
+      if (location.startsWith('/attendance/my') && user.role != Role.student) return '/';
+      final staffOnly =
+          location.startsWith('/submissions/') ||
+          location.endsWith('/edit') && location.startsWith('/assignments/') ||
+          RegExp(r'^/assignments/class/\d+/new$').hasMatch(location);
+      if (staffOnly && user.role == Role.student) return '/';
+      if (location.endsWith('/hand-in') && user.role != Role.student) return '/';
+      if (location.startsWith('/grades/class') && user.role == Role.student) return '/';
+      if (location.startsWith('/students/') && user.role == Role.student) return '/'; // staff only
+      if (location == '/my-teachers' && user.role != Role.student) return '/';
+      if ((location.startsWith('/grades/my') || location.startsWith('/course/my')) && user.role != Role.student) {
+        return '/';
+      }
+      return null;
+  }
+}
+
+/// Tiles that have real screens for every role.
+const tileRoutes = {
+  'attendances': '/attendance',
+  'assignments': '/assignments',
+  'grade': '/grades',
+  'course': '/course', // teachers and students (the admin's Course tile is the admin screen)
+  'announcement': '/announcements',
+};
+
+/// Admin tiles that already have real screens.
+const adminTileRoutes = {'students': '/admin/students', 'teachers': '/admin/teachers', 'course': '/admin/course'};
+
+int _id(GoRouterState s) => int.parse(s.pathParameters['id']!);
+
+final routerProvider = Provider<GoRouter>((ref) {
+  // Tell the router to re-check redirects when something they depend on changes (logged in or out,
+  // temporary password, role). Not for a new email or photo: a re-check then could undo a pop.
+  final authChanged = ValueNotifier<int>(0);
+  ref.listen(authControllerProvider, (before, now) {
+    if (redirectInputs(before) != redirectInputs(now)) authChanged.value++;
+  });
+  ref.onDispose(authChanged.dispose);
+
+  final router = GoRouter(
+    initialLocation: '/',
+    refreshListenable: authChanged,
+    redirect: (context, state) => redirectFor(ref.read(authControllerProvider), state.matchedLocation),
+    routes: [
+      GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
+      GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+      GoRoute(path: '/set-password', builder: (_, _) => const ChangePasswordScreen(forced: true)),
+      GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
+      GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
+      GoRoute(path: '/search', builder: (_, _) => const SearchScreen()),
+      GoRoute(
+        path: '/file/:id',
+        builder: (_, s) => FileViewerScreen(
+          file: FileInfo(
+            int.parse(s.pathParameters['id']!),
+            s.uri.queryParameters['name'] ?? 'File',
+            s.uri.queryParameters['type'] ?? '',
+            int.tryParse(s.uri.queryParameters['size'] ?? '') ?? 0,
+          ),
+        ),
+      ),
+      GoRoute(path: '/my-teachers', builder: (_, _) => const MyTeachersScreen()),
+      GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
+      GoRoute(path: '/settings/notifications', builder: (_, _) => const NotificationSettingsScreen()),
+      GoRoute(path: '/profile/password', builder: (_, _) => const ChangePasswordScreen()),
+      GoRoute(path: '/profile/edit', builder: (_, _) => const EditProfileScreen()),
+      GoRoute(
+        path: '/feature/:key',
+        // tiles that are built open their real screens
+        redirect: (_, state) {
+          final key = state.pathParameters['key'];
+          final auth = ref.read(authControllerProvider);
+          final role = auth is LoggedIn ? auth.user.role : null;
+          if (role == Role.student && key == 'teachers') return '/my-teachers';
+          return (role == Role.admin ? adminTileRoutes[key] : null) ?? tileRoutes[key];
+        },
+        builder: (_, state) => ComingSoonScreen(tileKey: state.pathParameters['key']!),
+      ),
+      for (final role in [Role.student, Role.teacher]) ...[
+        GoRoute(
+          path: peoplePath(role),
+          builder: (_, _) => PeopleListScreen(role: role),
+        ),
+        GoRoute(
+          path: '${peoplePath(role)}/new',
+          builder: (_, _) => PersonFormScreen(role: role),
+        ),
+        GoRoute(
+          path: '${peoplePath(role)}/:id',
+          builder: (_, s) => PersonDetailScreen(role: role, id: _id(s)),
+        ),
+        GoRoute(
+          path: '${peoplePath(role)}/:id/edit',
+          builder: (_, s) => PersonFormScreen(role: role, id: _id(s)),
+        ),
+      ],
+      GoRoute(path: '/assignments', builder: (_, _) => const AssignmentsHomeScreen()),
+      GoRoute(
+        path: '/assignments/class/:id',
+        builder: (_, s) => ClassAssignmentsScreen(offeringId: _id(s)),
+      ),
+      GoRoute(
+        path: '/assignments/class/:id/new',
+        builder: (_, s) =>
+            AssignmentFormScreen(offeringId: _id(s), week: int.tryParse(s.uri.queryParameters['week'] ?? '')),
+      ),
+      GoRoute(
+        path: '/assignments/:id',
+        builder: (_, s) => AssignmentDetailScreen(id: _id(s)),
+      ),
+      GoRoute(
+        path: '/assignments/:id/edit',
+        builder: (_, s) => _EditAssignment(id: _id(s)),
+      ),
+      GoRoute(
+        path: '/assignments/:id/hand-in',
+        builder: (_, s) => HandInScreen(assignmentId: _id(s)),
+      ),
+      GoRoute(
+        path: '/assignments/:id/discussion',
+        builder: (_, s) => DiscussionScreen(assignmentId: _id(s)),
+      ),
+      GoRoute(
+        path: '/submissions/:id',
+        builder: (_, s) => GradeScreen(submissionId: _id(s)),
+      ),
+      GoRoute(
+        path: '/students/:id',
+        builder: (_, s) => StudentDetailScreen(studentId: _id(s)),
+      ),
+      GoRoute(path: '/announcements', builder: (_, _) => const AnnouncementHomeScreen()),
+      GoRoute(
+        path: '/announcements/subject/:id',
+        builder: (_, s) =>
+            SubjectChatsScreen(subjectId: _id(s), sessionId: int.tryParse(s.uri.queryParameters['session'] ?? '')),
+      ),
+      GoRoute(
+        path: '/announcements/chat/:id',
+        builder: (_, s) => ChatScreen(offeringId: _id(s)),
+      ),
+      GoRoute(
+        path: '/announcements/chat/:id/poll',
+        builder: (_, s) => NewPollScreen(offeringId: _id(s)),
+      ),
+      GoRoute(path: '/grades', builder: (_, _) => const GradeHomeScreen()),
+      GoRoute(
+        path: '/grades/my/:id',
+        builder: (_, s) => MyClassGradesScreen(offeringId: _id(s)),
+      ),
+      GoRoute(
+        path: '/grades/class/:id',
+        builder: (_, s) => GradebookScreen(offeringId: _id(s)),
+      ),
+      GoRoute(
+        path: '/grades/class/:id/enter/:part',
+        builder: (_, s) => EnterMarksScreen(offeringId: _id(s), componentId: int.parse(s.pathParameters['part']!)),
+      ),
+      GoRoute(
+        path: '/grades/class/:id/student/:student',
+        builder: (_, s) =>
+            StaffStudentGradesScreen(offeringId: _id(s), studentId: int.parse(s.pathParameters['student']!)),
+      ),
+      GoRoute(path: '/course', builder: (_, _) => const CourseHomeScreen()),
+      GoRoute(
+        path: '/course/my/:id',
+        builder: (_, s) => MyCourseScreen(offeringId: _id(s)),
+      ),
+      GoRoute(
+        path: '/admin/subjects/:id/parts',
+        builder: (_, s) => SubjectPartsScreen(subjectId: _id(s), subjectName: s.uri.queryParameters['name']),
+      ),
+      GoRoute(path: '/admin/grade-scale', builder: (_, _) => const GradeScaleScreen()),
+      GoRoute(path: '/attendance', builder: (_, _) => const AttendanceHomeScreen()),
+      GoRoute(path: '/attendance/class/:id', builder: (_, s) => sheetFromRoute(_id(s), s.uri.queryParameters['date'])),
+      GoRoute(
+        path: '/attendance/class/:id/history',
+        builder: (_, s) => AttendanceHistoryScreen(offeringId: _id(s), pick: s.uri.queryParameters['pick'] == '1'),
+      ),
+      GoRoute(
+        path: '/attendance/class/:id/summary',
+        builder: (_, s) => AttendanceSummaryScreen(offeringId: _id(s)),
+      ),
+      GoRoute(
+        path: '/attendance/my/:id',
+        builder: (_, s) => MyClassScreen(offeringId: _id(s)),
+      ),
+      GoRoute(path: '/admin/attendance-settings', builder: (_, _) => const AttendanceSettingsScreen()),
+      GoRoute(path: '/admin/course', builder: (_, _) => const CourseAdminScreen()),
+      GoRoute(
+        path: '/admin/programs/:id',
+        builder: (_, s) => ProgramScreen(id: _id(s)),
+      ),
+      GoRoute(
+        path: '/admin/classes/:id',
+        builder: (_, s) => OfferingScreen(id: _id(s)),
+      ),
+    ],
+  );
+  ref.onDispose(router.dispose);
+  return router;
+});
+
+/// The edit form needs the class id: read it from the assignment first.
+class _EditAssignment extends ConsumerWidget {
+  const _EditAssignment({required this.id});
+  final int id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final a = ref.watch(assignmentProvider(id)).value;
+    if (a == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    return AssignmentFormScreen(offeringId: a.offeringId, assignmentId: id);
+  }
+}

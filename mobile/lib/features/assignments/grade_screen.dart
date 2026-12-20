@@ -1,0 +1,193 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/assignment_models.dart';
+import '../admin/admin_common.dart';
+import 'assignment_providers.dart';
+import 'assignment_widgets.dart';
+import 'discussion_screen.dart' show ReplyTile;
+
+/// Teachers / admin: read one student's work, give marks and feedback.
+/// The late penalty is cut automatically; it can be removed with a reason.
+class GradeScreen extends ConsumerStatefulWidget {
+  const GradeScreen({super.key, required this.submissionId});
+  final int submissionId;
+
+  @override
+  ConsumerState<GradeScreen> createState() => _GradeScreenState();
+}
+
+class _GradeScreenState extends ConsumerState<GradeScreen> {
+  final _marks = TextEditingController();
+  final _feedback = TextEditingController();
+  final _reason = TextEditingController();
+  bool _waive = false;
+  bool _filled = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _marks.dispose();
+    _feedback.dispose();
+    _reason.dispose();
+    super.dispose();
+  }
+
+  void _fill(Submission s) {
+    if (_filled) return;
+    _filled = true;
+    final r = s.result;
+    if (r.marks != null) _marks.text = marksText(r.marks!);
+    _feedback.text = r.feedback ?? '';
+    _waive = r.penaltyWaived;
+    _reason.text = r.waiveReason ?? '';
+  }
+
+  Future<void> _save(Submission s, Assignment a) async {
+    final marks = double.tryParse(_marks.text.trim());
+    if (marks == null || marks < 0 || marks > a.maxMarks) {
+      showMessage(context, 'Marks must be from 0 to ${marksText(a.maxMarks)}');
+      return;
+    }
+    if (_waive && _reason.text.trim().isEmpty) {
+      showMessage(context, 'Write the reason for removing the late penalty');
+      return;
+    }
+    setState(() => _saving = true);
+    final saved = await attempt(
+      context,
+      () => ref
+          .read(assignmentRepositoryProvider)
+          .grade(s.id, marks: marks, feedback: _feedback.text.trim(), waive: _waive, waiveReason: _reason.text.trim()),
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (saved == null) return;
+    refreshAssignment(ref, a);
+    showMessage(context, 'Marks saved: ${resultText(saved.result, a.maxMarks)}');
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = ref.watch(submissionProvider(widget.submissionId));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Mark')),
+      body: AsyncView(
+        value: value,
+        onRetry: () => ref.invalidate(submissionProvider(widget.submissionId)),
+        data: (s) {
+          final assignment = ref.watch(assignmentProvider(s.assignmentId));
+          return AsyncView(
+            value: assignment,
+            onRetry: () => ref.invalidate(assignmentProvider(s.assignmentId)),
+            data: (a) {
+              _fill(s);
+              return _body(context, s, a);
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, Submission s, Assignment a) {
+    final r = s.result;
+    final given = double.tryParse(_marks.text.trim());
+    final finalMarks = given == null ? null : finalAfterPenalty(given, r.lateDays, a.penaltyPerDay, waived: _waive);
+    final text = Theme.of(context).textTheme;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(s.student.fullName, style: text.titleLarge),
+        Text('${s.student.loginId} · ${a.kind.label}: ${a.title}'),
+        const SizedBox(height: 4),
+        Text(
+          'Handed in ${niceDateTime(r.submittedAt!)}'
+          '${r.lateDays > 0 ? ' · ${r.lateDays} day${r.lateDays == 1 ? '' : 's'} late' : ' · on time'}',
+          key: const Key('grade_when'),
+          style: TextStyle(color: r.lateDays > 0 ? Colors.orange.shade800 : null),
+        ),
+        const SizedBox(height: 12),
+        Section(
+          title: 'Answer',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if ((s.answerText ?? '').isEmpty) const Text('(no text)') else SelectableText(s.answerText!),
+              FileList(s.files),
+            ],
+          ),
+        ),
+        if (a.isDq) ...[
+          Section(
+            title: 'Replies to classmates (${s.repliesWritten.length})',
+            child: Column(
+              children: [
+                if (s.repliesWritten.isEmpty) const Text('No replies yet.'),
+                for (final reply in s.repliesWritten) ReplyTile(reply),
+              ],
+            ),
+          ),
+          Section(
+            title: 'Replies to this answer (${s.replies.length})',
+            child: Column(children: [for (final reply in s.replies) ReplyTile(reply)]),
+          ),
+        ],
+        const SizedBox(height: 8),
+        TextField(
+          key: const Key('grade_marks'),
+          controller: _marks,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+          decoration: InputDecoration(labelText: 'Marks (out of ${marksText(a.maxMarks)})'),
+          onChanged: (_) => setState(() {}),
+        ),
+        if (r.lateDays > 0) ...[
+          const SizedBox(height: 8),
+          SwitchListTile(
+            key: const Key('grade_waive'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Remove the late penalty'),
+            subtitle: Text(
+              '${r.lateDays} day${r.lateDays == 1 ? '' : 's'} late = '
+              '−${marksText((r.lateDays * a.penaltyPerDay).clamp(0, 100).toDouble())}%. Only for a genuine reason.',
+            ),
+            value: _waive,
+            onChanged: (v) => setState(() => _waive = v),
+          ),
+          if (_waive)
+            TextField(
+              key: const Key('grade_reason'),
+              controller: _reason,
+              maxLength: 255,
+              decoration: const InputDecoration(labelText: 'Reason (e.g. medical note)'),
+            ),
+        ],
+        if (finalMarks != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Final: ${marksText(finalMarks)} / ${marksText(a.maxMarks)}',
+              key: const Key('grade_final'),
+              style: text.titleMedium,
+            ),
+          ),
+        TextField(
+          key: const Key('grade_feedback'),
+          controller: _feedback,
+          minLines: 3,
+          maxLines: 8,
+          decoration: const InputDecoration(labelText: 'Feedback (the student sees it)', alignLabelWithHint: true),
+        ),
+        const SizedBox(height: 16),
+        FilledButton(
+          key: const Key('grade_save'),
+          onPressed: _saving ? null : () => _save(s, a),
+          child: const Text('Save marks'),
+        ),
+      ],
+    );
+  }
+}

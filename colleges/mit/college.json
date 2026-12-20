@@ -1,0 +1,68 @@
+{
+  "college": {
+    "name": "MIT College",
+    "short_name": "MIT",
+    "app_id": "com.mitcollege.app",
+    "color": "#1F3A6E",
+    "logo": null,
+    "header_logo": "mit-logo.png"
+  },
+  "server": {
+    "api_address": "http://10.0.2.2:8000",
+    "database": "mit_college"
+  },
+  "rules": {
+    "attendance_max_marks": 68,
+    "lp_weight": 1,
+    "late_streak_absent": 3,
+    "late_penalty_percent": 10,
+    "late_days": 3,
+    "past_edit_days": 7,
+    "weeks_per_session": 8,
+    "assignments_per_week": 1,
+    "dq_per_week_min": 2,
+    "dq_per_week_max": 3,
+    "session_days": 30
+  },
+  "letter_grades": [
+    {
+      "letter": "A",
+      "min_percent": 90,
+      "points": 4.0,
+      "description": "The student exceeded expectations; worked above what is required."
+    },
+    {
+      "letter": "B",
+      "min_percent": 80,
+      "points": 3.0,
+      "description": "The student met all expectations as specified for the class very well."
+    },
+    {
+      "letter": "C",
+      "min_percent": 70,
+      "points": 2.0,
+      "description": "The student met minimum class requirements satisfactorily."
+    },
+    {
+      "letter": "D",
+      "min_percent": 60,
+      "points": 1.0,
+      "description": "The student met minimum requirements poorly."
+    },
+    {
+      "letter": "F",
+      "min_percent": 0,
+      "points": 0.0,
+      "description": "The student failed to meet minimum requirements."
+    }
+  ],
+  "programs": [],
+  "import_columns": {
+    "student_no": [
+      "Roll No"
+    ],
+    "full_name": [
+      "Student Name"
+    ]
+  }
+}

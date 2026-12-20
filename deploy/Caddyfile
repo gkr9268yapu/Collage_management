@@ -1,0 +1,10 @@
+# Caddy: the front door. It gets and renews the free https certificate for DOMAIN by itself
+# (the domain's DNS must point at this server, and ports 80 + 443 must be open).
+{$DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 60MB # 5 files x 10 MB per answer, plus the text
+	}
+	reverse_proxy api:8000
+	header -Server
+}

@@ -1,0 +1,531 @@
+"""Assignment and DQ rules (checked on the server, every time).
+
+Who sees what
+- Teacher: only classes assigned to them (app.core.access). Admin: every class.
+- Student: only PUBLISHED assignments of classes they are enrolled in; only their own work.
+  DQ (discussion): classmates' answers only after posting their own.
+
+Dates and the late rule (this college)
+- due_at: on time until then.  end_at: submitting closes (default due_at + late_days).
+- Each started day after due_at cuts late_penalty_percent % (10) of the mark the teacher gives:
+  95 / 100 two days late -> 95 - 20 % = 76. The teacher or admin can remove the penalty with a
+  reason. Students can change their answer until the due date (if not marked yet); after the due
+  date a first answer can still be handed in (late) until the end date.
+
+Changing things
+- Teacher: while the class's session is current. Admin: always.
+- An assignment with submissions can't be deleted or turned back into a draft.
+
+Work sent outside the app (e.g. WhatsApp)
+- The teacher/admin can type a mark for a student who handed in nothing in the app. It is saved as
+  a submission with outside_app = true: no late penalty, and it is NOT a DQ post (it does not open
+  classmates' answers for that student).
+"""
+import math
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from fastapi import HTTPException, UploadFile, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.access import get_offering_for_user
+from app.core.config import get_settings
+from app.core.database import utcnow
+from app.models import (
+    Assignment,
+    AssignmentQuestion,
+    ClassOffering,
+    DiscussionReply,
+    StoredFile,
+    Submission,
+    User,
+)
+from app.schemas.assignments import (
+    AssignmentIn,
+    AssignmentOut,
+    AssignmentUpdate,
+    Counts,
+    FileOut,
+    GradeIn,
+    PersonOut,
+    ReplyOut,
+    Result,
+    RosterRow,
+    RulesOut,
+    SubmissionOut,
+)
+from app.services.attendance import roster
+from app.services.settings import get_float, get_int
+
+ALLOWED_EXTENSIONS = {".pdf", ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx", ".txt",
+                      ".jpg", ".jpeg", ".png", ".heic", ".zip"}
+MAX_FILES = 5
+
+# The type we store and send back is decided here from the extension, never taken from the phone.
+MIME_TYPES = {
+    ".pdf": "application/pdf", ".doc": "application/msword", ".xls": "application/vnd.ms-excel",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".txt": "text/plain", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+    ".heic": "image/heic", ".zip": "application/zip",
+}
+_OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # old Word / Excel / PowerPoint
+_ZIP = (b"PK\x03\x04", b"PK\x05\x06")  # zip, and the new Office files (they are zips)
+
+
+def content_matches(ext: str, data: bytes) -> bool:
+    """Does the file really look like its extension? (stops e.g. a program renamed to .pdf)"""
+    if ext == ".pdf":
+        return data.startswith(b"%PDF")
+    if ext in (".doc", ".xls", ".ppt"):
+        return data.startswith(_OLE)
+    if ext in (".docx", ".xlsx", ".pptx", ".zip"):
+        return data.startswith(_ZIP)
+    if ext in (".jpg", ".jpeg"):
+        return data.startswith(b"\xff\xd8\xff")
+    if ext == ".png":
+        return data.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext == ".heic":
+        return data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"mif1", b"msf1", b"hevc", b"heim")
+    if ext == ".txt":
+        return b"\x00" not in data[:8192]  # text has no zero bytes
+    return False
+
+
+def now() -> datetime:
+    """UTC now (tests replace this)."""
+    return utcnow()
+
+
+def to_utc(moment: datetime | None) -> datetime | None:
+    if moment is None:
+        return None
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(UTC).replace(tzinfo=None)
+    return moment.replace(microsecond=0)
+
+
+def _error(code: int, message: str) -> HTTPException:
+    return HTTPException(code, message)
+
+
+# ---------- finding things the user may see ----------
+def get_assignment(db: Session, user: User, assignment_id: int) -> tuple[Assignment, ClassOffering]:
+    a = db.get(Assignment, assignment_id)
+    if a is None:
+        raise _error(status.HTTP_404_NOT_FOUND, "Assignment not found")
+    offering = get_offering_for_user(db, user, a.class_offering_id)  # 403 if not your class
+    if user.role == "student" and a.published_at is None:
+        raise _error(status.HTTP_404_NOT_FOUND, "Assignment not found")  # drafts don't exist for students
+    return a, offering
+
+
+def get_submission(db: Session, user: User, submission_id: int) -> tuple[Submission, Assignment, ClassOffering]:
+    sub = db.get(Submission, submission_id)
+    if sub is None:
+        raise _error(status.HTTP_404_NOT_FOUND, "Submission not found")
+    a, offering = get_assignment(db, user, sub.assignment_id)
+    if user.role == "student" and sub.student_id != user.id:
+        raise _error(status.HTTP_403_FORBIDDEN, "You can only open your own work")
+    return sub, a, offering
+
+
+def db_submission_for_reply(db: Session, user: User, submission_id: int) -> Submission:
+    """A DQ answer to reply to. (Who may reply is checked in add_reply.)"""
+    sub = db.get(Submission, submission_id)
+    if sub is None:
+        raise _error(status.HTTP_404_NOT_FOUND, "Answer not found")
+    return sub
+
+
+def require_staff_can_change(user: User, offering: ClassOffering) -> None:
+    if user.role == "student":
+        raise _error(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    if user.role == "teacher" and offering.academic_session.status != "current":
+        raise _error(status.HTTP_403_FORBIDDEN,
+                     f"This session is {offering.academic_session.status}; only the admin can change it")
+
+
+# ---------- the late rule ----------
+def late_days(a: Assignment, submitted_at: datetime | None) -> int:
+    """0 = on time. Each started 24 hours after the due time is one late day."""
+    if submitted_at is None or a.due_at is None or submitted_at <= a.due_at:
+        return 0
+    return math.ceil((submitted_at - a.due_at).total_seconds() / 86400)
+
+
+def result_of(db: Session, a: Assignment, sub: Submission | None) -> Result:
+    if sub is None:
+        return Result(status="missing")
+    days = 0 if sub.outside_app else late_days(a, sub.submitted_at)
+    percent = 0.0 if sub.penalty_waived or sub.outside_app else min(100.0, days * get_float(db, "late_penalty_percent", 10))
+    marks = float(sub.marks) if sub.marks is not None else None
+    final = None if marks is None else round(max(0.0, marks * (1 - percent / 100)), 2)
+    return Result(
+        status=sub.status, submitted_at=sub.submitted_at, late_days=days, marks=marks,
+        penalty_percent=percent, penalty_waived=sub.penalty_waived, waive_reason=sub.waive_reason,
+        final_marks=final, feedback=sub.feedback, outside_app=sub.outside_app,
+    )
+
+
+def is_open(a: Assignment, offering: ClassOffering) -> bool:
+    """Can students hand in now?"""
+    return (a.published_at is not None and offering.academic_session.status == "current"
+            and (a.end_at is None or now() <= a.end_at))
+
+
+# ---------- output ----------
+def person(u: User) -> PersonOut:
+    return PersonOut(id=u.id, login_id=u.login_id, full_name=u.full_name, role=u.role, photo_id=u.photo_id)
+
+
+def file_out(f: StoredFile) -> FileOut:
+    return FileOut(id=f.id, name=f.original_name, mime_type=f.mime_type, size_bytes=f.size_bytes)
+
+
+def reply_out(r: DiscussionReply) -> ReplyOut:
+    return ReplyOut(id=r.id, submission_id=r.submission_id, author=person(r.author), body=r.body,
+                    created_at=r.created_at)
+
+
+def _submissions(db: Session, a: Assignment) -> list[Submission]:
+    return list(db.scalars(select(Submission).where(Submission.assignment_id == a.id)))
+
+
+def _mine(db: Session, a: Assignment, student: User) -> Submission | None:
+    return db.scalar(select(Submission).where(Submission.assignment_id == a.id, Submission.student_id == student.id))
+
+
+def _posted(db: Session, a: Assignment, student: User) -> bool:
+    """Has the student handed in through the app (an outside-app mark is not a post)?"""
+    sub = _mine(db, a, student)
+    return sub is not None and not sub.outside_app
+
+
+def assignment_out(db: Session, user: User, a: Assignment, offering: ClassOffering) -> AssignmentOut:
+    out = AssignmentOut(
+        id=a.id, offering_id=a.class_offering_id, kind=a.kind, week_no=a.week_no, title=a.title,
+        description=a.description, max_marks=float(a.max_marks), due_at=a.due_at, end_at=a.end_at,
+        published=a.published_at is not None, questions=[q.question_text for q in a.questions],
+        now=now(), open=is_open(a, offering), penalty_per_day=get_float(db, "late_penalty_percent", 10),
+    )
+    if user.role == "student":
+        out.mine = result_of(db, a, _mine(db, a, user))
+    else:
+        subs = _submissions(db, a)
+        out.counts = Counts(
+            students=len(roster(db, offering)),
+            submitted=len(subs),
+            late=sum(1 for s in subs if not s.outside_app and late_days(a, s.submitted_at) > 0),
+            graded=sum(1 for s in subs if s.marks is not None),
+        )
+    return out
+
+
+def submission_out(db: Session, user: User, sub: Submission, a: Assignment) -> SubmissionOut:
+    out = SubmissionOut(
+        id=sub.id, assignment_id=a.id, student=person(sub.student), answer_text=sub.answer_text,
+        files=[file_out(f) for f in sub.files], result=result_of(db, a, sub),
+    )
+    if a.kind == "discussion":
+        out.replies = [reply_out(r) for r in sub.replies if r.deleted_at is None]
+        if user.role != "student":  # for marking the DQ: what this student wrote to classmates
+            written = db.scalars(
+                select(DiscussionReply)
+                .join(Submission, Submission.id == DiscussionReply.submission_id)
+                .where(Submission.assignment_id == a.id, DiscussionReply.author_id == sub.student_id,
+                       DiscussionReply.deleted_at.is_(None))
+                .order_by(DiscussionReply.id)
+            )
+            out.replies_written = [reply_out(r) for r in written]
+    return out
+
+
+def rules(db: Session) -> RulesOut:
+    return RulesOut(
+        assignments_per_week=get_int(db, "assignments_per_week", 1),
+        dq_per_week_min=get_int(db, "dq_per_week_min", 2),
+        dq_per_week_max=get_int(db, "dq_per_week_max", 3),
+        late_penalty_percent=get_float(db, "late_penalty_percent", 10),
+        late_days=get_int(db, "late_days", 3),
+    )
+
+
+# ---------- teachers / admin: create, change, publish, delete ----------
+def list_for_class(db: Session, user: User, offering: ClassOffering) -> list[AssignmentOut]:
+    stmt = select(Assignment).where(Assignment.class_offering_id == offering.id)
+    if user.role == "student":
+        stmt = stmt.where(Assignment.published_at.is_not(None))
+    items = db.scalars(stmt.order_by(Assignment.week_no, Assignment.kind, Assignment.id)).all()
+    return [assignment_out(db, user, a, offering) for a in items]
+
+
+def _apply(db: Session, a: Assignment, body: AssignmentIn, offering: ClassOffering) -> None:
+    weeks = offering.academic_session.weeks
+    if body.week_no > weeks:
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, f"This session has {weeks} weeks")
+    due, end = to_utc(body.due_at), to_utc(body.end_at)
+    if due and not end:
+        end = due + timedelta(days=get_int(db, "late_days", 3))
+    a.kind, a.week_no, a.title, a.description = body.kind, body.week_no, body.title, body.description
+    a.max_marks, a.due_at, a.end_at = body.max_marks, due, end
+    if a.id is not None and a.questions:
+        a.questions.clear()  # remove the old questions first (question numbers must stay unique)
+        db.flush()
+    a.questions = [AssignmentQuestion(order_no=i + 1, question_text=q.strip()) for i, q in enumerate(body.questions)]
+
+
+def create(db: Session, user: User, offering: ClassOffering, body: AssignmentIn) -> Assignment:
+    require_staff_can_change(user, offering)
+    a = Assignment(class_offering_id=offering.id, created_by=user.id)
+    _apply(db, a, body, offering)
+    a.published_at = now() if body.publish else None
+    db.add(a)
+    db.commit()
+    return a
+
+
+def update(db: Session, user: User, a: Assignment, offering: ClassOffering, body: AssignmentUpdate) -> Assignment:
+    require_staff_can_change(user, offering)
+    subs = _submissions(db, a)
+    given = [s.marks for s in subs if s.marks is not None]
+    if given and body.max_marks < max(given):
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                     f"Max marks can't be lower than a mark already given ({max(given):g})")
+    if subs and body.kind != a.kind:
+        raise _error(status.HTTP_409_CONFLICT, "Students have answered: it can't change between assignment and DQ")
+    _apply(db, a, body, offering)
+    if body.publish is not None:
+        _set_published(a, body.publish, has_submissions=bool(subs))
+    db.commit()
+    return a
+
+
+def _set_published(a: Assignment, publish: bool, *, has_submissions: bool) -> None:
+    if publish and a.published_at is None:
+        a.published_at = now()
+    elif not publish and a.published_at is not None:
+        if has_submissions:
+            raise _error(status.HTTP_409_CONFLICT, "Students have answered: it can't go back to draft")
+        a.published_at = None
+
+
+def set_published(db: Session, user: User, a: Assignment, offering: ClassOffering, publish: bool) -> Assignment:
+    require_staff_can_change(user, offering)
+    _set_published(a, publish, has_submissions=bool(_submissions(db, a)))
+    db.commit()
+    return a
+
+
+def delete(db: Session, user: User, a: Assignment, offering: ClassOffering) -> None:
+    require_staff_can_change(user, offering)
+    if _submissions(db, a):
+        raise _error(status.HTTP_409_CONFLICT, "Students have answered: it can't be deleted")
+    db.delete(a)
+    db.commit()
+
+
+# ---------- teachers / admin: submissions and marking ----------
+def roster_rows(db: Session, a: Assignment, offering: ClassOffering) -> list[RosterRow]:
+    subs = {s.student_id: s for s in _submissions(db, a)}
+    current = roster(db, offering)
+    known = {u.id for u in current}
+    left = [s.student for sid, s in subs.items() if sid not in known]
+    people = [(u, True) for u in current] + [(u, False) for u in sorted(left, key=lambda u: u.login_id)]
+    return [
+        RosterRow(student=person(u), enrolled=enrolled, submission_id=subs[u.id].id if u.id in subs else None,
+                  result=result_of(db, a, subs.get(u.id)))
+        for u, enrolled in people
+    ]
+
+
+def grade(db: Session, user: User, sub: Submission, a: Assignment, offering: ClassOffering, body: GradeIn) -> Submission:
+    require_staff_can_change(user, offering)
+    if body.marks > a.max_marks:
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Marks can't be more than {a.max_marks:g}")
+    sub.marks = body.marks
+    sub.feedback = (body.feedback or "").strip() or None
+    sub.penalty_waived = body.waive_penalty
+    sub.waive_reason = body.waive_reason.strip() if body.waive_penalty else None
+    sub.waived_by = user.id if body.waive_penalty else None
+    sub.status = "graded"
+    sub.graded_by = user.id
+    sub.graded_at = now()
+    db.commit()
+    return sub
+
+
+def grade_student(db: Session, user: User, a: Assignment, offering: ClassOffering, student_id: int,
+                  body: GradeIn) -> Submission:
+    """Mark one student from the class list. If they handed in nothing in the app, the mark is
+    for work sent outside the app (no late penalty)."""
+    require_staff_can_change(user, offering)
+    if student_id not in {u.id for u in roster(db, offering)}:
+        raise _error(status.HTTP_404_NOT_FOUND, "This student is not in the class")
+    sub = db.scalar(select(Submission).where(Submission.assignment_id == a.id, Submission.student_id == student_id))
+    if sub is None:
+        if a.published_at is None:
+            raise _error(status.HTTP_409_CONFLICT, "Publish it first")
+        sub = Submission(assignment_id=a.id, student_id=student_id, outside_app=True, submitted_at=now(),
+                         status="graded")
+        db.add(sub)
+        db.flush()
+        body = body.model_copy(update={"waive_penalty": False, "waive_reason": None})
+    return grade(db, user, sub, a, offering, body)
+
+
+def clear_outside_mark(db: Session, user: User, a: Assignment, offering: ClassOffering, student_id: int) -> None:
+    """Remove a mark typed for outside work (the student shows blank again)."""
+    require_staff_can_change(user, offering)
+    sub = db.scalar(select(Submission).where(Submission.assignment_id == a.id, Submission.student_id == student_id))
+    if sub is None or not sub.outside_app:
+        raise _error(status.HTTP_404_NOT_FOUND, "There is no outside-app mark to remove")
+    db.delete(sub)
+    db.commit()
+
+
+# ---------- students: hand in ----------
+def save_file(user: User, upload: UploadFile) -> StoredFile:
+    settings = get_settings()
+    name = Path(upload.filename or "file").name
+    ext = Path(name).suffix.lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                     f"{name}: this kind of file is not allowed (use PDF, Word, PowerPoint, Excel, text, photos or zip)")
+    data = upload.file.read(settings.max_upload_bytes + 1)
+    if len(data) > settings.max_upload_bytes:
+        raise _error(status.HTTP_413_CONTENT_TOO_LARGE, f"{name} is bigger than 10 MB")
+    if not data:
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{name} is empty")
+    if not content_matches(ext, data):
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                     f"{name} does not look like a real {ext[1:].upper()} file. Save it again and retry.")
+    stamp = now()
+    relative = Path(f"{stamp:%Y}") / f"{stamp:%m}" / f"{uuid.uuid4().hex}{ext}"
+    target = settings.upload_dir / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    mime = MIME_TYPES[ext]
+    return StoredFile(uploaded_by=user.id, storage_path=relative.as_posix(), original_name=name[:255],
+                      mime_type=mime[:100], size_bytes=len(data))
+
+
+def hand_in(db: Session, student: User, a: Assignment, offering: ClassOffering, answer_text: str | None,
+            uploads: list[UploadFile], keep_file_ids: list[int]) -> Submission:
+    if offering.academic_session.status != "current":
+        raise _error(status.HTTP_403_FORBIDDEN, "This session has finished")
+    moment = now()
+    if a.end_at is not None and moment > a.end_at:
+        raise _error(status.HTTP_403_FORBIDDEN, "Submitting is closed (the end date has passed)")
+    sub = _mine(db, a, student)
+    if sub is not None:
+        if sub.marks is not None:
+            raise _error(status.HTTP_409_CONFLICT, "Your work is already marked; it can't be changed")
+        if a.due_at is not None and moment > a.due_at:
+            raise _error(status.HTTP_409_CONFLICT, "You can change your answer only until the due date")
+
+    text = (answer_text or "").strip() or None
+    kept = [f for f in (sub.files if sub else []) if f.id in set(keep_file_ids)]
+    if len(kept) + len(uploads) > MAX_FILES:
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, f"At most {MAX_FILES} files")
+    if text is None and not kept and not uploads:
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, "Write an answer or attach a file")
+    if a.kind == "discussion" and text is None:
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, "A DQ needs a written answer")
+    if text and len(text) > 50000:
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, "The answer is too long (50 000 characters at most)")
+
+    new_files = [save_file(student, u) for u in uploads]
+    if sub is None:
+        sub = Submission(assignment_id=a.id, student_id=student.id)
+        db.add(sub)
+    sub.answer_text = text
+    sub.submitted_at = moment
+    sub.status = "late" if late_days(a, moment) > 0 else "submitted"
+    sub.files = kept + new_files
+    db.commit()
+    db.refresh(sub)
+    return sub
+
+
+# ---------- DQ forum ----------
+def forum(db: Session, user: User, a: Assignment) -> list[SubmissionOut]:
+    if a.kind != "discussion":
+        raise _error(status.HTTP_404_NOT_FOUND, "This is not a DQ")
+    if user.role == "student" and not _posted(db, a, user):
+        raise _error(status.HTTP_403_FORBIDDEN, "Post your answer first to see your classmates' answers")
+    posts = sorted((s for s in _submissions(db, a) if not s.outside_app), key=lambda s: s.submitted_at)
+    out = []
+    for s in posts:
+        item = submission_out(db, user, s, a)
+        if user.role == "student" and s.student_id != user.id:
+            item.result = Result(status=s.status if s.status != "graded" else "submitted",
+                                 submitted_at=s.submitted_at)  # classmates' marks stay private
+        out.append(item)
+    return out
+
+
+def add_reply(db: Session, user: User, sub: Submission, a: Assignment, offering: ClassOffering, body: str) -> DiscussionReply:
+    if a.kind != "discussion":
+        raise _error(status.HTTP_404_NOT_FOUND, "This is not a DQ")
+    if user.role == "student":
+        if not _posted(db, a, user):
+            raise _error(status.HTTP_403_FORBIDDEN, "Post your answer first")
+        if not is_open(a, offering):
+            raise _error(status.HTTP_403_FORBIDDEN, "This DQ is closed")
+    else:
+        require_staff_can_change(user, offering)
+    reply = DiscussionReply(submission_id=sub.id, author_id=user.id, body=body.strip())
+    db.add(reply)
+    db.commit()
+    db.refresh(reply)
+    return reply
+
+
+def delete_reply(db: Session, user: User, reply_id: int) -> None:
+    reply = db.get(DiscussionReply, reply_id)
+    if reply is None or reply.deleted_at is not None:
+        raise _error(status.HTTP_404_NOT_FOUND, "Reply not found")
+    sub = db.get(Submission, reply.submission_id)
+    _, offering = get_assignment(db, user, sub.assignment_id)  # 403 if not your class
+    if reply.author_id != user.id:
+        if user.role == "student":
+            raise _error(status.HTTP_403_FORBIDDEN, "You can only remove your own replies")
+        require_staff_can_change(user, offering)
+    reply.deleted_at = now()
+    db.commit()
+
+
+# ---------- downloading a file ----------
+def readable_file(db: Session, user: User, file_id: int) -> tuple[StoredFile, Path]:
+    """The uploader, teachers/admin of the class, (DQ) classmates who have posted, and
+    (announcements) anyone in the class chat the file was sent to."""
+    f = db.get(StoredFile, file_id)
+    if f is None:
+        raise _error(status.HTTP_404_NOT_FOUND, "File not found")
+    allowed = user.role == "admin" or f.uploaded_by == user.id
+    if not allowed:
+        subs = db.scalars(select(Submission).where(Submission.files.any(StoredFile.id == f.id))).all()
+        for sub in subs:
+            try:
+                a, _ = get_assignment(db, user, sub.assignment_id)
+            except HTTPException:
+                continue
+            if user.role == "teacher" or (a.kind == "discussion" and _posted(db, a, user)):
+                allowed = True
+                break
+    if not allowed:
+        from app.services.announcements import chat_file_readable  # (here to avoid a circular import)
+
+        allowed = chat_file_readable(db, user, f.id)
+    if not allowed:
+        raise _error(status.HTTP_403_FORBIDDEN, "You do not have access to this file")
+    path = get_settings().upload_dir / f.storage_path
+    if not path.is_file():
+        raise _error(status.HTTP_404_NOT_FOUND, "The file is missing on the server")
+    return f, path
+

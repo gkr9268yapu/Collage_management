@@ -1,0 +1,28 @@
+# Backend packages (pinned so everyone gets the same versions).
+# Install: .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+fastapi==0.168.1             # web framework
+uvicorn[standard]==0.57.0    # server that runs FastAPI
+SQLAlchemy==2.1.10           # talks to the database from Python
+PyMySQL==1.2.4               # MySQL driver
+cryptography==51.0.1         # needed by PyMySQL for MySQL 8 login
+alembic==1.20.1              # database versions (migrations)
+pydantic-settings==2.16.4    # reads settings from .env
+email-validator==2.4.0       # checks e-mail addresses
+PyJWT==2.15.1                # login tokens
+pwdlib[argon2]==0.4.2        # password hashing (argon2)
+python-multipart==0.0.34     # file uploads (CSV import)
+openpyxl==3.1.5              # reads Excel .xlsx imports
+xlrd==2.0.2                  # reads old Excel .xls imports
+odfpy==1.4.1                 # reads LibreOffice / OpenDocument .ods imports
+
+# push notifications (Firebase): sign in with the key file, send over https
+google-auth==2.63.7
+requests==2.34.2
+httpx==0.29.0
+
+# tools (build_college.ps1)
+pillow==13.0.0               # makes the app icon from a college's logo
+
+# testing
+pytest==9.2.0
+xlwt==1.3.0                  # makes .xls files for the import tests

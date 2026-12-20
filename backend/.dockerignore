@@ -1,0 +1,8 @@
+# never copy secrets, local files or tests into the server image
+.env
+.venv/
+uploads/
+tests/
+**/__pycache__/
+*.pyc
+.pytest_cache/

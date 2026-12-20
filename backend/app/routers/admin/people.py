@@ -1,0 +1,176 @@
+"""Admin: teachers, students, and user accounts."""
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.deps import require_admin
+from app.core.security import generate_temporary_password, hash_password
+from app.models import StudentProfile, TeacherProfile, User
+from app.schemas.people import (
+    ActiveIn,
+    CreatedStudentOut,
+    CreatedTeacherOut,
+    DeleteResult,
+    ImportResult,
+    StudentCreate,
+    StudentOut,
+    StudentUpdate,
+    TeacherCreate,
+    TeacherOut,
+    TeacherUpdate,
+    TemporaryPasswordOut,
+)
+from app.services import people as svc
+from app.services.notify import forget_all_devices
+from app.services.table_import import MAX_IMPORT_BYTES
+
+router = APIRouter()
+
+
+def _get_user(db: Session, user_id: int, role: str | None = None) -> User:
+    user = db.get(User, user_id)
+    if user is None or (role is not None and user.role != role):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"{(role or 'user').capitalize()} not found")
+    return user
+
+
+def _search_stmt(role: str, profile, search, program_id, include_inactive, limit, offset):
+    stmt = select(User).join(profile, profile.user_id == User.id).where(User.role == role)
+    if search:
+        stmt = stmt.where(or_(
+            User.full_name.contains(search, autoescape=True),
+            User.login_id.contains(search, autoescape=True),
+            User.email.contains(search, autoescape=True),
+        ))
+    if program_id is not None:
+        stmt = stmt.where(profile.program_id == program_id)
+    if not include_inactive:
+        stmt = stmt.where(User.is_active.is_(True))
+    return stmt.order_by(User.full_name).limit(limit).offset(offset)
+
+
+# ---------- teachers ----------
+@router.get("/teachers", response_model=list[TeacherOut], tags=["admin: teachers"])
+def list_teachers(
+    search: str | None = Query(None, max_length=100),
+    program_id: int | None = None,
+    include_inactive: bool = False,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    stmt = _search_stmt("teacher", TeacherProfile, search, program_id, include_inactive, limit, offset)
+    return [svc.teacher_out(u) for u in db.scalars(stmt)]
+
+
+@router.post("/teachers", response_model=CreatedTeacherOut, status_code=201, tags=["admin: teachers"])
+def create_teacher(body: TeacherCreate, db: Session = Depends(get_db)):
+    user, temp = svc.create_teacher(db, body)
+    return CreatedTeacherOut(teacher=svc.teacher_out(user), temporary_password=temp,
+                             temporary_password_expires_at=user.temp_password_expires_at)
+
+
+@router.post("/teachers/import", response_model=ImportResult, status_code=201, tags=["admin: teachers"])
+def import_teachers(file: UploadFile = File(...), preview: bool = Query(False), db: Session = Depends(get_db)):
+    """Columns: employee_no, full_name, program_code (needed); email, phone, designation.
+    CSV, Excel (.xlsx/.xls), .ods or pasted rows. preview=true checks only and saves nothing."""
+    created, columns = svc.import_users(db, file.file.read(MAX_IMPORT_BYTES + 1), "teacher", preview)
+    return ImportResult(created=created, preview=preview, columns=columns)
+
+
+@router.get("/teachers/{user_id}", response_model=TeacherOut, tags=["admin: teachers"])
+def get_teacher(user_id: int, db: Session = Depends(get_db)):
+    return svc.teacher_out(_get_user(db, user_id, "teacher"))
+
+
+@router.put("/teachers/{user_id}", response_model=TeacherOut, tags=["admin: teachers"])
+def update_teacher(user_id: int, body: TeacherUpdate, db: Session = Depends(get_db)):
+    user = _get_user(db, user_id, "teacher")
+    return svc.teacher_out(svc.update_teacher(db, user, body.model_dump(exclude_unset=True)))
+
+
+@router.delete("/teachers/{user_id}", response_model=DeleteResult, tags=["admin: teachers"])
+def delete_teacher(user_id: int, db: Session = Depends(get_db)):
+    """Deletes the teacher, or deactivates them if they already have classes or records."""
+    return DeleteResult(result=svc.delete_or_deactivate_user(db, _get_user(db, user_id, "teacher")))
+
+
+# ---------- students ----------
+@router.get("/students", response_model=list[StudentOut], tags=["admin: students"])
+def list_students(
+    search: str | None = Query(None, max_length=100),
+    program_id: int | None = None,
+    section_id: int | None = None,
+    include_inactive: bool = False,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    stmt = _search_stmt("student", StudentProfile, search, program_id, include_inactive, limit, offset)
+    if section_id is not None:
+        stmt = stmt.where(StudentProfile.section_id == section_id)
+    return [svc.student_out(u) for u in db.scalars(stmt)]
+
+
+@router.post("/students", response_model=CreatedStudentOut, status_code=201, tags=["admin: students"])
+def create_student(body: StudentCreate, db: Session = Depends(get_db)):
+    user, temp = svc.create_student(db, body)
+    return CreatedStudentOut(student=svc.student_out(user), temporary_password=temp,
+                             temporary_password_expires_at=user.temp_password_expires_at)
+
+
+@router.post("/students/import", response_model=ImportResult, status_code=201, tags=["admin: students"])
+def import_students(file: UploadFile = File(...), preview: bool = Query(False), db: Session = Depends(get_db)):
+    """Columns: student_no, full_name, program_code (needed); email, phone, section_name, batch_year.
+    CSV, Excel (.xlsx/.xls), .ods or pasted rows. preview=true checks only and saves nothing."""
+    created, columns = svc.import_users(db, file.file.read(MAX_IMPORT_BYTES + 1), "student", preview)
+    return ImportResult(created=created, preview=preview, columns=columns)
+
+
+@router.get("/students/{user_id}", response_model=StudentOut, tags=["admin: students"])
+def get_student(user_id: int, db: Session = Depends(get_db)):
+    return svc.student_out(_get_user(db, user_id, "student"))
+
+
+@router.put("/students/{user_id}", response_model=StudentOut, tags=["admin: students"])
+def update_student(user_id: int, body: StudentUpdate, db: Session = Depends(get_db)):
+    user = _get_user(db, user_id, "student")
+    return svc.student_out(svc.update_student(db, user, body.model_dump(exclude_unset=True)))
+
+
+@router.delete("/students/{user_id}", response_model=DeleteResult, tags=["admin: students"])
+def delete_student(user_id: int, db: Session = Depends(get_db)):
+    """Deletes the student, or deactivates them if they are already enrolled or have records."""
+    return DeleteResult(result=svc.delete_or_deactivate_user(db, _get_user(db, user_id, "student")))
+
+
+# ---------- any user ----------
+@router.post("/users/{user_id}/reset-password", response_model=TemporaryPasswordOut, tags=["admin: users"])
+def reset_password(user_id: int, db: Session = Depends(get_db)):
+    """Gives the user a new temporary password and logs them out everywhere."""
+    user = _get_user(db, user_id)
+    temp = generate_temporary_password()
+    user.password_hash = hash_password(temp)
+    user.must_change_password = True
+    user.temp_password_expires_at = svc.temp_password_expiry(db)
+    user.failed_logins, user.locked_until = 0, None  # a reset also unlocks a locked login
+    svc.revoke_all_refresh_tokens(db, user.id)
+    forget_all_devices(db, user.id)  # and stops notifications on their phones
+    db.commit()
+    return TemporaryPasswordOut(temporary_password=temp, temporary_password_expires_at=user.temp_password_expires_at)
+
+
+@router.patch("/users/{user_id}/active", response_model=ActiveIn, tags=["admin: users"])
+def set_active(
+    user_id: int, body: ActiveIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)
+):
+    user = _get_user(db, user_id)
+    if user.id == admin.id and not body.is_active:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "You cannot deactivate your own account")
+    user.is_active = body.is_active
+    if not body.is_active:
+        svc.revoke_all_refresh_tokens(db, user.id)
+        forget_all_devices(db, user.id)
+    db.commit()
+    return ActiveIn(is_active=user.is_active)

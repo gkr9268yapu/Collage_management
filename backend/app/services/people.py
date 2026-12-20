@@ -1,0 +1,343 @@
+"""Creating, updating, importing and removing teachers and students."""
+from collections.abc import Iterable
+from datetime import datetime, timedelta
+
+from fastapi import HTTPException, status
+from pydantic import ValidationError
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.database import utcnow
+from app.core.security import generate_temporary_password, hash_password
+from app.models import Program, RefreshToken, Section, StudentProfile, TeacherProfile, User
+from app.schemas.auth import MeOut, StudentInfo, TeacherInfo
+from app.schemas.common import ProgramBrief, SectionBrief
+from app.schemas.people import (
+    ImportedUser,
+    StudentCreate,
+    StudentOut,
+    TeacherCreate,
+    TeacherOut,
+)
+from app.services import settings as settings_service
+from app.services.table_import import read_table
+
+
+
+def _http(code: int, detail) -> HTTPException:
+    return HTTPException(code, detail)
+
+
+# ---------- turning database rows into API answers ----------
+def teacher_out(user: User) -> TeacherOut:
+    p = user.teacher_profile
+    return TeacherOut(
+        id=user.id, login_id=user.login_id, employee_no=p.employee_no, full_name=user.full_name,
+        email=user.email, phone=user.phone,
+        program=ProgramBrief.model_validate(p.program) if p.program else None,
+        designation=p.designation,
+        is_active=user.is_active, must_change_password=user.must_change_password, photo_id=user.photo_id,
+    )
+
+
+def student_out(user: User) -> StudentOut:
+    p = user.student_profile
+    return StudentOut(
+        id=user.id, login_id=user.login_id, student_no=p.student_no, full_name=user.full_name,
+        email=user.email, phone=user.phone, program=ProgramBrief.model_validate(p.program),
+        section=SectionBrief.model_validate(p.section) if p.section else None,
+        batch_year=p.batch_year, date_of_birth=p.date_of_birth, guardian_name=p.guardian_name,
+        guardian_phone=p.guardian_phone, address=p.address,
+        is_active=user.is_active, must_change_password=user.must_change_password, photo_id=user.photo_id,
+    )
+
+
+def me_out(user: User) -> MeOut:
+    me = MeOut.model_validate(user)
+    if user.student_profile is not None:
+        me.student = StudentInfo.model_validate(user.student_profile)
+    if user.teacher_profile is not None:
+        me.teacher = TeacherInfo.model_validate(user.teacher_profile)
+    return me
+
+
+# ---------- checks ----------
+def check_program(db: Session, program_id: int | None) -> None:
+    if program_id is not None and db.get(Program, program_id) is None:
+        raise _http(status.HTTP_422_UNPROCESSABLE_CONTENT, "Program not found")
+
+
+def check_section_in_program(db: Session, section_id: int | None, program_id: int) -> None:
+    if section_id is None:
+        return
+    section = db.get(Section, section_id)
+    if section is None:
+        raise _http(status.HTTP_422_UNPROCESSABLE_CONTENT, "Section not found")
+    if section.program_id != program_id:
+        raise _http(status.HTTP_422_UNPROCESSABLE_CONTENT, "Section belongs to a different program")
+
+
+def _reject_nulls(changes: dict, required: Iterable[str]) -> None:
+    for key in required:
+        if key in changes and changes[key] is None:
+            raise _http(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{key} cannot be empty")
+
+
+def revoke_all_refresh_tokens(db: Session, user_id: int) -> None:
+    db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=utcnow())
+    )
+
+
+def _commit_user(db: Session) -> None:
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise _http(
+            status.HTTP_409_CONFLICT, "A user with this number, login ID or e-mail already exists"
+        ) from None
+
+
+# ---------- temporary passwords ----------
+def temp_password_expiry(db: Session) -> datetime:
+    """When a temporary password given now stops working (setting temp_password_days, default 7)."""
+    return utcnow() + timedelta(days=settings_service.get_int(db, "temp_password_days", 7))
+
+
+def temp_password_expired(user: User) -> bool:
+    """True if the user still has a temporary password and its time is over."""
+    return (user.must_change_password and user.temp_password_expires_at is not None
+            and utcnow() >= user.temp_password_expires_at)
+
+
+# ---------- create ----------
+def _new_user(role: str, login_id: str, data, temp_password: str, expires_at: datetime) -> User:
+    return User(
+        role=role, login_id=login_id, email=data.email, phone=data.phone,
+        full_name=data.full_name, password_hash=hash_password(temp_password),
+        must_change_password=True, temp_password_expires_at=expires_at, is_active=True,
+    )
+
+
+def create_teacher(db: Session, data: TeacherCreate) -> tuple[User, str]:
+    check_program(db, data.program_id)
+    temp = generate_temporary_password()
+    user = _new_user("teacher", data.employee_no, data, temp, temp_password_expiry(db))
+    user.teacher_profile = TeacherProfile(
+        employee_no=data.employee_no, program_id=data.program_id, designation=data.designation
+    )
+    db.add(user)
+    _commit_user(db)
+    db.refresh(user)
+    return user, temp
+
+
+def create_student(db: Session, data: StudentCreate) -> tuple[User, str]:
+    check_program(db, data.program_id)
+    check_section_in_program(db, data.section_id, data.program_id)
+    temp = generate_temporary_password()
+    user = _new_user("student", data.student_no, data, temp, temp_password_expiry(db))
+    user.student_profile = StudentProfile(
+        student_no=data.student_no, program_id=data.program_id, section_id=data.section_id,
+        batch_year=data.batch_year, date_of_birth=data.date_of_birth,
+        guardian_name=data.guardian_name, guardian_phone=data.guardian_phone, address=data.address,
+    )
+    db.add(user)
+    _commit_user(db)
+    db.refresh(user)
+    return user, temp
+
+
+# ---------- update ----------
+_USER_FIELDS = ("full_name", "email", "phone")
+
+
+def update_teacher(db: Session, user: User, changes: dict) -> User:
+    _reject_nulls(changes, ("employee_no", "full_name"))
+    if "program_id" in changes:
+        check_program(db, changes["program_id"])
+    profile = user.teacher_profile
+    for key, value in changes.items():
+        if key in _USER_FIELDS:
+            setattr(user, key, value)
+        elif key == "employee_no":
+            profile.employee_no = value
+            user.login_id = value  # login ID always equals the employee number
+        else:
+            setattr(profile, key, value)
+    _commit_user(db)
+    db.refresh(user)
+    return user
+
+
+def update_student(db: Session, user: User, changes: dict) -> User:
+    _reject_nulls(changes, ("student_no", "full_name", "program_id"))
+    profile = user.student_profile
+    program_id = changes.get("program_id", profile.program_id)
+    check_program(db, program_id)
+    section_id = changes.get("section_id", profile.section_id)
+    if "program_id" in changes and "section_id" not in changes and program_id != profile.program_id:
+        section_id = None  # old section belongs to the old program
+        changes["section_id"] = None
+    check_section_in_program(db, section_id, program_id)
+    for key, value in changes.items():
+        if key in _USER_FIELDS:
+            setattr(user, key, value)
+        elif key == "student_no":
+            profile.student_no = value
+            user.login_id = value  # login ID always equals the student number
+        else:
+            setattr(profile, key, value)
+    _commit_user(db)
+    db.refresh(user)
+    return user
+
+
+# ---------- delete ----------
+def delete_or_deactivate_user(db: Session, user: User) -> str:
+    """Delete the user. If they already have records (enrollments, attendance...),
+    the database refuses, and we deactivate them instead so no history is lost."""
+    user_id = user.id
+    try:
+        with db.begin_nested():
+            db.execute(delete(User).where(User.id == user_id))
+    except IntegrityError:
+        db.execute(update(User).where(User.id == user_id).values(is_active=False))
+        revoke_all_refresh_tokens(db, user_id)
+        db.commit()
+        return "deactivated"
+    db.commit()
+    db.expunge_all()
+    return "deleted"
+
+
+# ---------- import (CSV, Excel, ODS or pasted rows: see services/table_import.py) ----------
+TEACHER_COLUMNS = ["employee_no", "full_name", "email", "phone", "program_code", "designation"]
+STUDENT_COLUMNS = [
+    "student_no", "full_name", "email", "phone", "program_code", "section_name", "batch_year",
+]
+
+
+def _blank_to_none(row: dict, keys: Iterable[str]) -> dict:
+    return {k: (row.get(k) or None) for k in keys}
+
+
+def _validation_message(e: ValidationError) -> str:
+    return "; ".join(f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in e.errors())
+
+
+def _check_duplicates(db, rows, number_key, role, profile_col, errors) -> None:
+    """Numbers and e-mails must be unique in the file and not already in the database."""
+    seen_numbers, seen_emails = {}, {}
+    for line, row in rows:
+        num, email = row.get(number_key), (row.get("email") or "").lower()
+        if num:
+            if num.lower() in seen_numbers:
+                errors.append({"line": line, "error": f"{number_key} {num} repeated (line {seen_numbers[num.lower()]})"})
+            seen_numbers.setdefault(num.lower(), line)
+        if email:
+            if email in seen_emails:
+                errors.append({"line": line, "error": f"email {email} repeated (line {seen_emails[email]})"})
+            seen_emails.setdefault(email, line)
+
+    numbers = [r.get(number_key) for _, r in rows if r.get(number_key)]
+    emails = [r.get("email") for _, r in rows if r.get("email")]
+    existing_numbers = {
+        n.lower() for n in db.scalars(select(profile_col).where(profile_col.in_(numbers)))
+    } | {
+        n.lower() for n in db.scalars(
+            select(User.login_id).where(User.login_id.in_(numbers))  # any role: IDs are unique
+        )
+    }
+    existing_emails = {e.lower() for e in db.scalars(select(User.email).where(User.email.in_(emails)))}
+    for line, row in rows:
+        if (row.get(number_key) or "").lower() in existing_numbers:
+            errors.append({"line": line, "error": f"{number_key} {row[number_key]} already exists"})
+        if (row.get("email") or "").lower() in existing_emails:
+            errors.append({"line": line, "error": f"email {row['email']} already exists"})
+
+
+def import_users(
+    db: Session, content: bytes, role: str, preview: bool = False
+) -> tuple[list[ImportedUser], dict[str, str]]:
+    """All-or-nothing: if any row has a problem, nothing is saved and every problem is listed.
+    preview=True checks everything and returns who would be created, but saves nothing.
+    Returns (people, {our column: the file's column})."""
+    columns = TEACHER_COLUMNS if role == "teacher" else STUDENT_COLUMNS
+    required = ["employee_no" if role == "teacher" else "student_no", "full_name", "program_code"]
+    table = read_table(db, content, required, columns)
+    rows = table.rows
+    errors: list[dict] = []
+
+    programs = {p.code.upper(): p for p in db.scalars(select(Program))}
+    sections_by_program: dict[int, list[Section]] = {}
+    for s in db.scalars(select(Section)):
+        sections_by_program.setdefault(s.program_id, []).append(s)
+
+    parsed = []
+    for line, row in rows:
+        data = _blank_to_none(row, columns)
+        program = programs.get((data.pop("program_code") or "").upper())
+        if program is None:
+            errors.append({"line": line, "error": f"unknown program_code {row.get('program_code')!r}"})
+            continue
+        data["program_id"] = program.id
+        if role == "student":
+            section_name = (data.pop("section_name") or "").upper()
+            data["section_id"] = None
+            if section_name:
+                matches = [s for s in sections_by_program.get(program.id, []) if s.name.upper() == section_name]
+                if len(matches) > 1 and data.get("batch_year"):
+                    matches = [s for s in matches if str(s.batch_year) == data["batch_year"]]
+                if len(matches) != 1:
+                    problem = "not found" if not matches else "is ambiguous (add batch_year)"
+                    errors.append({"line": line, "error": f"section {section_name} {problem} in {program.code}"})
+                    continue
+                data["section_id"] = matches[0].id
+        try:
+            model = (TeacherCreate if role == "teacher" else StudentCreate).model_validate(data)
+        except ValidationError as e:
+            errors.append({"line": line, "error": _validation_message(e)})
+            continue
+        parsed.append((line, model))
+
+    number_key = "employee_no" if role == "teacher" else "student_no"
+    profile_col = TeacherProfile.employee_no if role == "teacher" else StudentProfile.student_no
+    _check_duplicates(db, rows, number_key, role, profile_col, errors)
+
+    if errors:
+        errors.sort(key=lambda e: e["line"])
+        raise _http(status.HTTP_422_UNPROCESSABLE_CONTENT, {"message": "Nothing was imported", "errors": errors})
+
+    if preview:
+        return [ImportedUser(id=None, login_id=getattr(m, number_key), full_name=m.full_name, temporary_password=None,
+                             temporary_password_expires_at=None)
+                for _, m in parsed], table.columns
+
+    created = []
+    expires_at = temp_password_expiry(db)
+    for _, model in parsed:
+        temp = generate_temporary_password()
+        number = getattr(model, number_key)
+        user = _new_user(role, number, model, temp, expires_at)
+        if role == "teacher":
+            user.teacher_profile = TeacherProfile(
+                employee_no=number, program_id=model.program_id, designation=model.designation
+            )
+        else:
+            user.student_profile = StudentProfile(
+                student_no=number, program_id=model.program_id, section_id=model.section_id,
+                batch_year=model.batch_year,
+            )
+        db.add(user)
+        created.append((user, temp))
+    _commit_user(db)
+    return [
+        ImportedUser(id=u.id, login_id=u.login_id, full_name=u.full_name, temporary_password=t,
+                     temporary_password_expires_at=u.temp_password_expires_at)
+        for u, t in created
+    ], table.columns

@@ -1,0 +1,67 @@
+"""Importing this package registers every table class with SQLAlchemy."""
+from app.models.academics import (
+    AcademicSession,
+    SessionHoliday,
+    ClassOffering,
+    CollegeInfo,
+    Enrollment,
+    Program,
+    Section,
+    Setting,
+    Subject,
+    TeacherAssignment,
+)
+from app.models.announcements import ChatRead, Message, Poll, PollOption, PollVote
+from app.models.assignments import (
+    Assignment,
+    AssignmentQuestion,
+    DiscussionReply,
+    ReminderSent,
+    StoredFile,
+    Submission,
+    submission_files,
+)
+from app.models.grades import ComponentMark, GradeComponent, GradeScale
+from app.models.attendance import AttendanceAudit, AttendanceRecord, AttendanceSheet
+from app.models.base import Base
+from app.models.notifications import Notification, NotificationSettings
+from app.models.users import DeviceToken, RefreshToken, StudentProfile, TeacherProfile, User
+
+__all__ = [
+    "Notification",
+    "NotificationSettings",
+    "ChatRead",
+    "Message",
+    "Poll",
+    "PollOption",
+    "PollVote",
+    "AcademicSession",
+    "SessionHoliday",
+    "Assignment",
+    "AssignmentQuestion",
+    "AttendanceAudit",
+    "AttendanceRecord",
+    "AttendanceSheet",
+    "Base",
+    "ComponentMark",
+    "DeviceToken",
+    "DiscussionReply",
+    "GradeComponent",
+    "GradeScale",
+    "ClassOffering",
+    "CollegeInfo",
+    "Enrollment",
+    "Program",
+    "RefreshToken",
+    "ReminderSent",
+    "Section",
+    "Setting",
+    "StoredFile",
+    "StudentProfile",
+    "Submission",
+    "Subject",
+    "TeacherAssignment",
+    "TeacherProfile",
+    "User",
+    "submission_files",
+]

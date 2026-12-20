@@ -1,0 +1,108 @@
+# Everything the server needs, started with one command (run in this folder):
+#   docker compose up -d --build
+# Services: db (MySQL), api (our server), reminders (due-soon pushes), caddy (https + certificate),
+# backup (daily copies).
+# Values come from deploy/.env (made by: python -m scripts.make_deploy_env ..\colleges\<code>\college.json).
+name: college-${COLLEGE}
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MIT_DB_NAME}
+      MYSQL_USER: ${MIT_DB_USER}
+      MYSQL_PASSWORD: ${MIT_DB_PASSWORD}
+    volumes:
+      - db_data:/var/lib/mysql
+    # no "ports:" on purpose: the database can't be reached from the internet, only by the api
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build:
+      context: ../backend
+      additional_contexts:
+        docs: ../docs   # the first migration reads docs/schema.sql
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MIT_ENVIRONMENT: ${MIT_ENVIRONMENT}
+      MIT_DB_HOST: db
+      MIT_DB_PORT: "3306"
+      MIT_DB_USER: ${MIT_DB_USER}
+      MIT_DB_PASSWORD: ${MIT_DB_PASSWORD}
+      MIT_DB_NAME: ${MIT_DB_NAME}
+      MIT_JWT_SECRET: ${MIT_JWT_SECRET}
+      MIT_ACCESS_TOKEN_MINUTES: ${MIT_ACCESS_TOKEN_MINUTES}
+      MIT_FIREBASE_KEY_FILE: /secrets/firebase-key.json   # push notifications (no file = off)
+    volumes:
+      - uploads:/app/uploads
+      - ../colleges/${COLLEGE}:/college:ro   # for: docker compose exec api python -m scripts.setup_college /college/college.json
+      - ./secrets:/secrets:ro                # put firebase-key.json here (SECRET; see docs/DEPLOYMENT.md)
+
+  reminders:
+    # every 15 minutes: "not submitted, due within 24 hours" push reminders
+    build:
+      context: ../backend
+      additional_contexts:
+        docs: ../docs
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "scripts.send_reminders", "--loop"]
+    environment:
+      MIT_ENVIRONMENT: ${MIT_ENVIRONMENT}
+      MIT_DB_HOST: db
+      MIT_DB_PORT: "3306"
+      MIT_DB_USER: ${MIT_DB_USER}
+      MIT_DB_PASSWORD: ${MIT_DB_PASSWORD}
+      MIT_DB_NAME: ${MIT_DB_NAME}
+      MIT_JWT_SECRET: ${MIT_JWT_SECRET}
+      MIT_FIREBASE_KEY_FILE: /secrets/firebase-key.json
+    volumes:
+      - ./secrets:/secrets:ro
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # the https certificate (renewed automatically)
+      - caddy_config:/config
+
+  backup:
+    image: mysql:8.4
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["sh", "/backup.sh"]
+    environment:
+      MYSQL_PWD: ${MYSQL_ROOT_PASSWORD}
+      MIT_DB_NAME: ${MIT_DB_NAME}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS}
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - uploads:/uploads:ro
+
+volumes:
+  db_data:
+  uploads:
+  caddy_data:
+  caddy_config:

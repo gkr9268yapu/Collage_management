@@ -1,0 +1,59 @@
+"""FastAPI dependencies: find the logged-in user and check their role.
+
+Use in a route like:  user: User = Depends(require_admin)
+"""
+import jwt
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security import decode_access_token
+from app.models import User
+
+_bearer = HTTPBearer(auto_error=False)
+
+
+def _unauthorized(detail: str = "Not logged in or session expired") -> HTTPException:
+    return HTTPException(
+        status.HTTP_401_UNAUTHORIZED, detail, headers={"WWW-Authenticate": "Bearer"}
+    )
+
+
+def get_current_user_allow_temp_password(
+    creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    db: Session = Depends(get_db),
+) -> User:
+    """Logged-in user, even if they still have to change their temporary password.
+    Only used by /me, /me/password."""
+    if creds is None:
+        raise _unauthorized()
+    try:
+        payload = decode_access_token(creds.credentials)
+        user_id = int(payload["sub"])
+    except (jwt.PyJWTError, ValueError):
+        raise _unauthorized() from None
+    user = db.get(User, user_id)
+    # Checked on every request, so deactivating a user takes effect immediately.
+    if user is None or not user.is_active or user.role != payload.get("role"):
+        raise _unauthorized()
+    return user
+
+
+def get_current_user(user: User = Depends(get_current_user_allow_temp_password)) -> User:
+    """Logged-in user who has already replaced their temporary password."""
+    if user.must_change_password:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Password change required")
+    return user
+
+
+def require_role(*roles: str):
+    def dependency(user: User = Depends(get_current_user)) -> User:
+        if user.role not in roles:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+        return user
+
+    return dependency
+
+
+require_admin = require_role("admin")

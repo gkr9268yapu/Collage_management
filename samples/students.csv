@@ -1,0 +1,5 @@
+student_no,full_name,email,phone,program_code,section_name,batch_year
+S1001,Sita Karki,sita.karki@example.com,9811111101,BIT,N,2026
+S1002,Hari Gurung,hari.gurung@example.com,9811111102,BIT,N,2026
+S1003,Maya Rai,maya.rai@example.com,9811111103,BIT,N,2026
+S1004,Bikash Shrestha,bikash.shrestha@example.com,9811111104,BIT,N,2026

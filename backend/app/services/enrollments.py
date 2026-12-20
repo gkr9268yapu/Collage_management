@@ -1,0 +1,107 @@
+"""Putting students into class offerings and teachers onto them."""
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import ClassOffering, Enrollment, Section, StudentProfile, Subject, User
+
+
+def check_offering_parts(db: Session, subject_id: int, section_id: int) -> None:
+    """A class offering's subject and section must belong to the same program."""
+    subject = db.get(Subject, subject_id)
+    section = db.get(Section, section_id)
+    if subject is None or section is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Subject or section not found")
+    if subject.program_id != section.program_id:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Subject and section belong to different programs",
+        )
+
+
+def _enroll(db: Session, offering: ClassOffering, student_ids: list[int], save: bool = True) -> tuple[int, int]:
+    """Enroll the given students. Returns (newly enrolled, already enrolled).
+    A previously dropped enrollment is made active again. save=False only counts (a preview)."""
+    existing = {
+        e.student_id: e
+        for e in db.scalars(
+            select(Enrollment).where(
+                Enrollment.class_offering_id == offering.id,
+                Enrollment.student_id.in_(student_ids),
+            )
+        )
+    }
+    enrolled = already = 0
+    for sid in dict.fromkeys(student_ids):  # keeps order, removes repeats
+        e = existing.get(sid)
+        if e is None:
+            db.add(Enrollment(class_offering_id=offering.id, student_id=sid))
+            enrolled += 1
+        elif e.status != "active":
+            e.status = "active"
+            enrolled += 1
+        else:
+            already += 1
+    if save:
+        db.commit()
+    else:
+        db.rollback()
+    return enrolled, already
+
+
+def enroll_whole_section(db: Session, offering: ClassOffering) -> tuple[int, int]:
+    ids = list(
+        db.scalars(
+            select(User.id)
+            .join(StudentProfile, StudentProfile.user_id == User.id)
+            .where(
+                User.role == "student",
+                User.is_active.is_(True),
+                StudentProfile.section_id == offering.section_id,
+            )
+        )
+    )
+    return _enroll(db, offering, ids) if ids else (0, 0)
+
+
+def enroll_students(db: Session, offering: ClassOffering, student_ids: list[int], save: bool = True) -> tuple[int, int]:
+    """Students must exist, be active, and belong to the offering's program."""
+    program_id = offering.subject.program_id
+    found = {
+        u.id: u
+        for u in db.scalars(select(User).where(User.id.in_(student_ids), User.role == "student"))
+    }
+    problems = []
+    for sid in dict.fromkeys(student_ids):
+        u = found.get(sid)
+        if u is None:
+            problems.append(f"{sid}: not a student")
+        elif not u.is_active:
+            problems.append(f"{sid}: account is deactivated")
+        elif u.student_profile.program_id != program_id:
+            problems.append(f"{sid}: belongs to a different program")
+    if problems:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            {"message": "Nobody was enrolled", "errors": problems},
+        )
+    return _enroll(db, offering, student_ids, save)
+
+
+def student_ids_from_numbers(db: Session, numbers: list[str]) -> list[int]:
+    """Look up student ids from student numbers (used by CSV enrollment)."""
+    rows = dict(
+        db.execute(
+            select(StudentProfile.student_no, StudentProfile.user_id).where(
+                StudentProfile.student_no.in_(numbers)
+            )
+        ).all()
+    )
+    lower = {k.lower(): v for k, v in rows.items()}
+    missing = [n for n in numbers if n.lower() not in lower]
+    if missing:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            {"message": "Nobody was enrolled", "errors": [f"{n}: unknown student_no" for n in missing]},
+        )
+    return [lower[n.lower()] for n in numbers]

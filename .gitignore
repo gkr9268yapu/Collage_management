@@ -1,0 +1,26 @@
+# secrets and local environments
+backend/.env
+backend/.venv/
+backend/uploads/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# server package: secrets and backups stay on the server
+deploy/.env
+deploy/backups/
+deploy/secrets/*
+!deploy/secrets/README.txt
+backend/firebase-key.json
+releases/
+backups/
+
+# each college's Firebase app file (kept out of a public repo; copy it in per college)
+colleges/*/google-services.json
+
+# Windows folder files, logs, editors
+desktop.ini
+*.log
+.claude/

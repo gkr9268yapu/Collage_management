@@ -1,0 +1,39 @@
+"""Admin: global settings."""
+API = "/api/v1/admin/settings"
+
+
+def _as_dict(response) -> dict:
+    assert response.status_code == 200, response.text
+    return {s["key"]: s["value"] for s in response.json()}
+
+
+def test_defaults(client, admin_headers):
+    s = _as_dict(client.get(API, headers=admin_headers))
+    assert s["lp_weight"] == "1"  # LP counts as present (this college)
+    assert s["late_streak_absent"] == "3"  # 3 LPs in a row = 1 absent
+    assert s["late_penalty_percent"] == "10" and s["late_days"] == "3"  # late work
+    assert s["attendance_max_marks"] == "68"
+    assert s["session_days"] == "30"
+    assert s["temp_password_days"] == "7"  # temporary passwords work 7 days
+    assert len(s) == 12
+
+
+def test_update_valid_values(client, admin_headers):
+    s = _as_dict(client.put(API, json={"lp_weight": 0.75, "past_edit_days": "10"}, headers=admin_headers))
+    assert s["lp_weight"] == "0.75" and s["past_edit_days"] == "10"
+
+
+def test_invalid_values_save_nothing(client, admin_headers):
+    for body in [
+        {"lp_weight": 2},                        # above 1
+        {"late_streak_absent": -1},
+        {"past_edit_days": 7.5},                 # must be whole
+        {"weeks_per_session": "abc"},
+        {"made_up": 1},                          # unknown key
+        {"dq_per_week_min": 4},                  # more than max (3)
+        {"lp_weight": 0.2, "session_days": 0},   # one bad value -> nothing saved
+        {},
+    ]:
+        assert client.put(API, json=body, headers=admin_headers).status_code == 422, body
+    s = _as_dict(client.get(API, headers=admin_headers))
+    assert s["lp_weight"] == "1" and s["dq_per_week_min"] == "2"

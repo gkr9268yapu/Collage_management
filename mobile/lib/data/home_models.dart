@@ -1,0 +1,113 @@
+/// The blue "Upcoming activities" card on the home screen (GET /me/home, Stage 10a).
+library;
+
+import 'models.dart';
+
+/// Student: work I haven't handed in. Admin: work due this week in any class.
+class UpcomingWork {
+  const UpcomingWork({
+    required this.assignmentId,
+    required this.offeringId,
+    required this.subjectCode,
+    required this.title,
+    required this.isDq,
+    required this.dueAt,
+    this.sectionName,
+    this.endAt,
+    this.late = false,
+  });
+
+  final int assignmentId;
+  final int offeringId;
+  final String subjectCode;
+  final String? sectionName;
+  final String title;
+  final bool isDq;
+  final DateTime dueAt;
+  final DateTime? endAt;
+
+  /// The due date has passed; it can still be handed in until [endAt] (the late cut applies).
+  final bool late;
+
+  factory UpcomingWork.fromJson(Map<String, dynamic> j) => UpcomingWork(
+    assignmentId: j['assignment_id'] as int,
+    offeringId: j['offering_id'] as int,
+    subjectCode: j['subject_code'] as String,
+    sectionName: j['section_name'] as String?,
+    title: j['title'] as String,
+    isDq: j['kind'] == 'discussion',
+    dueAt: parseUtc(j['due_at'] as String),
+    endAt: j['end_at'] == null ? null : parseUtc(j['end_at'] as String),
+    late: j['late'] as bool? ?? false,
+  );
+}
+
+/// Teacher: one of my classes that meets today. Admin: a class whose attendance isn't taken yet.
+class TodayClass {
+  const TodayClass({
+    required this.offeringId,
+    required this.subjectCode,
+    required this.subjectName,
+    this.sectionName,
+    this.taken = false,
+  });
+
+  final int offeringId;
+  final String subjectCode;
+  final String subjectName;
+  final String? sectionName;
+  final bool taken;
+
+  String get name => sectionName == null ? subjectCode : '$subjectCode · Section $sectionName';
+
+  factory TodayClass.fromJson(Map<String, dynamic> j) => TodayClass(
+    offeringId: j['offering_id'] as int,
+    subjectCode: j['subject_code'] as String,
+    subjectName: j['subject_name'] as String,
+    sectionName: j['section_name'] as String?,
+    taken: j['taken'] as bool? ?? false,
+  );
+}
+
+class HomeCard {
+  const HomeCard({this.work = const [], this.classesToday = const [], this.classesTotal = 0, this.classesTaken = 0});
+
+  final List<UpcomingWork> work;
+  final List<TodayClass> classesToday;
+
+  /// How many classes meet today (teacher: mine; admin: all), and how many have attendance.
+  final int classesTotal;
+  final int classesTaken;
+
+  factory HomeCard.fromJson(Map<String, dynamic> j) => HomeCard(
+    work: [for (final w in j['work'] as List? ?? const []) UpcomingWork.fromJson(w as Map<String, dynamic>)],
+    classesToday: [
+      for (final c in j['classes_today'] as List? ?? const []) TodayClass.fromJson(c as Map<String, dynamic>),
+    ],
+    classesTotal: j['classes_total'] as int? ?? 0,
+    classesTaken: j['classes_taken'] as int? ?? 0,
+  );
+}
+
+const _months = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/// "16 November, 11:59 PM" in the phone's time (as in the design).
+String cardDate(DateTime t) {
+  final l = t.toLocal();
+  final hour = l.hour % 12 == 0 ? 12 : l.hour % 12;
+  final mm = l.minute.toString().padLeft(2, '0');
+  return '${l.day} ${_months[l.month - 1]}, $hour:$mm ${l.hour < 12 ? 'AM' : 'PM'}';
+}

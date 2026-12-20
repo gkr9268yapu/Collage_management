@@ -1,0 +1,218 @@
+/// Data shapes the app gets from the server, with JSON conversion
+/// (JSON is also how a session is saved on the phone).
+library;
+
+/// The server sends times in UTC without a "Z"; DateTime.parse would read them
+/// as local time, so we mark them as UTC.
+DateTime parseUtc(String value) {
+  final hasZone = value.endsWith('Z') || RegExp(r'[+-]\d\d:\d\d$').hasMatch(value);
+  return DateTime.parse(hasZone ? value : '${value}Z').toUtc();
+}
+
+class Brief {
+  const Brief({required this.id, required this.name, this.code});
+
+  final int id;
+  final String name;
+  final String? code;
+
+  factory Brief.fromJson(Map<String, dynamic> j) =>
+      Brief(id: j['id'] as int, name: j['name'] as String, code: j['code'] as String?);
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'code': code};
+
+  /// "BIT – Bachelor of IT", or just the name when there is no code.
+  String get label => code == null ? name : '$code – $name';
+}
+
+class StudentInfo {
+  const StudentInfo({required this.studentNo, required this.program, this.section, this.batchYear});
+
+  final String studentNo;
+  final Brief program;
+  final Brief? section;
+  final int? batchYear;
+
+  factory StudentInfo.fromJson(Map<String, dynamic> j) => StudentInfo(
+    studentNo: j['student_no'] as String,
+    program: Brief.fromJson(j['program'] as Map<String, dynamic>),
+    section: j['section'] == null ? null : Brief.fromJson(j['section'] as Map<String, dynamic>),
+    batchYear: j['batch_year'] as int?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'student_no': studentNo,
+    'program': program.toJson(),
+    'section': section?.toJson(),
+    'batch_year': batchYear,
+  };
+}
+
+class TeacherInfo {
+  const TeacherInfo({required this.employeeNo, this.program, this.designation});
+
+  final String employeeNo;
+  final Brief? program;
+  final String? designation;
+
+  factory TeacherInfo.fromJson(Map<String, dynamic> j) => TeacherInfo(
+    employeeNo: j['employee_no'] as String,
+    program: j['program'] == null ? null : Brief.fromJson(j['program'] as Map<String, dynamic>),
+    designation: j['designation'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'employee_no': employeeNo,
+    'program': program?.toJson(),
+    'designation': designation,
+  };
+}
+
+enum Role {
+  admin,
+  teacher,
+  student;
+
+  static Role parse(String value) => Role.values.byName(value);
+
+  String get label => switch (this) {
+    Role.admin => 'Admin',
+    Role.teacher => 'Teacher',
+    Role.student => 'Student',
+  };
+}
+
+class AppUser {
+  const AppUser({
+    required this.id,
+    required this.role,
+    required this.loginId,
+    required this.fullName,
+    this.email,
+    this.phone,
+    this.photoId,
+    this.mustChangePassword = false,
+    this.student,
+    this.teacher,
+  });
+
+  final int id;
+  final Role role;
+  final String loginId;
+  final String fullName;
+  final String? email;
+  final String? phone;
+
+  /// The profile photo (Stage 10d); null = show the initials.
+  final int? photoId;
+  final bool mustChangePassword;
+  final StudentInfo? student;
+  final TeacherInfo? teacher;
+
+  /// Up to two capital letters for the round avatar: "Asha Rai" -> "AR".
+  String get initials {
+    final parts = fullName.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    final first = parts.first[0];
+    final last = parts.length > 1 ? parts.last[0] : '';
+    return (first + last).toUpperCase();
+  }
+
+  AppUser copyWith({bool? mustChangePassword}) => AppUser(
+    id: id,
+    role: role,
+    loginId: loginId,
+    fullName: fullName,
+    email: email,
+    phone: phone,
+    photoId: photoId,
+    mustChangePassword: mustChangePassword ?? this.mustChangePassword,
+    student: student,
+    teacher: teacher,
+  );
+
+  factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
+    id: j['id'] as int,
+    role: Role.parse(j['role'] as String),
+    loginId: j['login_id'] as String,
+    fullName: j['full_name'] as String,
+    email: j['email'] as String?,
+    phone: j['phone'] as String?,
+    photoId: j['photo_id'] as int?,
+    mustChangePassword: j['must_change_password'] as bool? ?? false,
+    student: j['student'] == null ? null : StudentInfo.fromJson(j['student'] as Map<String, dynamic>),
+    teacher: j['teacher'] == null ? null : TeacherInfo.fromJson(j['teacher'] as Map<String, dynamic>),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'role': role.name,
+    'login_id': loginId,
+    'full_name': fullName,
+    'email': email,
+    'phone': phone,
+    'photo_id': photoId,
+    'must_change_password': mustChangePassword,
+    'student': student?.toJson(),
+    'teacher': teacher?.toJson(),
+  };
+}
+
+/// The answer to login / refresh / password change.
+class Tokens {
+  const Tokens({
+    required this.accessToken,
+    required this.refreshToken,
+    required this.sessionExpiresAt,
+    required this.mustChangePassword,
+  });
+
+  final String accessToken;
+  final String refreshToken;
+  final DateTime sessionExpiresAt;
+  final bool mustChangePassword;
+
+  factory Tokens.fromJson(Map<String, dynamic> j) => Tokens(
+    accessToken: j['access_token'] as String,
+    refreshToken: j['refresh_token'] as String,
+    sessionExpiresAt: parseUtc(j['session_expires_at'] as String),
+    mustChangePassword: j['must_change_password'] as bool? ?? false,
+  );
+}
+
+/// Everything saved on the phone after login: tokens + the user's profile.
+/// Lets the app open offline until [expiresAt].
+class Session {
+  const Session({required this.accessToken, required this.refreshToken, required this.expiresAt, required this.user});
+
+  final String accessToken;
+  final String refreshToken;
+  final DateTime expiresAt;
+  final AppUser user;
+
+  bool isExpired(DateTime nowUtc) => !nowUtc.isBefore(expiresAt);
+
+  Session withTokens(Tokens t) => Session(
+    accessToken: t.accessToken,
+    refreshToken: t.refreshToken,
+    expiresAt: t.sessionExpiresAt,
+    user: user.copyWith(mustChangePassword: t.mustChangePassword),
+  );
+
+  Session withUser(AppUser u) =>
+      Session(accessToken: accessToken, refreshToken: refreshToken, expiresAt: expiresAt, user: u);
+
+  factory Session.fromJson(Map<String, dynamic> j) => Session(
+    accessToken: j['access_token'] as String,
+    refreshToken: j['refresh_token'] as String,
+    expiresAt: parseUtc(j['expires_at'] as String),
+    user: AppUser.fromJson(j['user'] as Map<String, dynamic>),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'access_token': accessToken,
+    'refresh_token': refreshToken,
+    'expires_at': expiresAt.toIso8601String(),
+    'user': user.toJson(),
+  };
+}

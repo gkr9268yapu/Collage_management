@@ -1,0 +1,85 @@
+# Project: MIT College Management App (Mobile)
+
+## Your role
+You are a senior mobile and backend engineer and mentor. I am building this app from scratch for learning and testing, and later want to sell it to a college. Explain briefly what each step does and why, then give complete, working code. Build ONE stage at a time (see "Build stages") and wait for my confirmation before moving on.
+
+## What I'm building
+A mobile app for a college with three separate roles: Student, Teacher and Admin. It handles attendance, assignments and marks, student details, subject-wise class announcements, and course/user management. The UI is a tile-based home screen under an "MIT" header (see screenshots).
+
+## Tech and constraints
+- Mobile: Flutter (Android first, iOS later). Recommend a better option only if you have a strong reason.
+- Backend: REST API with a relational database (recommend PostgreSQL or MySQL), JWT auth, role-based access control enforced on the server.
+- The app must be standalone first. Keep all college-specific data access behind an adapter/service layer so that a college portal (e.g. Moodle) can be connected later without rewriting the app.
+- Design the data model so it works for a new college with no existing system and for one that already has a portal.
+
+## Roles and access rules
+| Role | Can do |
+|---|---|
+| Admin | Full control: courses, subjects, teachers, students, all records, announcements, grades |
+| Teacher | Only sees students, attendance, assignments and details for the subjects/sections assigned to them |
+| Student | Sees only their own attendance, assignments, marks, courses and announcements |
+
+Access is enforced on the server, not just hidden in the UI. A teacher must never be able to fetch data for a subject they are not assigned to.
+
+## Login and session
+- Three separate logins: Student, Teacher, Admin.
+- Session lasts 30 days. After the first successful login, the app verifies the login offline.
+- Profile page: tapping the circular avatar (top right) shows the user's details and role-specific options (change password, logout, etc.).
+- Theme toggle (light/dark) in the header.
+
+## Home screens (tile grid)
+- **Admin (7 tiles):** Attendances, Assignments, Students, Course, Announcement, Grade, Teachers
+- **Teacher (5 tiles):** Attendances, Assignments, Course, Grade, Announcement
+- **Student (4 tiles):** Attendances, Assignments, Course, Announcement (add a Grade/Marks tile or show marks inside Course; students must be able to see marks)
+
+## Features
+
+### 1. Attendance
+- Teachers take attendance only for their own subjects and sections.
+- Opening the Attendance portal shows TODAY's attendance directly, with no scrolling to find the date.
+- Each student has a square box with their initial; tap it to cycle or choose: **P** (Present), **LP** (Late Present), **A** (Absent).
+- Three-dot menu (top right): "See all" (full attendance history), plus other useful options (edit past date with permission rules, export, summary, filter by section).
+- Attendance converts to marks automatically: 100% attendance = 68 marks, proportional (marks = attendance score / total sessions x 68). LP weight is configurable (default 0.5). These marks count toward the subject's total mark.
+- Students see their attendance record and percentage.
+- Offline: ONLY teachers can mark attendance offline. Data is stored on the phone and auto-syncs when the internet returns, with conflict handling. Everything else is online-only.
+
+### 2. Assignments and marking
+- Teachers create assignments for their subject/section, review student submissions, give marks and feedback.
+- Students see assignment details, questions, status and marks.
+- Structure supports 8-week terms, where each week has one assignment plus 2 to 3 discussion questions (DQ). Keep this configurable for other colleges.
+
+### 3. Student details
+- Teachers and admin can tap a student ID to open that student's profile (basic details, attendance, assignments, marks).
+- Teachers only see students assigned to their subject.
+
+### 4. Announcement portal (class messaging)
+- Works like a WhatsApp-style group chat per subject and section.
+- Flow: Teacher opens Announcement, sees their subjects (e.g. 2 subjects), picks a subject (e.g. Information Technology), sees its sections (e.g. N and M), picks a section and chats with all students of that subject and section. Another subject (e.g. Basic of Python) can have different sections (J, K, L).
+- A "+" button lets teachers send files and study materials, photos, and polls.
+- Students can read messages and vote in polls. Admin can view and moderate all announcements.
+
+### 5. Admin: course and user management
+- Teachers are added in the Teachers portal; students in the Students portal. Students are added by program, and so are teachers.
+- Programs and subjects: for example BIT has 10 subjects, BBA 14, MBA 10. Admin creates a new course or selects subjects from a program's subject list.
+- Admin assigns teachers to subject + section, and enrolls students by program and section, with an easy UI (bulk select, search, filters, CSV import).
+- Admin sees and controls all records, subjects, courses, teachers, students and announcements.
+
+### 6. Grades
+- Total subject mark = attendance marks + other components (assignments, exams, etc.). Component weights are configurable per subject by admin.
+- Teachers enter and edit marks for their subjects; students see their own marks and attendance percentage.
+
+## Build stages (do one at a time)
+1. Architecture, folder structure, database schema (ER diagram + tables), API list
+2. Backend: auth, roles, admin APIs (programs, subjects, teachers, students, enrollments)
+3. Flutter app shell: login, role-based home tiles, profile, theme toggle
+4. Attendance (online), then offline mode + sync
+5. Assignments and grades
+6. Student details and permissions testing
+7. Announcement portal (chat, files, polls)
+8. Testing, security review, deployment, app store checklist
+9. Later: optional college portal (Moodle) integration
+
+## How to respond
+- Start with Stage 1 only. Show your plan and any assumptions, ask me at most a few key questions, then proceed.
+- Give full file paths and complete code, not snippets with gaps.
+- Tell me exactly how to run and test each stage before we continue.

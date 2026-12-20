@@ -1,0 +1,716 @@
+# MIT College App — Architecture (Stage 1)
+
+This document is the blueprint for every later stage. If code and this file disagree, fix one of them so they match again.
+The exact database is in [schema.sql](schema.sql). Requirements are in [REQUIREMENTS.md](REQUIREMENTS.md).
+
+---
+
+## 1. The big picture
+
+```
+Flutter app (Android)  ──HTTPS + JWT──►  FastAPI backend  ──►  MySQL 8
+   │ screens (tiles)                       │ routers      (the URLs)
+   │ repositories (only talk to our API)   │ services     (business rules + permission checks)
+   │ (no offline mode)                     │ repositories (SQL via SQLAlchemy)
+                                           │ integrations (adapter: "local" now, Moodle later)
+```
+
+**Why three layers in the backend?**
+- **Router** = receives the HTTP request, checks the token, returns JSON. No business logic.
+- **Service** = the rules ("a teacher can edit past attendance for 7 days", "68 marks for 100%").
+- **Repository** = the only place that writes SQL. If the database changes, only this layer changes.
+
+### Permissions (the most important rule)
+Permissions are checked **on the server**. Hiding a tile in the app is only for looks — anyone can call the API directly.
+One module, `backend/app/core/access.py`, answers one question: *"may this user touch this class offering?"*
+
+| Role | Allowed offerings |
+|---|---|
+| Admin | All, including `planned` academic sessions |
+| Teacher | Only rows in `teacher_assignments` for them, in `current` or `completed` sessions |
+| Student | Only rows in `enrollments` for them, in `current` or `completed` sessions; only their own records |
+
+Every endpoint that receives an offering, student, assignment, submission, message, poll or file id first finds the offering that object belongs to, then calls `access.py`. If the answer is "no", the server returns **403**. Each rule gets its own automated test in Stage 2+.
+
+### Adapter for a college portal (later)
+`backend/app/integrations/base.py` defines a `CollegeDataProvider` interface (users, programs, subjects, sections, enrollments).
+- Now: `LocalProvider` — admin types data into our app.
+- Later (Stage 9): `MoodleProvider` — imports from the college portal.
+
+Tables that may come from a portal have `external_id` + `source` (`local` / `moodle`) so imported rows can be matched without changing the schema. The Flutter app never talks to a portal directly; it only talks to our API.
+
+### Login and session
+- **One** login screen for everyone → `POST /auth/login` with `login_id` and password only. Every login ID is unique across all users, so the server knows the role from the ID (changed in Stage 3, migration `0002`). The admin creates IDs and passwords and gives them to students and teachers.
+- Server returns an **access token** (short life, ~1 hour), a **refresh token** (30 days) and `session_expires_at` (when the 30 days end). Only a hash of the refresh token is stored (`refresh_tokens`).
+- The app saves tokens in secure storage. When offline, it keeps the user logged in until the 30 days run out ("verifies the login offline").
+- New accounts get a temporary password and `must_change_password = TRUE`. It works until
+  `temp_password_expires_at` (now + `temp_password_days`, 7); after that the admin resets it again.
+
+### Offline mode
+**None** (removed in Stage 8a at the user's request; see 8j). Every screen needs internet. Only the
+login is remembered: a saved, unexpired session opens the app without internet and shows the saved
+profile with an "Offline" notice.
+
+---
+
+## 2. Folder structure
+
+```
+mit-college-app/
+├── CLAUDE.md
+├── docs/
+│   ├── REQUIREMENTS.md
+│   ├── ARCHITECTURE.md      ← this file
+│   └── schema.sql
+├── backend/                 (Stage 2)
+│   ├── app/
+│   │   ├── main.py          starts FastAPI, registers routers
+│   │   ├── core/            config.py, database.py, security.py (JWT, password hashing), access.py (permissions)
+│   │   ├── models/          SQLAlchemy table classes, one file per area
+│   │   ├── schemas/         Pydantic request/response shapes
+│   │   ├── routers/         auth.py, admin/*.py, offerings.py, attendance.py, assignments.py,
+│   │   │                    grades.py, students.py, announcements.py, files.py
+│   │   ├── services/        attendance_marks.py, grades.py, announcements.py, ...
+│   │   ├── repositories/    database queries
+│   │   └── integrations/    base.py, local_provider.py (moodle_provider.py later)
+│   ├── migrations/          Alembic (database versions)
+│   ├── tests/               pytest — permission tests for every role
+│   ├── uploads/             uploaded files (not committed)
+│   ├── requirements.txt
+│   └── .env.example
+└── mobile/                  (Stage 3)
+    ├── lib/
+    │   ├── main.dart, app.dart
+    │   ├── core/            config, api_client, session_store, theme (light/dark), router
+    │   ├── data/            models + repositories (the app's adapter layer)
+    │   └── features/        auth, home, profile, attendance, assignments, course,
+    │                        grades, students, teachers, announcements
+    └── test/
+```
+
+---
+
+## 3. How the college data is organised
+
+- **Program** — BIT, BBA, MBA. Has many **subjects** (e.g. BIT has 15).
+- **Section** — a group of students inside one program (BIT-N, BIT-M). Each student belongs to one program and one section.
+- **Academic session** — a ~2-month (8-week) teaching period, e.g. "Jan–Feb 2027". Status: `planned` → `current` → `completed`.
+  Students and teachers only see `current` and `completed` sessions. `planned` (being prepared) is admin-only.
+- **Class offering** — *one subject, taught to one section, in one academic session*.
+  Example: "Information Technology · BIT-N · Jan–Feb 2027". In each session a section usually has 2–3 offerings.
+  - Teachers are attached to offerings (`teacher_assignments`).
+  - Students are enrolled into offerings (`enrollments`) — normally the whole section at once, with exceptions possible (e.g. repeating a subject).
+  - Attendance, assignments, grades and the announcement chat all hang off an offering.
+- A student only sees subjects they are enrolled in — not the whole program list.
+- **Word note:** "session" means the 2-month academic session. A day's attendance is an **attendance sheet**.
+
+### Attendance → marks
+One attendance sheet per offering per day. Each student gets **P**, **LP** or **A**.
+
+This college's rule (decided in Stage 4; all numbers are settings the admin can change):
+- **LP counts as present** (`lp_weight` = 1).
+- **3 LPs on back-to-back class days = 1 absent** (`late_streak_absent` = 3). Those 3 days count as
+  2 present + 1 absent; 6 in a row = 2 absents; a P or A in between starts the count again. 0 = rule off.
+- **Out of all the session's class days** (changed after Stage 5b: 1 day present showed 100 %).
+  The admin sets each session's start, end, **class weekdays** (e.g. Mon–Fri) and **holidays**;
+  class days = those weekdays from start to end minus holidays (`backend/app/services/calendar.py`),
+  worked out every time, so moving the end date or adding a holiday updates every % at once.
+  The % therefore grows during the session (present 2 of 40 days → 5 %).
+- **Late joiners** count only from the day they joined (enrolled, or their first day on a sheet if earlier).
+- **No attendance on a holiday or a weekday without class** (admin too), and the
+  admin can't turn a day that already has attendance into a holiday / non-class day / outside day.
+- **Attendance max per class:** `class_offerings.attendance_max_marks` (e.g. IT101 = 50, PY101 = 68);
+  empty = the college setting `attendance_max_marks` (68). Editable any time.
+
+```
+points  = P + (LP − lates_turned_absent) × lp_weight
+percent = points / class_days × 100
+marks   = points / class_days × the class's attendance max          (68 unless set)
+```
+Example: 40 class days, 37 P + 3 LP in a row → points 37 + 2 = 39 → 97.5 %, **66.3** of 68.
+Marks are shown only after the session is completed (see 8g).
+Marks are calculated when needed (`backend/app/services/attendance_marks.py`), not stored, so
+changing a setting updates everyone's marks instantly.
+
+### Subject total
+Subject total = attendance component (max 68) + any other components the admin adds (assignments, discussion, exams…). The total is simply the sum of all components' `max_marks` — there is no fixed 100.
+
+---
+
+## 4. ER diagram
+
+```mermaid
+erDiagram
+  users ||--o| student_profiles : "is"
+  users ||--o| teacher_profiles : "is"
+  programs ||--o{ subjects : has
+  programs ||--o{ sections : has
+  sections ||--o{ student_profiles : "student in"
+  programs ||--o{ teacher_profiles : "teacher in"
+  subjects ||--o{ class_offerings : "taught as"
+  sections ||--o{ class_offerings : "to"
+  academic_sessions ||--o{ class_offerings : "during"
+  class_offerings ||--o{ teacher_assignments : ""
+  users ||--o{ teacher_assignments : teaches
+  class_offerings ||--o{ enrollments : ""
+  users ||--o{ enrollments : "enrolled"
+  class_offerings ||--o{ attendance_sheets : "one per day"
+  attendance_sheets ||--o{ attendance_records : ""
+  attendance_records ||--o{ attendance_audit : "history"
+  subjects ||--o{ grade_components : "parts of total"
+  grade_components ||--o{ component_marks : ""
+  class_offerings ||--o{ assignments : ""
+  grade_components ||--o{ assignments : "counts toward"
+  assignments ||--o{ assignment_questions : ""
+  assignments ||--o{ submissions : ""
+  submissions ||--o{ submission_files : ""
+  files ||--o{ submission_files : ""
+  class_offerings ||--o{ messages : "chat"
+  messages ||--o| polls : ""
+  polls ||--o{ poll_options : ""
+  poll_options ||--o{ poll_votes : ""
+  users ||--o{ refresh_tokens : ""
+```
+
+---
+
+## 5. Tables
+
+All tables: MySQL 8, InnoDB, utf8mb4, `id BIGINT` primary key, `created_at` / `updated_at` (UTC). Full details in [schema.sql](schema.sql).
+
+### People & login
+| Table | Main columns | Notes |
+|---|---|---|
+| `users` | role, login_id, email, password_hash, full_name, phone, avatar_file_id, is_active, must_change_password, last_login_at, external_id, source | `login_id` unique across all users (migration 0002) |
+| `student_profiles` | user_id, student_no, program_id, section_id, batch_year, date_of_birth, guardian_name, guardian_phone, address | one per student user |
+| `teacher_profiles` | user_id, employee_no, program_id, designation | one per teacher user |
+| `refresh_tokens` | user_id, token_hash, device_name, expires_at, revoked_at | 30-day login |
+
+### Academics
+| Table | Main columns | Notes |
+|---|---|---|
+| `programs` | code, name, external_id, source | BIT, BBA, MBA |
+| `subjects` | program_id, code, name, credits | code unique within a program |
+| `sections` | program_id, name, batch_year | BIT-N, BIT-M |
+| `academic_sessions` | name, start_date, end_date, weeks, status | planned / current / completed |
+| `class_offerings` | subject_id, section_id, academic_session_id | unique triple; subject and section must be the same program (service check) |
+| `teacher_assignments` | class_offering_id, teacher_id | basis of teacher permissions |
+| `enrollments` | class_offering_id, student_id, status | basis of student permissions |
+
+### Attendance
+| Table | Main columns | Notes |
+|---|---|---|
+| `attendance_sheets` | class_offering_id, sheet_date, taken_by | **one per offering per day** |
+| `attendance_records` | sheet_id, student_id, status (P/LP/A), marked_by, client_marked_at, client_uuid, version | one per student per sheet |
+| `attendance_audit` | record_id, old_status, new_status, changed_by, source, changed_at | full history of changes |
+
+### Grades & assignments
+| Table | Main columns | Notes |
+|---|---|---|
+| `settings` | setting_key, setting_value | lp_weight, late_streak_absent, attendance_max_marks, past_edit_days, weeks_per_session, assignments_per_week, dq_per_week_min/max, session_days, temp_password_days |
+| `grade_components` | subject_id, name, type, max_marks, sort_order | at most one `attendance` component per subject (enforced by DB) |
+| `component_marks` | component_id, class_offering_id, student_id, marks, entered_by | exam/other marks |
+| `assignments` | class_offering_id, component_id, week_no, kind (assignment/discussion), title, description, max_marks, due_at, published_at | `published_at` NULL = draft |
+| `assignment_questions` | assignment_id, order_no, question_text | |
+| `submissions` | assignment_id, student_id, answer_text, status, marks, feedback, graded_by | one per student per assignment |
+| `files` | uploaded_by, storage_path, original_name, mime_type, size_bytes | shared by avatars, submissions, chat |
+| `submission_files` | submission_id, file_id | |
+
+### Announcements
+| Table | Main columns | Notes |
+|---|---|---|
+| `messages` | class_offering_id, sender_id, type (text/file/image/poll), body, file_id, deleted_at, deleted_by | one chat per offering; admin moderation = soft delete |
+| `polls` | message_id, question, allow_multiple, closes_at | |
+| `poll_options` | poll_id, option_text, sort_order | |
+| `poll_votes` | poll_id, poll_option_id, student_id | single choice enforced in service |
+| `chat_reads` | user_id, class_offering_id, last_read_message_id | the unread badge (migration 0008) |
+
+---
+
+## 6. API endpoints
+
+Prefix: `/api/v1`. Legend: **A** admin, **T** teacher (assigned offerings only), **S** student (own / enrolled only).
+Anything else → **403**. T and S never see offerings of a `planned` academic session.
+
+### Auth & profile — A T S
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/auth/login` | login_id + password → tokens + user (role comes from the ID) |
+| POST | `/auth/refresh` | new access token |
+| POST | `/auth/logout` | revoke refresh token |
+| GET | `/me` | my profile |
+| PUT | `/me/password` | change password |
+
+### Admin only
+| Area | Endpoints |
+|---|---|
+| Programs | `GET/POST /admin/programs`, `GET/PUT/DELETE /admin/programs/{id}` |
+| Subjects | `GET /admin/programs/{id}/subjects`, `POST /admin/subjects`, `PUT/DELETE /admin/subjects/{id}` |
+| Sections | `GET /admin/programs/{id}/sections`, `POST /admin/sections`, `PUT/DELETE /admin/sections/{id}` |
+| Academic sessions | `GET/POST /admin/academic-sessions`, `PUT/DELETE /admin/academic-sessions/{id}`, `PATCH /admin/academic-sessions/{id}/status` |
+| Class offerings | `GET/POST /admin/offerings` (filters: program, section, subject, session), `PUT/DELETE /admin/offerings/{id}` |
+| Teachers | `GET/POST /admin/teachers` (search, program filter), `GET/PUT/DELETE /admin/teachers/{id}`, `POST /admin/teachers/import` (CSV) |
+| Students | `GET/POST /admin/students`, `GET/PUT/DELETE /admin/students/{id}`, `POST /admin/students/import` (CSV) |
+| Users | `POST /admin/users/{id}/reset-password`, `PATCH /admin/users/{id}/active` |
+| Assign teacher | `POST /admin/offerings/{id}/teachers`, `DELETE /admin/offerings/{id}/teachers/{teacherId}` |
+| Enroll | `GET /admin/offerings/{id}/enrollments` (list), `POST /admin/offerings/{id}/enrollments/whole-section`, `POST /admin/offerings/{id}/enrollments` (bulk ids), `POST /admin/offerings/{id}/enrollments/import` (CSV), `DELETE /admin/offerings/{id}/enrollments/{studentId}` |
+| POST | `/admin/timetable/import` | timetable CSV: create classes, assign teachers, enroll whole sections (Stage 3b) |
+| Grade components | `GET/PUT /admin/subjects/{id}/grade-components` (built in Stage 5) |
+| Settings | `GET/PUT /admin/settings` |
+
+### Course tile
+| Method | Path | Who |
+|---|---|---|
+| GET | `/academic-sessions` | A all; T S current + completed |
+| GET | `/offerings/mine?academic_session=current\|<id>` | T assigned, S enrolled, A all |
+| GET | `/offerings/{id}` | A T S |
+| GET | `/offerings/{id}/students` | A T |
+
+### Attendance
+| Method | Path | Who |
+|---|---|---|
+| GET | `/offerings/{id}/attendance/day?date=` (default today) | A T |
+| PUT | `/offerings/{id}/attendance/day` | T (today or within `past_edit_days`), A any date |
+| GET | `/offerings/{id}/attendance` ("See all", date range) | A T |
+| GET | `/offerings/{id}/attendance/summary` | A T |
+| GET | `/offerings/{id}/attendance/export?format=csv` | A T |
+| GET | `/me/attendance`, `/me/attendance/{offeringId}` | S |
+
+### Assignments
+| Method | Path | Who |
+|---|---|---|
+| GET | `/offerings/{id}/assignments` | A T S (S: published only) |
+| POST | `/offerings/{id}/assignments` | A T |
+| GET | `/assignments/{id}` | A T S |
+| PUT/DELETE | `/assignments/{id}` | A T |
+| GET | `/assignments/{id}/submissions` | A T |
+| PUT | `/submissions/{id}/grade` | A T |
+| POST | `/assignments/{id}/submission` | S |
+| GET | `/assignments/{id}/submission/mine` | S |
+| GET | `/assignment-rules` (weekly plan, late rule) | A T S |
+| POST | `/assignments/{id}/publish` (publish / back to draft) | A T |
+| GET | `/submissions/{id}` | A T, S (own) |
+| GET | `/assignments/{id}/discussion` (DQ forum) | A T, S (after posting) |
+| POST | `/submissions/{id}/replies` | A T, S (class, after posting) |
+| DELETE | `/replies/{id}` | author, A T |
+| GET | `/files/{id}` | uploader, A T of the class, DQ classmates who posted |
+
+### Grades
+| Method | Path | Who |
+|---|---|---|
+| GET | `/offerings/{id}/grades` (gradebook) | A T |
+| PUT | `/offerings/{id}/grades` (typed marks of one part, e.g. Class activity) | A T (T: current session) |
+| GET | `/offerings/{id}/grades/export` (CSV) | A T |
+| GET | `/offerings/{id}/grades/students/{studentId}` | A T |
+| GET | `/offerings/{id}/grade-parts` | A T S |
+| GET | `/me/grades`, `/me/grades/{offeringId}` | S |
+| GET | `/grade-scale` (letters) | A T S |
+| PUT | `/admin/grade-scale` | A |
+| POST | `/offerings/{id}/grades/publish` (`{"publish": true/false}`, after the session is completed) | A T |
+| PUT/DELETE | `/assignments/{id}/students/{studentId}/grade` (mark for work sent outside the app) | A T |
+
+### Student details
+| Method | Path | Who |
+|---|---|---|
+| GET | `/students/{id}?academic_session=current\|<id>` (profile + per class: attendance, assignments/DQ, marks) | A all; T only students of their classes, only those classes, no private details. Students: never |
+
+### Announcements (Stage 7)
+App flow: teachers and admin pick a subject → its sections → the chat; students see their chats directly.
+| Method | Path | Who |
+|---|---|---|
+| GET | `/announcements?academic_session=current\|<id>` (my chats, unread counts, last message) | A all; T S their classes |
+| GET | `/offerings/{id}/messages?before=&limit=` (newest 30, oldest first) | A T S of the class |
+| POST | `/offerings/{id}/messages` (multipart: `body` and/or one `file`, 10 MB) | A T S of the class, current session only |
+| POST | `/offerings/{id}/polls` (`question`, 2–10 `options`, `allow_multiple`, `closes_at`) | A T |
+| POST | `/offerings/{id}/messages/read` (`last_message_id`, clears the badge) | A T S of the class |
+| DELETE | `/messages/{id}` (shows "Message removed") | sender; T also students' messages; A any |
+| POST | `/polls/{id}/vote` (`option_ids`, can be changed while open) | S of the class |
+| GET | `/polls/{id}/votes` (who picked what) | A T |
+| GET | `/files/{id}` | also anyone in the chat the file was sent to (not after removal) |
+
+---
+
+## 7. Assumptions (change here if the college says otherwise)
+1. "Course" tile = subjects the user is enrolled in / teaches, per academic session (current by default, previous selectable). A subject belongs to one program.
+2. Teachers have the same session visibility as students (current + completed). Session dates are college-wide.
+3. Enrollment is per offering (normally whole section) so exceptions are possible.
+4. Login with login ID (student no / employee no) + password. Admin creates accounts with a temporary password. The first admin is created by a seed script.
+5. Students submit work (text and/or files).
+6. Only teachers and admin post announcements; students read and vote.
+7. Announcements use pull-to-refresh / polling first; real-time (WebSocket) later.
+8. Teachers can edit past attendance for 7 days (setting); older edits are admin-only.
+9. ~~Offline conflicts~~: offline attendance was removed in Stage 8a.
+10. ~~Students have 4 tiles and see marks only inside Course.~~ Changed in Stage 5b by the college: students have **5 tiles** including **Grade**; Course also shows each assignment/DQ mark.
+11. Uploaded files are stored on the server disk for now.
+
+---
+
+## 8. Decisions made while building (Stage 2)
+- **Login ID** = student number / employee number; changing the number changes the login ID.
+- **Tokens:** access token 60 min (`.env`); refresh token lifetime = `session_days` setting (30). Refreshing gives a new pair, but the session still ends 30 days after login. Reusing an old refresh token logs the user out everywhere (stolen-token protection).
+- **Temporary passwords** are generated by the server and shown once to the admin. Until changed, the user can only call `/me` and `/me/password`. They expire after `temp_password_days` (7): the login then answers 403 "Your temporary password has expired. Ask the college office for a new one." (only after the right password, so a wrong one still just says "wrong"). Reset password gives a new one for another 7 days; the user's own password never expires. Temporary passwords made before migration 0013 have no deadline.
+- **Password change / reset / deactivation** logs the user out of all devices. Deactivation also blocks access tokens immediately.
+- **Delete user** = real delete if they have no records, otherwise deactivate. Programs, subjects, sections, sessions and classes in use cannot be deleted (409) — deactivate instead.
+- **Enrollment rule:** a student can only be enrolled in classes of their own program. Whole-section enrollment skips deactivated students.
+- **CSV import** is all-or-nothing, max 1 MB / 1000 rows.
+- Times are stored in UTC, to the whole second.
+- Version 1 of the database (Alembic migration `0001`) is built by running `docs/schema.sql`; later changes will be new migrations.
+
+## 8b. Decisions made while building (Stage 3)
+- **One login page**, no role choice. `login_id` is unique across all users (Alembic migration `0002`, which refuses to run if duplicates exist). Sending a `role` to `/auth/login` is now an error (422).
+- The login answer includes **`session_expires_at`**, so the phone knows when the 30 days end even without internet.
+- **The app** (Flutter, `mobile/`):
+  - Saves the session in Android secure storage. Opening the app with a saved, unexpired session works **without internet** (shows an "Offline" notice; the profile comes from the phone).
+  - When the 1-hour access token expires, the app silently uses the refresh token and retries. If the server refuses (expired, password changed, account deactivated), it goes back to login with "Your session has ended".
+  - Logging in with a temporary password opens "Set your password" and nothing else is reachable until it's changed.
+  - Home tiles follow `docs/ui/*.png`: admin 7 tiles / 3 columns, teacher 5 / 2, student 4 / 2. Tiles for later stages open a "Coming in Stage N" page.
+  - Light/dark switch (contrast icon) is remembered on the phone.
+- **Stage 3b**: admin screens in the app (see 8c).
+
+## 8c. Decisions made while building (Stage 3b)
+- **Admin screens in the app** (admin tiles only; other roles' tiles still say "Coming in Stage N"):
+  - **Students / Teachers:** search, filter (program, section), show deactivated, add/edit, reset password,
+    activate/deactivate, delete (= deactivate when the person has records), **CSV import**.
+  - After adding one person the temporary password is shown once with a **Copy** button.
+    After an import the app offers **"Save passwords as Excel"**: `new_students_passwords.xlsx` / `new_teachers_passwords.xlsx`,
+    one sheet (Students / Teachers) with Name, Login ID (as text), Temporary password, Valid until. The phone makes the file
+    itself (package `excel`); the server never keeps the passwords. The single-person dialog shows "Valid until …" too.
+  - **Course:** tabs Programs (with subjects and sections), Sessions (planned → current → completed, with a
+    confirm step) and Classes (filter by session and program; class page: assign/remove teachers,
+    "Enroll whole section", add/remove students).
+- **Timetable CSV** — `POST /admin/timetable/import` (new). Columns: `session, subject_code, section_name,
+  employee_no` (+ optional `program_code`, `batch_year` when names repeat across programs/batches).
+  For every row: create the class if new, assign the teacher, enroll every active student of the section.
+  One file can cover one session or a whole year. Sessions must already exist; completed sessions are refused.
+  All-or-nothing with line-numbered errors; uploading again adds nothing twice; students removed by hand stay removed.
+- How a college is set up: programs/subjects/sections once → students CSV (program + section) → teachers CSV →
+  create sessions → timetable CSV → "Make current" when a session starts.
+
+## 8d. Decisions made while building (Stage 4a: attendance online)
+- **Late rule** of this college: see "Attendance → marks" above. Migration `0003` set `lp_weight` = 1
+  and added `late_streak_absent` = 3.
+- **A new day starts with everyone P**; the teacher taps only late or absent students, then Save.
+- **Today** = the date on the server computer (run the server in the college's time zone). The app
+  asks the server for "today" instead of using the phone clock.
+- **Who can change a day** (checked on the server): never a future date or a date outside the session.
+  Teacher: only their classes, only while the session is `current`, only the last `past_edit_days`
+  (7) days. Admin: any day of the session. Every change is written to `attendance_audit`.
+- **Only active students enrolled in the class** can be marked. A student who left keeps their old
+  marks (shown greyed out) but can't be marked again.
+- A **completed** session's class opens its history ("See all"), since it has no "today".
+- **App screens**: Attendances tile → classes (session picker; admin can search all classes and open
+  **Attendance settings**) → today's sheet (tap = P → LP → A, long-press = choose) with the ⋮ menu:
+  Mark all present, Pick a date, See all, Summary & marks, Export CSV. Students see their own % and
+  marks per class and a day-by-day list.
+
+## 8e. Decisions made while building (Stage 4b: offline attendance) — REMOVED in Stage 8a, kept for history
+- **Teachers only, today only.** Students and admin have no offline mode; the server refuses
+  `POST /attendance/sync` from anyone but a teacher.
+- **What the phone keeps** (SQLite, `mobile/lib/offline/offline_store.dart`), per teacher: the class
+  list of the current session and today's student list of each class (saved whenever the teacher opens
+  Attendances online), the marks waiting to be sent, and "sync problems". Logging out removes it all;
+  if marks are still waiting the teacher is warned first ("Log out anyway").
+- **Saving offline** stores only the marks that changed, each with a random `client_uuid` and the tap
+  time. If the internet drops while saving online, the marks are kept on the phone the same way.
+- **Sending** (`mobile/lib/offline/sync_controller.dart`): on app start, when the phone gets internet
+  again, right after an offline save, and with "Sync now".
+- **Server answers per mark** (`backend/app/services/attendance_sync.py`): accepted, duplicate (same
+  `client_uuid` already received: safe to retry), conflict (someone changed it after the tap: the
+  newest change wins, the teacher sees it under "Sync problems"), rejected (not your class, student
+  left, or the online date rules fail). The 7-day rule is counted from **the day it is synced**.
+  A tap time later than the server's clock is capped, so a wrong phone clock can't win conflicts.
+  Applied changes are audited with source `offline_sync`.
+
+## 8f. Decisions made while building (Stage 5a: assignments and DQ)
+- **Rules live in** `backend/app/services/assignments.py` (each check written at the top of the file);
+  routes in `backend/app/routers/assignments.py`. Migration `0004` adds `assignments.end_at`, the late
+  penalty waiver on `submissions`, the `discussion_replies` table and two settings.
+- **Two dates (this college's rule).** `due_at` = on time until then. `end_at` = submitting closes;
+  left empty it becomes due date + `late_days` (setting, 3). Teachers **and** admin can set and
+  change both, so students do not depend on one person.
+- **Late penalty.** Each *started* day after the due time cuts `late_penalty_percent` (setting, 10)
+  percent **of the mark the teacher gives**: 95 / 100 two days late = 95 − 20% = 76. The cut is worked
+  out every time from the dates (not stored), so moving the due date updates it. The teacher or admin
+  can remove it for a genuine reason (the reason is required and saved, with who removed it).
+- **Changing an answer.** Allowed until the due date while not marked. After the due date a first
+  answer can still be handed in (late) until the end date, then it is final.
+- **Draft / published.** Students never see drafts (the server answers 404). Once anyone has
+  answered, the assignment can't be deleted, turned back into a draft, or switched between
+  assignment and DQ, and its full marks can't go below a mark already given.
+- **DQ = class forum.** A student's DQ answer is their post. Classmates' answers (and their files)
+  become visible **only after posting your own**. Students of the class, the teacher and the admin
+  can reply; a reply is removed by its author or a teacher/admin (soft delete). Classmates never see
+  each other's marks. **One mark per student** covers their answer and their replies: when marking,
+  the teacher sees the replies the student wrote to classmates.
+- **Files.** Up to 5 per answer, 10 MB each, of the listed kinds (PDF, Office, text, photos, zip),
+  saved in `backend/uploads/<year>/<month>/<random name>` (the folder is in .gitignore). Downloading
+  is checked: the uploader, the class's teachers, the admin, and (DQ only) classmates who have posted.
+- **Teachers** can change work only while the class's session is current; the admin always can.
+- **Weekly plan.** The week list shows what each week has against `assignments_per_week` (1) and
+  `dq_per_week_min/max` (2–3), from `GET /assignment-rules`. It is a guide, not a hard limit.
+
+## 8g. Decisions made while building (Stage 5b: grades)
+- **Rules live in** `backend/app/services/grades.py` (written at the top of the file); routes in
+  `backend/app/routers/grades.py` and `backend/app/routers/admin/grades.py`. Migration `0005` adds the
+  `grade_scale` table (letters) and `submissions.outside_app`.
+- **Parts of a total.** Attendance is always a part (100% = `attendance_max_marks`, 68) and is not
+  stored. The admin adds each subject's other parts (`grade_components`): one filled from DQ marks,
+  one from assignment marks, and any number typed by the teacher (e.g. "Class activity", exams).
+  A part with marks can't be removed, change kind, or get a max below a mark already given.
+- **Filled parts** = marks earned / marks possible x the part's max (after the late penalty).
+  Work counts once it is marked, or as 0 once its closing date passed (or the session finished);
+  open, unmarked work is left out until then. A blank part counts 0.
+- **Total and letter.** percent = total / (68 + the parts' max) x 100. The letter is the highest
+  row of `grade_scale` whose `min_percent` <= the exact percent (89.6% = B, no rounding up). This
+  college: 90 A 4.00 · 80 B 3.00 · 70 C 2.00 · 60 D 1.00 · 0 F 0.00 (admin can edit).
+- **Work sent outside the app** (e.g. WhatsApp): a teacher/admin taps the student on the assignment's
+  list and types the mark. It is saved as a submission with `outside_app` = true: **no late cut**, and
+  it is not a DQ post (it doesn't open classmates' answers). It can be removed again.
+- **When marks are shown** (changed by the college after trying it: 1 day present showed 68/68).
+  Migration `0006` adds `class_offerings.grades_published_at` / `grades_published_by`.
+  - During the session nobody gets an attendance mark or a total; the Attendance tile and the
+    attendance summary show days, P/LP/A counts and %.
+  - When the admin marks the session **completed**, teachers/admin see the attendance mark (also in
+    the summary and CSV) and the total. Unmarked work then counts 0.
+  - The class's teacher or the admin then **publishes** (`POST /offerings/{id}/grades/publish`);
+    unpublish to fix a mistake. Not possible before the session ends.
+  - Students see each DQ / assignment mark at once. Their attendance mark, typed marks (class
+    activity) and the total only after publishing. A student's Attendance tile never shows marks.
+  The server enforces all of this; the app only follows it.
+- **Who may change marks.** Teachers: their classes, only while the session is current. Admin:
+  always, plus the mark parts and the letter table.
+- **Tiles.** Students now have 5 tiles (Grade added). Grade shows every DQ separately (W1 DQ1, W1 DQ2 …),
+  assignments week by week, typed parts, attendance and the total with letter and grade point.
+  Course (teachers and students) lists the subjects; students see each mark there, teachers get
+  shortcuts to Attendance, Assignments and Grade.
+
+## 8h. Decisions made while building (Stage 6: student details and permission testing)
+- **Who may open a student.** Admin: any student, any session (planned too), with a session
+  picker. Teacher: only a student who is (or was) in one of their classes, and only those classes,
+  in the current and earlier sessions, read-only. Any other student → 403. Students never use it;
+  they see their own data in their tiles.
+- **What a teacher sees.** Basic details only: name, student no, program, section, batch, email,
+  phone. Date of birth, guardian name/phone and address are **admin only**; the server never sends
+  them to teachers (`private` is null).
+- **Per class:** attendance (%, X of N class days, P/LP/A, the day list; marks only once the session
+  is completed), every published assignment/DQ with hand-in date, late days, late cut, outside-app
+  marks, and the mark parts. The total and letter appear only once the session is completed, the
+  same rule as the gradebook.
+- **Where it opens in the app:** the admin Students list, the attendance summary (tap a student),
+  the attendance sheet (long-press a box → Student details; online only), the gradebook and the
+  assignment roster (person button).
+- **The permission table** (`backend/tests/test_permission_table.py`) lists every endpoint with who
+  may call it. It checks: logged out → 401, the wrong role → 403, and a teacher of another class or
+  a student not in the class → 403/404 for every class, assignment, submission, file, reply and
+  student id, while the right teacher/student does get the data. A new endpoint that is not in the
+  table makes the tests fail. No permission gaps were found. Breaking the class check on purpose
+  made 30 of these tests fail, so the table does catch a broken rule.
+
+## 8i. Decisions made while building (Stage 7: announcements)
+- **One chat per class** (subject + section + session). Teachers and admin open subject → sections →
+  chat; students see their chats directly. All roles can look at earlier sessions with the picker.
+- **Students can reply** (your choice, wider than the original "read and vote"): text, files and
+  photos. Only teachers and the admin create polls; only students vote.
+- **Completed sessions are read-only** for everyone, admin too: read and download only.
+- **Polls:** one choice or several, an optional closing time, students can change their vote while
+  it is open, everyone sees the counts, only teachers and admin see who voted for what.
+- **Removing:** the sender, the class teacher (students' messages, not the admin's), the admin (any).
+  The message stays as "Message removed by …"; its file is locked for everyone except the sender
+  and the admin. Nothing is deleted from the database.
+- **Unread badge:** `chat_reads` keeps the last message each person has seen; the app marks a chat
+  read when it shows it. My own messages never count as new.
+- **New messages:** an open chat asks the server every 10 seconds (and pull-to-refresh). Phone
+  push notifications are not built (they need Google Firebase); a Stage 8 option.
+- **Files:** the same types and 10 MB limit as assignments; photos show as a preview.
+
+## 8j. Decisions made while building (Stage 8a: offline removed, security review)
+- **Offline attendance removed** at the user's request: no phone storage of classes or marks, no
+  `POST /attendance/sync`, no sync screen. The login is still remembered offline for 30 days.
+  (The `client_uuid` / `client_marked_at` columns and the `offline_sync` audit source stay in the
+  database for old records; nothing writes them anymore except `client_marked_at` = save time.)
+- **Security review:** see `docs/SECURITY_REVIEW.md`. Fixes: login lock (10 wrong passwords →
+  15 minutes, migration 0009), access token 15 minutes, `MIT_ENVIRONMENT=production` (no /docs,
+  refuses weak secrets), safety headers, real file-content check and server-decided file types,
+  formula-safe CSV exports, release app builds require https.
+- **Manual checks before a release:** `docs/TEST_CHECKLIST.md`.
+
+## 8k. Decisions made while building (Stage 8b: any college, deployment)
+- **One copy per college**: own server, own database, own app on the Play Store. Everything that
+  differs lives in `colleges/<code>/college.json` (checked by `app/core/college.py`, with plain-words
+  errors). `colleges/mit/college.json` matches MIT's current data.
+- **Server setup**: `scripts/setup_college.py` (secrets file, tables, college name, rules, letter grades,
+  programs/sections/subjects, first admin). Safe to run again: it only adds; rules and letter grades are
+  starting values (the admin's later changes are kept unless `--reset-rules`). New table
+  `college_info` (one row; migration 0010) and public `GET /college` (name, short name).
+- **Imports in any format** (`services/table_import.py`): CSV/TSV (any separator, UTF-8/UTF-16/ANSI),
+  pasted rows, .xlsx, .xls, .ods; the type is found from the content. Columns are matched by our name,
+  the college's `import_columns`, then common names ("Roll No"…); a title row above the header is skipped;
+  line numbers are the file's. `?preview=true` on the three import endpoints checks and counts without
+  saving; the app always shows this preview before importing. Limits: 5 MB, 1000 rows.
+- **App per college**: `build_college.ps1 <code>` runs `scripts/college_app.py` (writes
+  `mobile/college/defines.json`, `android/college.properties`, the icon from the logo) and builds with
+  `--dart-define-from-file`. Without it the app is MIT (defaults in `lib/core/config.dart`).
+- **Server package** (`deploy/`): Docker Compose with MySQL (no open port), the api (migrates at start,
+  non-root), Caddy (automatic https, 60 MB request limit) and a daily backup (database dumps kept
+  14 days + a copy of the uploads). `scripts/make_deploy_env.py` makes `deploy/.env` with random secrets.
+  Guide: `docs/DEPLOYMENT.md`.
+
+## 8l. Decisions made while building (Stage 8c: push notifications)
+- **Firebase Cloud Messaging** (free). Each phone sends its token after login (`POST /me/devices`,
+  table `device_tokens`, one row per phone: a shared phone moves to the last person who logged in).
+  Logout sends the token so the server forgets it; a password reset or deactivation forgets all the
+  person's phones; tokens Firebase calls "gone" are deleted.
+- **Who gets what** (`app/services/notify.py`): every chat message or poll → the class's students and
+  teachers except the sender (admins not); a published assignment/DQ (current session only) → the
+  class's students; grades published → the class's students, text without marks. Lock-screen preview is
+  at most 80 characters. Sending runs after the reply (FastAPI BackgroundTasks), so a slow Firebase never
+  slows the app.
+- **Reminders** (`app/services/reminders.py`, `scripts/send_reminders.py`, Docker service `reminders`,
+  every 15 minutes): work not handed in, 24 h before the due date and again 24 h before the end date
+  (late window). `reminders_sent` makes sure each student gets each one only once.
+- **"Not submitted" banner**: `GET /me/due-soon` (students) feeds a banner on the home screen, checked
+  each time the app comes to the front. It works even without Firebase.
+- **No key = no push**: without `firebase-key.json` (server) or `google-services.json` (app, per college,
+  copied by `build_college.ps1`) everything else works the same. No notification settings in the app.
+- Tapping a notification opens its screen (chat, assignment, grades); while the app is open it shows
+  as a message at the bottom with **Open**.
+
+## 8m. Decisions made while building (Stage 8d: release and stores)
+- **One signing key per college**, made by `make_signing_key.ps1 <code>` into
+  `%USERPROFILE%\college-keys\<code>\` (outside the project). `build_college.ps1 <code> -Release` writes its
+  path into `android/college.properties` (`keyProperties=`), Gradle signs with it, and the build stops if
+  the key, the `https://` address or the college's `privacy_email` is missing. Result: `.aab` (Play) and
+  `.apk` (direct install) in `releases\<code>\`; build number = date and hour unless `-BuildNumber`.
+- **Privacy policy** at `/privacy` on each college's server (public HTML, no scripts), filled with the
+  college's name and `privacy_email` (`college_info.privacy_email`, migration 0012). The college is the
+  privacy contact; the vendor is not named. The app opens it from the profile ("Privacy policy").
+- The app tells the server its real platform (`android` / `ios`) at login and for push.
+- Store answers, phone testing and the iOS steps: `docs/STORE_CHECKLIST.md`. Nothing uploaded.
+
+## 8n. Decisions made while building (Stage 10a: new home screen)
+Design: the user's mockups (student home with DQs and Assignments pages). Previews: `docs/ui/10a/`.
+- **Header:** ☰ menu, the college logo (`header_logo` in college.json, any shape; build_college copies it to
+  `mobile/assets/college/header_logo.png` and sets `HAS_HEADER_LOGO`; none = the short name as text),
+  🌙/☀ light-dark switch, avatar → Profile.
+- **Blue "Upcoming activities" card** from `GET /me/home` (one endpoint, each role gets its own data; every list
+  starts from `access.visible_offerings_stmt`, current sessions only):
+  - Student: published work of my classes not handed in, still open (before due, or late before end), soonest
+    first; pages DQs / Assignments; SUBMIT opens the work. Due within 24 h or late = red line. It replaces the
+    red "not submitted" banner (`/me/due-soon` stays on the server, the app no longer calls it).
+  - Teacher: my classes that meet today (current session, class weekday, inside start–end, not a holiday) and
+    whether today's sheet exists; TAKE ATTENDANCE / green TAKEN.
+  - Admin: the same for all classes (count taken, list the ones not taken; "All attendance taken today ✓"),
+    plus work due in the next 7 days.
+  - Height follows the content: at most 4 rows (more scroll inside the page), every page as tall as the fullest
+    one, AnimatedSize; nothing to show = one line ("No upcoming activity" / "No classes today") and the tiles move up.
+  - Reloaded after handing in, saving attendance, pull-down, and when the app comes back to the front.
+- **Tiles:** 3 per row for every role, white cards with a round light-blue icon. Order: Attendance, Assignments,
+  Grade, Course, Announcement (+ admin: Students). Wide rows under them: admin Teachers; student Teachers
+  (their teachers list arrives in 10c; until then the "coming" page).
+- **Bottom bar** (home screen only): Home, Search, 🔔, Profile. Search (10c, see 8p); 🔔 is the bell (10b, see 8o)
+  pages until 10c / 10b.
+- **☰ menu:** name, role, ID, college; every home feature; Dark mode; Notification settings (10b) and Edit
+  profile (10d) shown as coming; My profile, Change password, Privacy policy, Log out.
+- Card colour = the college colour made bright (`cardBlue`: same hue, saturation ≥ 0.7, lightness 0.48).
+
+## 8o. Decisions made while building (Stage 10b: the bell and notification settings)
+- **Every notification is saved** (table `notifications`, migration 0014) for the bell list, also when the
+  person has no phone registered, turned that pop-up off, or Firebase is not set up. Kept **30 days**
+  (deleted when someone opens the bell, and by `scripts/send_reminders` every 15 minutes).
+- **Who gets what in the bell:** the same people as the push table in `services/notify.py`, plus
+  - teachers: "<student> submitted <title>" when a student hands in the **first** time (changing the answer
+    doesn't ring again), **bell only, never a pop-up**, so a class of 60 doesn't flood the phone;
+  - admins: every class message, **bell only** (admins are in no class, but they moderate the chats).
+- **Endpoints** (any role, only **my own** notifications; someone else's id = 404):
+  `GET /me/notifications?before_id=&limit=` (newest first, 30 a page, `more` says if older ones exist),
+  `GET /me/notifications/unread` (the red number), `POST /me/notifications/{id}/read`,
+  `POST /me/notifications/read-all`.
+- **Switches** (table `notification_settings`; no row = everything on): `messages`, `work` (new work +
+  "not submitted" reminders), `grades`. `GET|PUT /me/notification-settings`. They stop **phone pop-ups
+  only**; the bell keeps everything. Saved on the server, so the same on every phone of that person.
+  The app shows students all three, teachers only "Class messages" (they get nothing else as a pop-up),
+  admins none (they get no pop-ups).
+- **App:** the bell in the bottom bar shows the unread number (loaded on start, on coming back to the app,
+  after the bell screen closes, and when a notification arrives while the app is open). Tapping a row marks
+  it read and opens the same screen as the phone notification (a hand-in opens the assignment).
+  ☰ → Notification settings opens the switches.
+
+## 8p. Decisions made while building (Stage 10c: search and My teachers)
+- **`GET /search?q=`** (any role; at least 2 letters, at most 100; at most 8 of each kind). Each role finds
+  only what it can already open elsewhere; classes always come from `access.visible_offerings_stmt`:
+  - student: my classes (current and past) and their **published** assignments and DQs;
+  - teacher: my classes, their assignments and DQs (drafts too), and the students enrolled in them (name,
+    login ID or student number);
+  - admin: students and teachers (name, login ID, number, email; inactive ones marked), subjects, classes
+    (planned sessions too).
+  `%` and `_` in the query are plain letters. The app waits 0.35 s after the last key press and shows only
+  the answer to the latest query. Tapping a hit opens the screen that already exists for it.
+- **`GET /me/teachers`** (students only): the active teachers of my **current** classes: name, subject,
+  section, designation, email; **never the phone**. Tap → that class's announcement chat; ✉ opens the mail
+  app. It is the student's wide Teachers tile.
+
+## 8q. Decisions made while building (Stage 10d: edit profile and photos)
+- **Everyone edits their own phone, email and photo** (☰ → Edit profile, or Profile → Edit profile).
+  Name, IDs, program and section stay admin-only (official records). `PUT /me/contact` changes only the
+  fields sent (null clears one); an email someone else uses (any case) → 409.
+- **Photo:** `PUT /me/photo` (JPG or PNG, up to 5 MB, real picture checked with Pillow). The server turns it
+  upright (phone EXIF), keeps the middle square, makes it 512 × 512 and saves a JPG in `uploads/photos/`
+  (`users.avatar_file_id`); the original and any older photo are deleted. `DELETE /me/photo` removes it.
+- **Who sees a photo** (`GET /users/{id}/photo`): the person, admins, and anyone who shares a class with
+  them (the same classes the rest of the app shows). Admins' photos: anyone logged in (they post in chats).
+  Everyone else: 403, and the app shows the initials.
+- **Admin removes a photo:** `DELETE /admin/users/{id}/photo` (Remove photo on the student or teacher page).
+- People in API answers carry `photo_id`; the app asks for `/users/<id>/photo?v=<photo_id>` (a new photo
+  = a new address), keeps it in memory, never retries a refusal, and shows initials while loading, with no
+  photo, or offline. Photos show in the header, ☰ menu, profile, admin lists and pages, student details,
+  attendance summary, DQ posts, My teachers, and beside other people's messages in the class chat.
+- The router now re-checks its redirects only when login state, role or "temporary password" change, so
+  saving a new email or photo can't undo leaving the screen.
+
+## 8r. Added after Stage 10d: "your work was marked"
+- When a teacher gives or changes a mark or feedback (`PUT /submissions/{id}/grade`, or marking from the
+  class list incl. work sent outside the app), that student gets "Your work was marked: <title>" in the bell
+  and as a pop-up (kind `grades`, so the Grades switch turns the pop-up off). Never the mark itself. Saving
+  the same mark again sends nothing. Tapping it opens the assignment.
+
+## 8s. Added after Stage 10d: files open inside the app
+- Tapping a file (assignment, submission, chat) opens `/file/<id>?name=&type=&size=` (`FileViewerScreen`).
+  PDF: package `pdfx` (Android's own PDF reader; PDF.js from a CDN in the web app, see `web/index.html`).
+  JPG/PNG/HEIC: zoomable picture (HEIC does not show in browsers). TXT: text. Word, Excel, PowerPoint, ZIP:
+  "can't be shown" + Save to phone. Save to phone stays on every file.
+- `pdfrx` was tried first but its engine needs `archive` 4 while `excel` needs `archive` 3.
+- No server change: `GET /files/{id}` already checks who may open a file. Error answers of a download
+  arrive as bytes; `ApiException` now reads them, so the server's reason is shown.
+
+## 9. Checking the schema
+
+Needs MySQL 8.0.16 or newer (not installed on this PC yet).
+
+```powershell
+mysql -u root -p -e "CREATE DATABASE mit_college CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+```
+```powershell
+Get-Content docs/schema.sql | mysql -u root -p mit_college
+```
+(PowerShell has no `<` redirect, so the file is piped in.) It must finish with no errors.
+
+Then these checks must **fail** with an error (that proves the rules live in the database):
+```sql
+-- setup data
+INSERT INTO programs (code, name) VALUES ('BIT', 'Bachelor of IT');
+INSERT INTO subjects (program_id, code, name) VALUES (1, 'IT101', 'Information Technology');
+INSERT INTO sections (program_id, name) VALUES (1, 'N');
+INSERT INTO academic_sessions (name, start_date, end_date) VALUES ('Jan-Feb 2027', '2027-01-04', '2027-02-26');
+INSERT INTO class_offerings (subject_id, section_id, academic_session_id) VALUES (1, 1, 1);
+INSERT INTO users (role, login_id, password_hash, full_name) VALUES ('teacher', 'T001', 'x', 'Teacher One'), ('student', 'S001', 'x', 'Student One');
+INSERT INTO attendance_sheets (class_offering_id, sheet_date, taken_by) VALUES (1, '2027-01-04', 1);
+INSERT INTO attendance_records (sheet_id, student_id, status, marked_by, client_marked_at) VALUES (1, 2, 'P', 1, NOW());
+
+-- each of these must FAIL
+INSERT INTO attendance_sheets (class_offering_id, sheet_date, taken_by) VALUES (1, '2027-01-04', 1);           -- 2nd sheet same day
+INSERT INTO attendance_records (sheet_id, student_id, status, marked_by, client_marked_at) VALUES (1, 2, 'A', 1, NOW()); -- same student twice
+INSERT INTO attendance_records (sheet_id, student_id, status, marked_by, client_marked_at) VALUES (1, 1, 'X', 1, NOW()); -- bad status
+INSERT INTO grade_components (subject_id, name, type, max_marks) VALUES (1, 'Attendance', 'attendance', 68), (1, 'Attendance 2', 'attendance', 68); -- two attendance parts
+INSERT INTO academic_sessions (name, start_date, end_date) VALUES ('Bad', '2027-03-01', '2027-02-01'); -- end before start
+```
+Note: if your MySQL runs without strict mode, a bad ENUM value like `'X'` may be stored as `''` with only a warning. Stage 2 will set `sql_mode` to strict on every connection.

@@ -1,0 +1,25 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'core/config.dart';
+import 'core/router.dart';
+import 'core/theme.dart';
+import 'features/notifications/push_controller.dart';
+
+class MitApp extends ConsumerWidget {
+  const MitApp({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(pushControllerProvider); // push notifications follow the login
+    return MaterialApp.router(
+      scaffoldMessengerKey: scaffoldMessengerKey,
+      title: collegeName,
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      themeMode: ref.watch(themeModeProvider),
+      routerConfig: ref.watch(routerProvider),
+    );
+  }
+}

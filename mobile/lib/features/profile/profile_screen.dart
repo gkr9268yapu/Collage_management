@@ -1,0 +1,136 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/config.dart';
+
+import '../auth/auth_controller.dart';
+import '../home/home_screen.dart';
+
+/// Opens a web page in the phone's browser (tests replace it). false = it could not be opened.
+final openLinkProvider = Provider<Future<bool> Function(Uri)>(
+  (ref) => (uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  },
+);
+
+/// "Log out?" then logs out (from the profile page and the home screen's menu).
+Future<void> confirmLogout(BuildContext context, WidgetRef ref) async {
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Log out?'),
+      content: const Text('You will need your ID and password to log in again.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        FilledButton(
+          key: const Key('confirm_logout'),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Log out'),
+        ),
+      ],
+    ),
+  );
+  if (yes != true) return;
+  await ref.read(authControllerProvider.notifier).logout();
+}
+
+/// Opens the college's privacy page in the browser, or says its address if that fails.
+Future<void> openPrivacyPolicy(BuildContext context, WidgetRef ref) async {
+  final opened = await ref.read(openLinkProvider)(privacyPolicyUrl);
+  if (!opened && context.mounted) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Could not open the page. Its address: $privacyPolicyUrl')));
+  }
+}
+
+/// Opened by tapping the round avatar. Shows the user's details and account options.
+class ProfileScreen extends ConsumerWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authControllerProvider);
+    if (auth is! LoggedIn) return const Scaffold();
+    final user = auth.user;
+    final theme = Theme.of(context);
+
+    final details = <(String, String?)>[
+      ('ID', user.loginId),
+      ('Email', user.email),
+      ('Phone', user.phone),
+      if (user.student case final s?) ...[
+        ('Student number', s.studentNo),
+        ('Program', s.program.label),
+        ('Section', s.section?.name),
+        ('Batch year', s.batchYear?.toString()),
+      ],
+      if (user.teacher case final t?) ...[
+        ('Employee number', t.employeeNo),
+        ('Program', t.program?.label),
+        ('Designation', t.designation),
+      ],
+    ];
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Profile')),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        children: [
+          Center(child: UserAvatar(user: user, radius: 44)),
+          const SizedBox(height: 12),
+          Text(user.fullName, textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
+          const SizedBox(height: 6),
+          Center(
+            child: Chip(key: const Key('role_chip'), label: Text(user.role.label)),
+          ),
+          if (auth.offline)
+            const Padding(
+              padding: EdgeInsets.all(8),
+              child: Text('Offline – these details may be out of date', textAlign: TextAlign.center),
+            ),
+          const SizedBox(height: 12),
+          for (final (label, value) in details)
+            ListTile(
+              dense: true,
+              title: Text(label),
+              subtitle: Text(value ?? '—', style: theme.textTheme.bodyLarge),
+            ),
+          const Divider(height: 32),
+          ListTile(
+            key: const Key('edit_profile'),
+            leading: const Icon(Icons.edit_outlined),
+            title: const Text('Edit profile'),
+            subtitle: const Text('Photo, email and phone'),
+            enabled: !auth.offline,
+            onTap: () => context.push('/profile/edit'),
+          ),
+          ListTile(
+            key: const Key('change_password'),
+            leading: const Icon(Icons.password),
+            title: const Text('Change password'),
+            onTap: () => context.push('/profile/password'),
+          ),
+          ListTile(
+            key: const Key('privacy_policy'),
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: const Text('Privacy policy'),
+            trailing: const Icon(Icons.open_in_new, size: 18),
+            onTap: () => openPrivacyPolicy(context, ref),
+          ),
+          ListTile(
+            key: const Key('logout'),
+            leading: Icon(Icons.logout, color: theme.colorScheme.error),
+            title: Text('Log out', style: TextStyle(color: theme.colorScheme.error)),
+            onTap: () => confirmLogout(context, ref),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,107 @@
+"""Student details (Stage 6).
+
+Who may open a student (checked here, on the server):
+- Admin: any student, every class, every session (planned ones too).
+- Teacher: only a student who is (or was) in one of THEIR classes, and only the data of those
+  classes - current and completed sessions, read-only. Anyone else -> 403.
+  Teachers never get the private details (date of birth, guardian, address).
+- Students: never (they see their own data in their tiles).
+"""
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.access import in_academic_session, visible_offerings_stmt
+from app.models import AcademicSession, Assignment, ClassOffering, Enrollment, Submission, User
+from app.schemas.academics import offering_out
+from app.schemas.common import AcademicSessionBrief, ProgramBrief, SectionBrief
+from app.schemas.students import (
+    StudentAttendance,
+    StudentClass,
+    StudentDetail,
+    StudentPrivate,
+    StudentProfile,
+    StudentWork,
+)
+from app.services import assignments as assignment_svc
+from app.services import attendance as attendance_svc
+from app.services import grades as grade_svc
+from app.services.attendance_marks import load_rule
+
+
+def _student(db: Session, student_id: int) -> User:
+    student = db.get(User, student_id)
+    if student is None or student.role != "student" or student.student_profile is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Student not found")
+    return student
+
+
+def _classes_of(db: Session, user: User, student: User) -> list[ClassOffering]:
+    """Classes the student is (or was) in that `user` may see."""
+    theirs = select(Enrollment.class_offering_id).where(Enrollment.student_id == student.id)
+    stmt = visible_offerings_stmt(user).where(ClassOffering.id.in_(theirs))
+    return list(db.scalars(stmt).unique())
+
+
+def profile(user: User, student: User) -> StudentProfile:
+    p = student.student_profile
+    private = None
+    if user.role == "admin":
+        private = StudentPrivate(date_of_birth=p.date_of_birth, guardian_name=p.guardian_name,
+                                 guardian_phone=p.guardian_phone, address=p.address)
+    return StudentProfile(
+        id=student.id, login_id=student.login_id, student_no=p.student_no, full_name=student.full_name,
+        email=student.email, phone=student.phone, program=ProgramBrief.model_validate(p.program),
+        section=SectionBrief.model_validate(p.section) if p.section else None, batch_year=p.batch_year,
+        is_active=student.is_active, private=private, photo_id=student.photo_id,
+    )
+
+
+def _class_detail(db: Session, offering: ClassOffering, student: User) -> StudentClass:
+    enrollment = db.scalar(select(Enrollment).where(Enrollment.class_offering_id == offering.id,
+                                                    Enrollment.student_id == student.id))
+    days = attendance_svc.my_days(db, student, offering)
+    score, _ = attendance_svc.my_score(db, student, offering, days)
+    if attendance_svc.session_ended(offering):  # staff see the marks once the session is completed
+        score = attendance_svc.score_out([d.status for d in days], load_rule(db, offering), score.class_days)
+
+    items = list(db.scalars(
+        select(Assignment).where(Assignment.class_offering_id == offering.id, Assignment.published_at.is_not(None))
+        .order_by(Assignment.week_no, Assignment.kind, Assignment.id)
+    ))
+    subs = {s.assignment_id: s for s in db.scalars(
+        select(Submission).where(Submission.student_id == student.id,
+                                 Submission.assignment_id.in_([a.id for a in items] or [0])))}
+    work = [
+        StudentWork(assignment_id=a.id, kind=a.kind, week_no=a.week_no, title=a.title, max_marks=float(a.max_marks),
+                    due_at=a.due_at, submission_id=subs[a.id].id if a.id in subs else None,
+                    result=assignment_svc.result_of(db, a, subs.get(a.id)))
+        for a in items
+    ]
+    grades = grade_svc.student_grades(db, offering, student)
+    return StudentClass(
+        offering=offering_out(offering), enrolled=enrollment is not None and enrollment.status == "active",
+        attendance=StudentAttendance(score=score, days=days), work=work, parts=grades.parts, grade=grades.grade,
+    )
+
+
+def detail(db: Session, user: User, student_id: int, academic_session: str) -> StudentDetail:
+    student = _student(db, student_id)
+    every = _classes_of(db, user, student)
+    if user.role == "teacher" and not every:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This student is not in any of your classes")
+
+    sessions = {o.academic_session_id: o.academic_session for o in every}
+    ordered = sorted(sessions.values(), key=lambda s: s.start_date, reverse=True)
+    shown_ids = {o.id for o in db.scalars(
+        in_academic_session(select(ClassOffering).join(AcademicSession), academic_session)
+        .where(ClassOffering.id.in_([o.id for o in every] or [0]))).unique()}
+    shown = sorted((o for o in every if o.id in shown_ids), key=lambda o: (o.subject.name, o.section.name))
+    session_id = shown[0].academic_session_id if shown else (
+        int(academic_session) if academic_session.isdigit() else None)
+    return StudentDetail(
+        student=profile(user, student),
+        sessions=[AcademicSessionBrief.model_validate(s) for s in ordered],
+        academic_session_id=session_id,
+        classes=[_class_detail(db, o, student) for o in shown],
+    )

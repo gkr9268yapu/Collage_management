@@ -1,0 +1,170 @@
+import '../../core/push.dart';
+
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/api_client.dart';
+import '../../core/session_store.dart';
+import '../../data/auth_repository.dart';
+import '../../data/models.dart';
+
+// ---------- what the app knows about the login ----------
+sealed class AuthState {
+  const AuthState();
+}
+
+/// Reading the saved session at app start.
+class AuthLoading extends AuthState {
+  const AuthLoading();
+}
+
+class LoggedOut extends AuthState {
+  const LoggedOut([this.message]);
+
+  /// Shown on the login screen, e.g. "Your session ended".
+  final String? message;
+}
+
+class LoggedIn extends AuthState {
+  const LoggedIn(this.session, {this.offline = false});
+
+  final Session session;
+
+  /// true = we could not reach the server; showing the profile saved on the phone.
+  final bool offline;
+
+  AppUser get user => session.user;
+}
+
+// ---------- the parts it is built from (tests replace them) ----------
+final sessionStoreProvider = Provider<SessionStore>((ref) => SecureSessionStore());
+
+/// Lets tests answer HTTP requests without a real server.
+final httpAdapterProvider = Provider<HttpClientAdapter?>((ref) => null);
+
+/// Current time in UTC. Tests can fake it to check session expiry.
+final clockProvider = Provider<DateTime Function()>(
+  (ref) =>
+      () => DateTime.now().toUtc(),
+);
+
+final apiClientProvider = Provider<ApiClient>((ref) {
+  return ApiClient(
+    store: ref.read(sessionStoreProvider),
+    adapter: ref.read(httpAdapterProvider),
+    onSessionEnded: () => ref.read(authControllerProvider.notifier).sessionEnded(),
+  );
+});
+
+final authRepositoryProvider = Provider<AuthRepository>((ref) => AuthRepository(ref.read(apiClientProvider)));
+
+const sessionEndedMessage = 'Your session has ended. Please log in again.';
+
+/// Login, logout, password change, and opening the app with a saved session.
+class AuthController extends Notifier<AuthState> {
+  SessionStore get _store => ref.read(sessionStoreProvider);
+  AuthRepository get _repo => ref.read(authRepositoryProvider);
+
+  @override
+  AuthState build() {
+    Future.microtask(restore);
+    return const AuthLoading();
+  }
+
+  /// App start: use the saved session if it has not passed its 30-day end.
+  /// This works without internet ("verifies the login offline").
+  Future<void> restore() async {
+    final saved = await _store.read();
+    if (!ref.mounted) return; // the app was closed meanwhile
+    if (saved == null) {
+      state = const LoggedOut();
+      return;
+    }
+    if (saved.isExpired(ref.read(clockProvider)())) {
+      await _store.clear();
+      if (!ref.mounted) return;
+      state = const LoggedOut(sessionEndedMessage);
+      return;
+    }
+    state = LoggedIn(saved);
+    unawaited(syncProfile());
+  }
+
+  /// When online: get the latest profile (and refresh the token if needed).
+  /// If the admin deactivated the account, the refresh fails and the user is logged out.
+  Future<void> syncProfile() async {
+    try {
+      final me = await _repo.fetchMe();
+      final current = await _store.read(); // tokens may have been refreshed meanwhile
+      if (!ref.mounted || current == null || state is! LoggedIn) return;
+      final updated = current.withUser(me);
+      await _store.write(updated);
+      if (ref.mounted) state = LoggedIn(updated);
+    } on ApiException catch (e) {
+      if (!ref.mounted) return;
+      final current = state;
+      if (e.isNetworkError && current is LoggedIn) state = LoggedIn(current.session, offline: true);
+      // a 401 is handled by ApiClient -> sessionEnded()
+    }
+  }
+
+  /// Returns an error message to show, or null when login worked.
+  Future<String?> login(String loginId, String password) async {
+    try {
+      final session = await _repo.login(loginId.trim(), password);
+      await _store.write(session);
+      if (ref.mounted) state = LoggedIn(session);
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  /// Returns an error message to show, or null when the password was changed.
+  Future<String?> changePassword(String current, String newPassword) async {
+    try {
+      final tokens = await _repo.changePassword(current, newPassword);
+      final saved = await _store.read();
+      if (saved == null) return sessionEndedMessage;
+      final updated = saved.withTokens(tokens);
+      await _store.write(updated);
+      if (ref.mounted) state = LoggedIn(updated);
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  /// After I changed my phone, email or photo: remember the new profile (also for the next start).
+  Future<void> updateUser(AppUser user) async {
+    final saved = await _store.read();
+    if (saved == null) return;
+    final updated = saved.withUser(user);
+    await _store.write(updated);
+    if (ref.mounted) state = LoggedIn(updated);
+  }
+
+  /// Ends the session on the server (if reachable) and always on the phone.
+  Future<void> logout() async {
+    final saved = await _store.read();
+    if (saved != null) {
+      try {
+        await _repo.logout(saved.refreshToken, deviceToken: ref.read(deviceTokenProvider).value);
+      } on ApiException {
+        // offline: the phone forgets the session anyway
+      }
+    }
+    await _store.clear();
+    if (ref.mounted) state = const LoggedOut();
+  }
+
+  /// Called when the server refuses our refresh token (expired, revoked, deactivated).
+  void sessionEnded() {
+    unawaited(_store.clear());
+    state = const LoggedOut(sessionEndedMessage);
+  }
+}
+
+final authControllerProvider = NotifierProvider<AuthController, AuthState>(AuthController.new);

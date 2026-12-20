@@ -1,0 +1,83 @@
+# Emulator test checklist
+
+Try these on the emulator before a release (or after a big change). Tick each box.
+Logins used below: admin, teacher **T001** (teaches IT101 section N), a student of IT101 N.
+
+## Everyone
+- [ ] Log in with ID + password. Wrong password → "Wrong login ID or password".
+- [ ] Type a wrong password 10 times → "Too many wrong passwords… locked". The admin's password
+      reset unlocks it.
+- [ ] Theme toggle (light/dark) in the header.
+- [ ] Avatar → profile → change password → log out → log in again with the new password.
+- [ ] Close the app, turn off Wi-Fi, open it: the saved profile shows with an "Offline" notice.
+      Other screens say they need internet (there is no offline attendance anymore).
+
+## Admin
+- [ ] Course: create a session (dates, class weekdays, a holiday), see the class-day count.
+- [ ] Course: add a subject, a section, a class; set the class's attendance marks (e.g. 50).
+- [ ] Teachers / Students: add one, reset a password, deactivate and reactivate.
+- [ ] Import (menu → Import): choose an Excel (.xlsx) file, and once paste rows copied from Excel.
+      The preview shows the columns read (e.g. "Roll No → student_no") and who will be added; Cancel
+      saves nothing, Import adds them and offers the passwords file.
+- [ ] Course → menu → Import timetable: the counts are shown first, then imported.
+- [ ] Assign a teacher to a class and enroll a whole section.
+- [ ] Students → tap a student: profile with private details, session picker, Edit button.
+- [ ] Session status: Mark completed, Reopen, Back to planned (each asks first).
+- [ ] Grade: set the mark parts of a subject; publish / unpublish grades after the session ends.
+- [ ] Announcement: open any subject → section → chat; remove a message.
+
+## Teacher (T001)
+- [ ] Attendances: today opens directly; tap boxes P → LP → A; Save. Long-press → choose or
+      "Student details".
+- [ ] Menu: Pick a date (a holiday or weekend is refused), See all, Summary & marks, Export CSV.
+- [ ] Assignments: create an assignment and a DQ, publish, mark a submission, waive a late cut.
+- [ ] Grade: gradebook, type class-activity marks, person icon → student details.
+- [ ] Course: the subjects and shortcuts.
+- [ ] Announcement: subject → section → send text, a photo, a file, a poll; see who voted;
+      remove a student's message.
+- [ ] Open a student of another teacher's class (not possible from the app; the server refuses).
+
+## Student
+- [ ] Attendances: % bar, "X of N class days", all weeks with holidays (no marks shown).
+- [ ] Assignments: hand in text + a file; see the late cut; DQ forum after posting.
+- [ ] Grade: DQ/assignment marks right away; total only after the session ends and is published.
+- [ ] Course: subjects and marks.
+- [ ] Announcement: unread badge, reply, vote, change the vote, remove own message.
+- [ ] A completed session's chat is read-only.
+- [ ] Home (student): the blue card shows DQs and Assignments not handed in; swipe between them; SUBMIT opens the work; due within 24 h is red. After handing in, it disappears.
+- [ ] Home (teacher): today's classes with TAKE ATTENDANCE; after saving attendance it shows a green TAKEN.
+- [ ] Home (admin): "Attendance today · X of Y classes taken" and "Work due this week".
+- [ ] Nothing upcoming: the card is one line and the tiles move up. Dark mode looks right.
+- [ ] ☰ menu: every feature opens; Dark mode switch; Log out asks first. Bottom bar: Search, 🔔, Profile open.
+- [ ] 🔔 (no Firebase needed): a teacher publishes work → the student's bell shows a red 1; the list shows it bold with a dot; tapping opens the work and the number goes away. "Mark all as read" works.
+- [ ] 🔔 teacher: a student hands in → "<name> submitted <title>" in the bell (no phone pop-up); changing the answer adds nothing.
+- [ ] 🔔 admin: class messages appear in the bell.
+- [ ] 🔔 student: a teacher marks your work → "Your work was marked: …" (no mark in the text); tapping opens it. Changing the mark tells you again.
+- [ ] Search (bottom bar): student finds own subjects/assignments/DQs only; teacher also finds own students; admin finds students, teachers, subjects, classes. Each result opens its page. One letter shows nothing.
+- [ ] Student → Teachers tile: the teachers of this session's subjects with designation and email (no phone); tap → the class chat; ✉ opens the mail app.
+- [ ] ☰ → Edit profile: change email and phone → saved, still there after closing the app. Someone else's email → "already used".
+- [ ] Add a photo (also a sideways phone photo and a PNG) → it shows upright and square in the header, menu, profile, chat (beside your messages for others), lists. Remove it → initials again.
+- [ ] A student in another class can't see the photo (initials only). Admin → the student's page → Remove photo works.
+- [ ] ☰ → Notification settings: student sees 3 switches, teacher 1, admin none. Turn "Class messages" off → no pop-up for a new message, but it is still in the bell.
+- [ ] Profile → Privacy policy opens the college's page in the browser.
+- [ ] Import samples\students.csv → "Save passwords as Excel" → the .xlsx opens on the phone with Name, Login ID, Temporary password, Valid until.
+- [ ] A temporary password older than 7 days is refused ("has expired"); Reset password gives a working one.
+
+## Push notifications (needs the Firebase files, see DEPLOYMENT.md 5b)
+- [ ] After login the phone asks to allow notifications (Android 13+).
+- [ ] A teacher's chat message reaches the class's students (lock screen shows a short preview);
+      the sender gets nothing.
+- [ ] A new published assignment reaches the class; a draft doesn't.
+- [ ] Tapping a notification opens that chat / assignment.
+- [ ] After logout the phone gets nothing more.
+
+## Files inside the app
+- [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
+- [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.
+- [ ] The same in the web app (needs internet for PDF.js) and for a student's own files and chat files.
+
+## A new college (before handing it over)
+- [ ] `college.json` checked: `python -m scripts.setup_college ...` shows no problems.
+- [ ] `.\build_college.ps1 <code>`: the app shows the college's short name and colour.
+- [ ] On the server: `https://<domain>/health` is ok, `/api/v1/college` shows the right name, `/docs` is off.
+- [ ] A backup file appears in `deploy/backups/`, and a restore was tried once.
