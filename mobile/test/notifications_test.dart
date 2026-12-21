@@ -85,6 +85,9 @@ void main() {
       expect(find.byKey(const Key('nav_bell_badge')), findsNothing);
       await tap(tester, 'nav_bell');
       expect(find.byKey(const Key('no_notifications')), findsOneWidget);
+      final hint = find.byKey(const Key('no_notifications_hint')); // centred, with space at both sides
+      expect(tester.widget<Text>(hint).textAlign, TextAlign.center);
+      expect(tester.getTopLeft(hint).dx, greaterThanOrEqualTo(40));
     });
 
     testWidgets('older ones load on "Show older"', (tester) async {

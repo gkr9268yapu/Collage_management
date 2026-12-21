@@ -132,12 +132,20 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           const SizedBox(height: 120),
           Icon(Icons.notifications_none_rounded, size: 80, color: theme.colorScheme.outline),
           const SizedBox(height: 12),
-          const Center(key: Key('no_notifications'), child: Text('No notifications yet')),
+          Text(
+            'No notifications yet',
+            key: const Key('no_notifications'),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
           const SizedBox(height: 6),
-          Center(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 40),
             child: Text(
               'New work, reminders, grades and class messages appear here.',
-              style: TextStyle(color: theme.colorScheme.outline),
+              key: const Key('no_notifications_hint'),
+              textAlign: TextAlign.center, // it takes two lines on a phone: centre both
+              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.outline, height: 1.4),
             ),
           ),
         ],
