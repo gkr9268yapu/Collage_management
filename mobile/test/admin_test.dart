@@ -474,8 +474,13 @@ void main() {
       await tap(tester, find.byKey(const Key('course_add')));
       await tester.enterText(find.byKey(const Key('dlg_code')), 'bba');
       await tester.enterText(find.byKey(const Key('dlg_name')), 'Business');
+      await tester.enterText(find.byKey(const Key('dlg_total_credits')), '120');
       await tap(tester, find.byKey(const Key('dlg_save')));
-      expect(bodyOf(server.calls('POST', '/admin/programs').single), {'code': 'bba', 'name': 'Business'});
+      expect(bodyOf(server.calls('POST', '/admin/programs').single), {
+        'code': 'bba',
+        'name': 'Business',
+        'total_credits': '120',
+      });
     });
 
     testWidgets('a planned session becomes current only after confirming', (tester) async {

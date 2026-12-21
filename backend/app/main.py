@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from app.core.config import BACKEND_DIR, get_settings
-from app.routers import (admin, announcements, assignments, attendance, auth, college, grades, me, offerings, privacy,
+from app.routers import (admin, announcements, assignments, attendance, auth, college, grades, history, me, offerings, privacy,
                          photos, search, students)
 
 settings = get_settings()
@@ -51,6 +51,7 @@ api.include_router(offerings.router)
 api.include_router(attendance.router)
 api.include_router(assignments.router)
 api.include_router(grades.router)
+api.include_router(history.router)
 api.include_router(students.router)
 api.include_router(announcements.router)
 api.include_router(search.router)

@@ -24,6 +24,8 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Students → tap a student: profile with private details, session picker, Edit button.
 - [ ] Session status: Mark completed, Reopen, Back to planned (each asks first).
 - [ ] Grade: set the mark parts of a subject; publish / unpublish grades after the session ends.
+- [ ] Course → Programs → a program → Edit: set the credits to finish (e.g. 120). Set each subject's credits.
+- [ ] Students → tap a student → Academic history: the same page the student sees, with the PDF.
 - [ ] Announcement: open any subject → section → chat; remove a message.
 
 ## Teacher (T001)
@@ -41,6 +43,7 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Attendances: % bar, "X of N class days", all weeks with holidays (no marks shown).
 - [ ] Assignments: hand in text + a file; see the late cut; DQ forum after posting.
 - [ ] Grade: DQ/assignment marks right away; total only after the session ends and is published.
+- [ ] Grade → Academic history: GPA and credits at the top, every session with its total; Download PDF saves a file that opens.
 - [ ] Course: subjects and marks.
 - [ ] Announcement: unread badge, reply, vote, change the vote, remove own message.
 - [ ] A completed session's chat is read-only.

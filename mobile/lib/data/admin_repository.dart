@@ -41,11 +41,12 @@ class AdminRepository {
   // ---------- programs, subjects, sections ----------
   Future<List<Program>> programs() =>
       _call(() async => (await _list('/admin/programs')).map(Program.fromJson).toList());
-  Future<Program> saveProgram({int? id, required String code, required String name}) => _call(
+  Future<Program> saveProgram({int? id, required String code, required String name, String? totalCredits}) => _call(
     () async => Program.fromJson(
       await _send(id == null ? 'POST' : 'PUT', id == null ? '/admin/programs' : '/admin/programs/$id', {
         'code': code,
         'name': name,
+        'total_credits': (totalCredits == null || totalCredits.isEmpty) ? null : totalCredits,
       }),
     ),
   );

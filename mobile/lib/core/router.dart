@@ -23,6 +23,7 @@ import '../features/auth/auth_controller.dart';
 import '../features/course/course_screens.dart';
 import '../features/grades/admin_grade_screens.dart';
 import '../features/grades/grades_screens.dart';
+import '../features/grades/history_screen.dart';
 import '../features/grades/student_grades_view.dart';
 import '../features/announcements/announcement_screens.dart';
 import '../features/students/student_detail_screen.dart';
@@ -75,6 +76,7 @@ String? redirectFor(AuthState auth, String location) {
       if (location.endsWith('/hand-in') && user.role != Role.student) return '/';
       if (location.startsWith('/grades/class') && user.role == Role.student) return '/';
       if (location.startsWith('/students/') && user.role == Role.student) return '/'; // staff only
+      if (location == '/history' && user.role != Role.student) return '/'; // the admin opens a student's
       if (location == '/my-teachers' && user.role != Role.student) return '/';
       if ((location.startsWith('/grades/my') || location.startsWith('/course/my')) && user.role != Role.student) {
         return '/';
@@ -251,6 +253,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/announcements/chat/:id/poll',
         builder: (_, s) => NewPollScreen(offeringId: _id(s)),
+      ),
+      GoRoute(path: '/history', builder: (_, _) => const HistoryScreen()),
+      GoRoute(
+        path: '/admin/students/:id/history',
+        builder: (_, s) => HistoryScreen(studentId: _id(s)),
       ),
       GoRoute(path: '/grades', builder: (_, _) => const GradeHomeScreen()),
       GoRoute(

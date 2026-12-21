@@ -92,6 +92,8 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("GET", "/offerings/{offering_id}/grades/students/{student_id}"): ("staff", "class"),
     ("GET", "/me/grades"): ("student", None),
     ("GET", "/me/grades/{offering_id}"): ("student", "class"),
+    ("GET", "/me/history"): ("student", None),
+    ("GET", "/me/history/pdf"): ("student", None),
     # ---- student details (Stage 6) ----
     ("GET", "/students/{student_id}"): ("staff", "person"),
     # ---- announcements (Stage 7) ----
@@ -124,6 +126,7 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
         ("POST", "/admin/sections"), ("PUT", "/admin/sections/{section_id}"), ("DELETE", "/admin/sections/{section_id}"),
         ("GET", "/admin/settings"), ("PUT", "/admin/settings"),
         ("GET", "/admin/students"), ("POST", "/admin/students"), ("POST", "/admin/students/import"),
+        ("GET", "/admin/students/{user_id}/history"), ("GET", "/admin/students/{user_id}/history/pdf"),
         ("GET", "/admin/students/{user_id}"), ("PUT", "/admin/students/{user_id}"),
         ("DELETE", "/admin/students/{user_id}"),
         ("POST", "/admin/subjects"), ("PUT", "/admin/subjects/{subject_id}"), ("DELETE", "/admin/subjects/{subject_id}"),

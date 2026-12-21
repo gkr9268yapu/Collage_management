@@ -17,6 +17,7 @@ from one config file.
 - See upcoming assignments and DQs (discussion questions) on the home card, hand in work with files, photos and Word-style text (paste from Word or open a .docx, Word's fonts, APA 7 formatting)
 - Attendance per subject with a live percentage and the marks it is worth
 - Grades per subject (each DQ, each assignment, attendance, total and letter grade) once published
+- Academic history: all sessions with credits, letters and GPA, and a PDF to download
 - Class chat: read, reply, vote in polls; a list of their teachers with email
 - Open PDFs, photos and text files inside the app
 

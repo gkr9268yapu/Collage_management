@@ -189,7 +189,7 @@ All tables: MySQL 8, InnoDB, utf8mb4, `id BIGINT` primary key, `created_at` / `u
 ### Academics
 | Table | Main columns | Notes |
 |---|---|---|
-| `programs` | code, name, external_id, source | BIT, BBA, MBA |
+| `programs` | code, name, total_credits, external_id, source | BIT, BBA, MBA; total_credits (e.g. 120, may be empty) since migration 0016 |
 | `subjects` | program_id, code, name, credits | code unique within a program |
 | `sections` | program_id, name, batch_year | BIT-N, BIT-M |
 | `academic_sessions` | name, start_date, end_date, weeks, status | planned / current / completed |
@@ -305,6 +305,8 @@ Anything else → **403**. T and S never see offerings of a `planned` academic s
 | GET | `/offerings/{id}/grades/students/{studentId}` | A T |
 | GET | `/offerings/{id}/grade-parts` | A T S |
 | GET | `/me/grades`, `/me/grades/{offeringId}` | S |
+| GET | `/me/history`, `/me/history/pdf` (academic history, section 8u) | S |
+| GET | `/admin/students/{id}/history`, `/admin/students/{id}/history/pdf` | A |
 | GET | `/grade-scale` (letters) | A T S |
 | PUT | `/admin/grade-scale` | A |
 | POST | `/offerings/{id}/grades/publish` (`{"publish": true/false}`, after the session is completed) | A T |
@@ -719,6 +721,22 @@ Design: the user's mockups (student home with DQs and Assignments pages). Previe
   "debug" build: judge speed with `flutter run --profile`.
 - **Our copy of flutter_quill** (`mobile/packages/flutter_quill/`, changes listed in its `CHANGES.md`): the
   package can't indent only the first or only the later lines while writing. DQ replies stay plain text.
+
+## 8u. Added after Stage 10d: academic history
+
+Every session of one student on one page, with a PDF (`services/history.py`, `history_pdf.py`; app `history_screen.dart`).
+- **Who:** a student their own (Grade → Academic history); the admin any student (the student's page). Teachers get
+  403: they may only see their own subjects.
+- **What counts:** only published grades of completed sessions, the same rule as the Grade page. A running course is
+  "Enrolled"; a course whose session ended but is not published is "Waiting for grade".
+- **GPA** = letter points weighted by the course's credits, rounded to 2 places. Its letter is the highest letter whose
+  points it reaches (3.80 = B when A is 4.00). A course without credits is not in the GPA (the page says so).
+- **Credits** are earned with a passing grade (points above 0). A course passed twice gives its credits once; every
+  try counts in the GPA. *The college should confirm the rule for repeated courses.*
+- **"45 / 120":** the 120 is the program's "Credits to finish" (Course → Programs → Edit). Empty = only the earned credits.
+- **Start date** = first day of the student's first session in the app.
+- The PDF says "Not an official transcript". Made with `fpdf2`, font Arimo (`app/assets/fonts/`).
+- Not built: old sessions from an Excel file, and reading them from the college's own system. Both would fill this page.
 
 ## 9. Checking the schema
 

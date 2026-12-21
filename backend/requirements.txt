@@ -14,6 +14,7 @@ python-multipart==0.0.34     # file uploads (CSV import)
 openpyxl==3.1.5              # reads Excel .xlsx imports
 xlrd==2.0.2                  # reads old Excel .xls imports
 odfpy==1.4.1                 # reads LibreOffice / OpenDocument .ods imports
+fpdf2==2.9.0                 # makes the Academic History PDF
 
 # push notifications (Firebase): sign in with the key file, send over https
 google-auth==2.63.7

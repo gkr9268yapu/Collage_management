@@ -117,9 +117,12 @@ void main() {
 
     expect(find.text('Ram Rai'), findsOneWidget);
     expect(find.text('Pokhara'), findsOneWidget);
-    expect(find.text('1 of 40 class days · P 1 · LP 0 · A 1 · 1.7 marks'), findsOneWidget);
-    expect(find.text('16.9 / 88 · F'), findsOneWidget);
     expect(find.byKey(const Key('student_edit')), findsOneWidget);
+    expect(find.byKey(const Key('open_history')), findsOneWidget);
+    final list = find.descendant(of: find.byKey(const Key('student_detail')), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.text('16.9 / 88 · F'), 150, scrollable: list);
+    expect(find.text('1 of 40 class days · P 1 · LP 0 · A 1 · 1.7 marks'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('student_session')), -150, scrollable: list);
 
     await tap(tester, find.byKey(const Key('student_session')));
     await tap(tester, find.text('Jan-Feb 2027').last);

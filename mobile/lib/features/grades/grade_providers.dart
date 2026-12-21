@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/grade_models.dart';
 import '../../data/grade_repository.dart';
+import '../../data/history_models.dart';
 import '../auth/auth_controller.dart';
 
 final gradeRepositoryProvider = Provider<GradeRepository>((ref) => GradeRepository(ref.read(apiClientProvider)));
@@ -20,6 +21,11 @@ final myGradesProvider = FutureProvider.autoDispose.family<List<MyGradeSummary>,
 
 final myClassGradesProvider = FutureProvider.autoDispose.family<StudentGrades, int>(
   (ref, offeringId) => ref.read(gradeRepositoryProvider).myClass(offeringId),
+);
+
+/// null = my own; a student id = that student (admin).
+final historyProvider = FutureProvider.autoDispose.family<AcademicHistory, int?>(
+  (ref, studentId) => ref.read(gradeRepositoryProvider).history(studentId),
 );
 
 final subjectPartsProvider = FutureProvider.autoDispose.family<GradeParts, int>(

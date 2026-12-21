@@ -451,6 +451,13 @@ class PersonDetailScreen extends ConsumerWidget {
                   subtitle: Text(v ?? '—', style: theme.textTheme.bodyLarge),
                 ),
               const Divider(height: 32),
+              if (role == Role.student)
+                ListTile(
+                  key: const Key('person_history'),
+                  leading: const Icon(Icons.history_edu_outlined),
+                  title: const Text('Academic history'),
+                  onTap: () => context.push('/admin/students/${p.id}/history'),
+                ),
               ListTile(
                 key: const Key('reset_password'),
                 leading: const Icon(Icons.lock_reset),

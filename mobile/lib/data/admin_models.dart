@@ -10,14 +10,20 @@ int _id(Map<String, dynamic> j) => j['id'] as int;
 Brief? _brief(Object? j) => j == null ? null : Brief.fromJson(j as Map<String, dynamic>);
 
 class Program {
-  const Program({required this.id, required this.code, required this.name, required this.isActive});
+  const Program({required this.id, required this.code, required this.name, this.totalCredits, required this.isActive});
   final int id;
   final String code;
   final String name;
+  final String? totalCredits; // credits needed to finish, as text, e.g. "120.0"
   final bool isActive;
 
-  factory Program.fromJson(Map<String, dynamic> j) =>
-      Program(id: _id(j), code: j['code'] as String, name: j['name'] as String, isActive: j['is_active'] as bool);
+  factory Program.fromJson(Map<String, dynamic> j) => Program(
+    id: _id(j),
+    code: j['code'] as String,
+    name: j['name'] as String,
+    totalCredits: j['total_credits'] as String?,
+    isActive: j['is_active'] as bool,
+  );
   String get label => '$code – $name';
 }
 

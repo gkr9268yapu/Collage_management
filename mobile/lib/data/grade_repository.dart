@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../core/api_client.dart';
 import 'grade_models.dart';
+import 'history_models.dart';
 
 /// Every grades call to the server. The server decides who may see or change what.
 class GradeRepository {
@@ -92,6 +93,22 @@ class GradeRepository {
     final disposition = r.headers.value('content-disposition') ?? '';
     final name = RegExp(r'filename="([^"]+)"').firstMatch(disposition)?.group(1) ?? 'grades.csv';
     return (r.data!.replaceFirst('﻿', ''), name);
+  });
+
+  // ---------- academic history ----------
+  /// [studentId] null = my own (students); otherwise that student (admin only).
+  static String _historyPath(int? studentId) =>
+      studentId == null ? '/me/history' : '/admin/students/$studentId/history';
+
+  Future<AcademicHistory> history(int? studentId) =>
+      _call(() async => AcademicHistory.fromJson(await _get(_historyPath(studentId))));
+
+  Future<List<int>> historyPdf(int? studentId) => _call(() async {
+    final r = await _dio.get<List<int>>(
+      '${_historyPath(studentId)}/pdf',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return r.data!;
   });
 
   // ---------- students ----------

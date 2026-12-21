@@ -26,11 +26,13 @@ Upper = AfterValidator(str.upper)
 class ProgramIn(InModel):
     code: Annotated[str, Upper] = Field(min_length=1, max_length=20, pattern=CODE_PATTERN)
     name: str = Field(min_length=1, max_length=150)
+    total_credits: Decimal | None = Field(default=None, gt=0, le=999, decimal_places=1)
 
 
 class ProgramUpdate(InModel):
     code: Annotated[str, Upper] | None = Field(default=None, min_length=1, max_length=20, pattern=CODE_PATTERN)
     name: str | None = Field(default=None, min_length=1, max_length=150)
+    total_credits: Decimal | None = Field(default=None, gt=0, le=999, decimal_places=1)
     is_active: bool | None = None
 
 
@@ -38,6 +40,7 @@ class ProgramOut(OutModel):
     id: int
     code: str
     name: str
+    total_credits: Decimal | None
     is_active: bool
 
 

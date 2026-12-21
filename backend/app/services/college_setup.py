@@ -62,7 +62,7 @@ def apply_config(db: Session, config: CollegeConfig, reset_rules: bool = False) 
     for p in config.programs:
         program = programs.get(p.code.upper())
         if program is None:
-            program = Program(code=p.code.upper(), name=p.name)
+            program = Program(code=p.code.upper(), name=p.name, total_credits=p.total_credits)
             db.add(program)
             db.flush()
             done.append(f"Program {program.code} added")

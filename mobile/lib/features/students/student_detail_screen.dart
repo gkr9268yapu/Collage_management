@@ -12,6 +12,7 @@ import '../../data/models.dart';
 import '../assignments/assignment_widgets.dart' show StatusChip;
 import '../assignments/class_assignments_screen.dart' show roleOf;
 import '../auth/auth_controller.dart';
+import '../grades/history_screen.dart' show HistoryTile;
 import '../profile/person_avatar.dart';
 
 final studentRepositoryProvider = Provider((ref) => StudentRepository(ref.watch(apiClientProvider)));
@@ -77,6 +78,8 @@ class _StudentDetailScreenState extends ConsumerState<StudentDetailScreen> {
                     : null,
               ),
               const SizedBox(height: 12),
+              if (roleOf(ref) == Role.admin)
+                HistoryTile(onTap: () => context.push('/admin/students/${widget.studentId}/history')),
               if (d.sessions.isNotEmpty)
                 DropdownButtonFormField<int?>(
                   key: const Key('student_session'),

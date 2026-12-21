@@ -165,12 +165,20 @@ Future<void> editProgram(BuildContext context, WidgetRef ref, [Program? p]) asyn
     fields: [
       DialogField('code', 'Code (e.g. BIT)', initial: p?.code, required: true),
       DialogField('name', 'Name (e.g. Bachelor of IT)', initial: p?.name, required: true),
+      DialogField(
+        'total_credits',
+        'Credits to finish, e.g. 120 (optional)',
+        initial: p?.totalCredits?.replaceFirst(RegExp(r'\.0$'), ''),
+        number: true,
+      ),
     ],
   );
   if (values == null || !context.mounted) return;
   final saved = await attempt(
     context,
-    () => ref.read(adminRepositoryProvider).saveProgram(id: p?.id, code: values['code']!, name: values['name']!),
+    () => ref
+        .read(adminRepositoryProvider)
+        .saveProgram(id: p?.id, code: values['code']!, name: values['name']!, totalCredits: values['total_credits']),
   );
   if (saved != null) ref.invalidate(programsProvider);
 }

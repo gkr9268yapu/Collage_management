@@ -106,6 +106,7 @@ class SubjectInfo(_Strict):
 class ProgramInfo(_Strict):
     code: str = Field(min_length=1, max_length=20)
     name: str = Field(min_length=1, max_length=150)
+    total_credits: float | None = Field(default=None, gt=0, le=999)
     sections: list[str] = []
     subjects: list[SubjectInfo] = []
 

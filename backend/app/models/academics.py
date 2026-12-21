@@ -20,6 +20,7 @@ class Program(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     code: Mapped[str] = mapped_column(String(20))
     name: Mapped[str] = mapped_column(String(150))
+    total_credits: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))  # needed to finish, e.g. 120
     is_active: Mapped[bool] = mapped_column(server_default=FetchedValue())
     external_id: Mapped[str | None] = mapped_column(String(100))
     source: Mapped[str] = mapped_column(String(10), server_default=FetchedValue())

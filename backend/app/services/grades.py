@@ -33,8 +33,11 @@ from sqlalchemy.orm import Session
 from app.core.csv_safe import safe_cell
 from app.models import (
     Assignment,
+    AttendanceRecord,
+    AttendanceSheet,
     ClassOffering,
     ComponentMark,
+    Enrollment,
     GradeComponent,
     GradeScale,
     Submission,
@@ -57,6 +60,7 @@ from app.schemas.grades import (
 )
 from app.services import assignments as assignment_rules
 from app.services.attendance import (
+    ClassDays,
     _sheets,
     _statuses_by_student,
     class_days_by_student,
@@ -194,6 +198,32 @@ def load(db: Session, offering: ClassOffering) -> ClassData:
         offering=offering, parts=components(db, offering.subject_id), items=items, labels=_labels(items),
         subs=subs, typed=typed, statuses=_statuses_by_student(sheets), class_days=class_days_by_student(db, offering, sheets),
         table=scale(db),
+    )
+
+
+def load_for_student(db: Session, offering: ClassOffering, student_id: int, table: list[GradeScale]) -> ClassData:
+    """Like load(), but reads only this student's rows: for pages that need many classes of one student."""
+    items = list(db.scalars(
+        select(Assignment).where(Assignment.class_offering_id == offering.id, Assignment.published_at.is_not(None))
+        .order_by(Assignment.week_no, Assignment.id)
+    ))
+    subs = {(s.assignment_id, s.student_id): s for s in db.scalars(select(Submission).where(
+        Submission.assignment_id.in_([a.id for a in items] or [0]), Submission.student_id == student_id))}
+    typed = {(m.component_id, m.student_id): float(m.marks) for m in db.scalars(select(ComponentMark).where(
+        ComponentMark.class_offering_id == offering.id, ComponentMark.student_id == student_id))}
+    days = db.execute(
+        select(AttendanceSheet.sheet_date, AttendanceRecord.status)
+        .join(AttendanceRecord, AttendanceRecord.sheet_id == AttendanceSheet.id)
+        .where(AttendanceSheet.class_offering_id == offering.id, AttendanceRecord.student_id == student_id)
+        .order_by(AttendanceSheet.sheet_date)
+    ).all()
+    enrolled = db.scalar(select(Enrollment.created_at).where(
+        Enrollment.class_offering_id == offering.id, Enrollment.student_id == student_id))
+    joined = min([d for d in (enrolled.date() if enrolled else None, days[0][0] if days else None) if d], default=None)
+    return ClassData(
+        offering=offering, parts=components(db, offering.subject_id), items=items, labels=_labels(items), subs=subs,
+        typed=typed, statuses={student_id: [s for _, s in days]},
+        class_days={student_id: ClassDays(offering).from_date(joined)}, table=table,
     )
 
 

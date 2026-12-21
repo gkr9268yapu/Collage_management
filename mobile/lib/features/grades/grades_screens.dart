@@ -10,6 +10,7 @@ import '../admin/admin_common.dart';
 import '../assignments/class_assignments_screen.dart' show assignmentClassesProvider, roleOf;
 import '../attendance/classes_screen.dart' show SessionPicker;
 import 'grade_providers.dart';
+import 'history_screen.dart' show HistoryTile;
 
 /// The Grade tile. Students: my subjects with total and letter. Teachers / admin: pick a class.
 class GradeHomeScreen extends ConsumerStatefulWidget {
@@ -43,6 +44,7 @@ class _GradeHomeScreenState extends ConsumerState<GradeHomeScreen> {
         key: const Key('grade_home'),
         padding: const EdgeInsets.all(16),
         children: [
+          if (role == Role.student) HistoryTile(onTap: () => context.push('/history')),
           SessionPicker(value: _sessionId, onChanged: (v) => setState(() => _sessionId = v)),
           if (role == Role.admin) ...[
             const SizedBox(height: 12),
