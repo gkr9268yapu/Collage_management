@@ -608,7 +608,8 @@ Design: the user's mockups (student home with DQs and Assignments pages). Previe
 - **Tiles:** 3 per row for every role, white cards with a round light-blue icon. Order: Attendance, Assignments,
   Grade, Course, Announcement (+ admin: Students). Wide rows under them: admin Teachers; student Teachers
   (their teachers list arrives in 10c; until then the "coming" page).
-- **Bottom bar** (home screen only): Home, Search, 🔔, Profile. Search (10c, see 8p); 🔔 is the bell (10b, see 8o)
+- **Bottom bar** (since 2026-12-21 on every page except Profile and pages for writing; the list is `_noBar` in
+  `mobile/lib/core/router.dart`, new pages get the bar by themselves; it hides while the keyboard is open): Home, Search, 🔔, Profile. Search (10c, see 8p); 🔔 is the bell (10b, see 8o)
   pages until 10c / 10b.
 - **☰ menu:** name, role, ID, college; every home feature; Dark mode; Notification settings (10b) and Edit
   profile (10d) shown as coming; My profile, Change password, Privacy policy, Log out.

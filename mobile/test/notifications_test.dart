@@ -2,10 +2,13 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mit_college/core/push.dart';
 import 'package:mit_college/data/models.dart';
 import 'package:mit_college/data/notification_models.dart';
+import 'package:mit_college/features/rich_text/rich_fonts.dart';
+import 'package:mit_college/features/rich_text/rich_model.dart' show fonts;
 
 import 'support.dart';
 
@@ -39,6 +42,9 @@ FakeServer bellServer(Role role, List<Map<String, dynamic>> items, {int? unread,
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() => loadFonts(fonts)); // the answer page needs them; not in the middle of a test
+
   group('the bell', () {
     testWidgets('red number on the bell; the list shows unread ones first in bold with a dot', (tester) async {
       final server = bellServer(Role.student, [
@@ -108,6 +114,57 @@ void main() {
       expect(find.byKey(const Key('nav_bell_badge')), findsOneWidget);
       expect(tester.getCenter(find.byKey(const Key('nav_bell_icon'))), without);
       expect(tester.getCenter(find.byKey(const Key('nav_search_icon'))).dy, without.dy);
+    });
+
+    testWidgets('stays under the inside pages, and does not move while a page opens', (tester) async {
+      tester.view.padding = const FakeViewPadding(top: 90, bottom: 60); // a phone with its own bottom edge
+      addTearDown(tester.view.reset);
+      await pumpApp(tester, saved: sessionFor(Role.student), server: bellServer(Role.student, []));
+      final icon = find.byKey(const Key('nav_search_icon'));
+      final place = tester.getCenter(icon);
+      await tester.tap(find.byKey(const Key('tile_course')));
+      await tester.pump();
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect((tester.getCenter(icon.last) - place).distance, lessThan(0.5));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBar), findsOneWidget);
+      expect((tester.getCenter(icon) - place).distance, lessThan(0.5));
+      final page = tester.getRect(find.byType(Scaffold));
+      expect(page.bottom, lessThanOrEqualTo(tester.getRect(find.byKey(const Key('nav_home'))).top));
+
+      await tap(tester, 'nav_bell');
+      await tester.pageBack(); // back to the page where the bell was tapped
+      await tester.pumpAndSettle();
+      expect(find.text('Course'), findsWidgets);
+      expect(find.byKey(const Key('tile_grid')), findsNothing);
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 900); // the keyboard opens
+      await tester.pumpAndSettle();
+      expect(icon, findsNothing);
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      await tap(tester, 'nav_home');
+      expect(find.byKey(const Key('tile_grid')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('is not on pages for writing', (tester) async {
+      await pumpApp(tester, saved: sessionFor(Role.student), server: bellServer(Role.student, []));
+      final router = GoRouter.of(tester.element(find.byKey(const Key('tile_grid'))));
+      for (final (path, bar) in [
+        ('/assignments/1', findsOneWidget),
+        ('/assignments/1/discussion', findsOneWidget),
+        ('/assignments/1/hand-in', findsNothing),
+        ('/announcements/chat/1', findsNothing),
+        ('/profile/edit', findsNothing),
+        ('/grades', findsOneWidget),
+      ]) {
+        router.go(path);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('nav_home')), bar, reason: path);
+      }
     });
 
     testWidgets('stays on Search and the bell; Back from either returns Home; Profile has none', (tester) async {

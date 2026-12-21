@@ -53,6 +53,8 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] 🔔 teacher: a student hands in → "<name> submitted <title>" in the bell (no phone pop-up); changing the answer adds nothing.
 - [ ] 🔔 admin: class messages appear in the bell.
 - [ ] 🔔 student: a teacher marks your work → "Your work was marked: …" (no mark in the text); tapping opens it. Changing the mark tells you again.
+- [ ] Open Assignments, Grade, Course...: the top bar and the bottom bar stay, only the content between them scrolls.
+      Profile, posting an answer, chat, forms and taking attendance have no bottom bar.
 - [ ] Search (bottom bar): student finds own subjects/assignments/DQs only; teacher also finds own students; admin finds students, teachers, subjects, classes. Each result opens its page. One letter shows nothing.
 - [ ] Student → Teachers tile: the teachers of this session's subjects with designation and email (no phone); tap → the class chat; ✉ opens the mail app.
 - [ ] ☰ → Edit profile: change email and phone → saved, still there after closing the app. Someone else's email → "already used".

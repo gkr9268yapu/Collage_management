@@ -95,6 +95,47 @@ const tileRoutes = {
 /// Admin tiles that already have real screens.
 const adminTileRoutes = {'students': '/admin/students', 'teachers': '/admin/teachers', 'course': '/admin/course'};
 
+/// Pages without the bottom bar: before login, Profile, and pages for writing, where the keyboard and the
+/// Save or Send button need the space. Home, Search and the bell bring their own. All others get it.
+final _noBar = {
+  '/',
+  '/search',
+  '/notifications',
+  '/splash',
+  '/login',
+  '/set-password',
+  '/profile',
+  '/profile/password',
+  '/profile/edit',
+  for (final role in [Role.student, Role.teacher]) ...['${peoplePath(role)}/new', '${peoplePath(role)}/:id/edit'],
+  '/assignments/class/:id/new',
+  '/assignments/:id/edit',
+  '/assignments/:id/hand-in',
+  '/submissions/:id',
+  '/announcements/chat/:id',
+  '/announcements/chat/:id/poll',
+  '/grades/class/:id/enter/:part',
+  '/admin/subjects/:id/parts',
+  '/admin/grade-scale',
+  '/attendance/class/:id',
+  '/admin/attendance-settings',
+};
+
+List<GoRoute> _withBars(List<GoRoute> routes) {
+  assert(_noBar.every((path) => routes.any((r) => r.path == path)), 'a path in _noBar has no page');
+  return [
+    for (final r in routes)
+      if (_noBar.contains(r.path))
+        r
+      else
+        GoRoute(
+          path: r.path,
+          redirect: r.redirect,
+          builder: (context, state) => WithNavBar(child: r.builder!(context, state)),
+        ),
+  ];
+}
+
 int _id(GoRouterState s) => int.parse(s.pathParameters['id']!);
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -110,7 +151,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/',
     refreshListenable: authChanged,
     redirect: (context, state) => redirectFor(ref.read(authControllerProvider), state.matchedLocation),
-    routes: [
+    routes: _withBars([
       GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/set-password', builder: (_, _) => const ChangePasswordScreen(forced: true)),
@@ -263,7 +304,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/admin/classes/:id',
         builder: (_, s) => OfferingScreen(id: _id(s)),
       ),
-    ],
+    ]),
   );
   ref.onDispose(router.dispose);
   return router;

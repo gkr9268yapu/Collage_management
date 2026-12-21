@@ -311,18 +311,42 @@ class _WideRow extends StatelessWidget {
   }
 }
 
-/// The three screens that show the bottom bar. Profile opens on its own, without it.
-enum NavTab { home, search, bell }
+/// Where the bottom bar is shown: its own three screens, or [inside] any other page.
+enum NavTab { home, search, bell, inside }
 
-/// The bottom bar on Home, Search and Notifications: Home, Search, the bell (with the red unread number)
+/// Any page with the bottom bar under it: the page (its own top bar and its content) gets the space above
+/// the bar. While the keyboard is open the bar makes room for the text.
+class WithNavBar extends StatelessWidget {
+  const WithNavBar({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Column(
+        children: [
+          Expanded(
+            // the bar already keeps clear of the phone's own bottom edge
+            child: MediaQuery.removePadding(context: context, removeBottom: !keyboard, child: child),
+          ),
+          if (!keyboard) const HomeNavBar(current: NavTab.inside),
+        ],
+      ),
+    );
+  }
+}
+
+/// The bottom bar: Home, Search, the bell (with the red unread number)
 /// and Profile. Moving between Search and the bell replaces the screen, so Back (or a swipe) from either
-/// always returns to Home; Home itself clears everything above it.
+/// always returns to Home (or to the page where it was tapped); Home itself clears everything above it.
 class HomeNavBar extends ConsumerWidget {
   const HomeNavBar({super.key, this.current = NavTab.home});
 
   final NavTab current;
 
-  static const _routes = {NavTab.home: '/', NavTab.search: '/search', NavTab.bell: '/notifications'};
+  static const _routes = {NavTab.search: '/search', NavTab.bell: '/notifications'};
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -337,7 +361,7 @@ class HomeNavBar extends ConsumerWidget {
       } else if (tab == NavTab.home) {
         context.go('/');
         return;
-      } else if (current == NavTab.home) {
+      } else if (current == NavTab.home || current == NavTab.inside) {
         await context.push(_routes[tab]!);
       } else {
         context.pushReplacement(_routes[tab]!); // Search <-> bell: don't pile up screens
@@ -380,23 +404,31 @@ class HomeNavBar extends ConsumerWidget {
       );
     }
 
-    return SafeArea(
-      top: false,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
-          color: dark ? MitColors.darkTile : Colors.white,
-          borderRadius: BorderRadius.circular(30),
-          boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 8, offset: Offset(0, 2))],
-        ),
-        child: Row(
-          children: [
-            item('nav_home', Icons.home_rounded, 'Home', NavTab.home),
-            item('nav_search', Icons.search_rounded, 'Search', NavTab.search),
-            item('nav_bell', Icons.notifications_rounded, 'Notifications', NavTab.bell, badge: unread),
-            item('nav_profile', Icons.person_rounded, 'Profile', null),
-          ],
+    // Hero: when a page opens, the bar stays where it is and only the page moves
+    return Hero(
+      tag: 'nav_bar',
+      transitionOnUserGestures: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          top: false,
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            decoration: BoxDecoration(
+              color: dark ? MitColors.darkTile : Colors.white,
+              borderRadius: BorderRadius.circular(30),
+              boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 8, offset: Offset(0, 2))],
+            ),
+            child: Row(
+              children: [
+                item('nav_home', Icons.home_rounded, 'Home', NavTab.home),
+                item('nav_search', Icons.search_rounded, 'Search', NavTab.search),
+                item('nav_bell', Icons.notifications_rounded, 'Notifications', NavTab.bell, badge: unread),
+                item('nav_profile', Icons.person_rounded, 'Profile', null),
+              ],
+            ),
+          ),
         ),
       ),
     );
