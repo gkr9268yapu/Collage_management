@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
+import 'package:flutter_quill/flutter_quill.dart' show ChangeSource, FlutterQuillLocalizations, QuillEditor;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -444,6 +444,43 @@ void main() {
         );
       }
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('full screen: only the big box is awake, it keeps the keyboard while typing', (tester) async {
+      final c = RichController(text: 'One');
+      await show(tester, RichEditor(controller: c, label: 'x'));
+      await tester.tap(key('rich_full_screen'));
+      await tester.pumpAndSettle();
+      final boxes = find.byType(QuillEditor, skipOffstage: false);
+      final big = find.descendant(of: key('rich_full_box'), matching: find.byType(QuillEditor));
+      final node = tester.widget<QuillEditor>(big).focusNode..requestFocus();
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        c.quill.replaceText(0, 0, 'a', const TextSelection.collapsed(offset: 1));
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(node.hasPrimaryFocus, true);
+      }
+      expect(boxes, findsOneWidget);
+      await tester.tap(key('rich_done'));
+      await tester.pumpAndSettle();
+      expect(boxes, findsOneWidget);
+      expect(c.text, 'aaaOne');
+    });
+
+    testWidgets('the toolbar is not drawn again for every letter, only when the format changes', (tester) async {
+      final c = RichController(text: 'One two');
+      await show(tester, RichEditor(controller: c, label: 'x'));
+      Widget bar() => tester.widget(key('rich_toolbar'));
+      c.quill.updateSelection(const TextSelection.collapsed(offset: 1), ChangeSource.local);
+      await tester.pump();
+      final before = bar();
+      c.quill.replaceText(1, 0, 'a', const TextSelection.collapsed(offset: 2));
+      await tester.pump();
+      expect(bar(), same(before));
+      c.toggle('bold');
+      await tester.pump();
+      expect(bar(), isNot(same(before)));
+      expect(tester.widget<IconButton>(key('rich_bold')).isSelected, true);
     });
 
     testWidgets('Open Word file fills the box, and asks when there is text already', (tester) async {

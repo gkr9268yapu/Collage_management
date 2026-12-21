@@ -710,6 +710,11 @@ Design: the user's mockups (student home with DQs and Assignments pages). Previe
   - Both are tested with the same page made in the real Word (`word_apa.docx` / `word_apa.html`).
 - **APA 7** (`Apa` and `apaPieces` in `rich_model.dart`): a new answer starts in Times New Roman 12, double
   spacing, first-line indent. The APA menu sets one paragraph (heading, long quote, reference) or the whole answer.
+- **Speed**: the toolbar is drawn again only when the format at the cursor changes, not for every letter. In full
+  screen the small box is switched off. The font menu loads one file per font; the others come when a font is used.
+  The web app's files are sent compressed, and the browser keeps them and only asks if they changed
+  (`WebApp` in `backend/app/main.py`; answers of the API are still never kept). `flutter run` alone is a slow
+  "debug" build: judge speed with `flutter run --profile`.
 - **Our copy of flutter_quill** (`mobile/packages/flutter_quill/`, changes listed in its `CHANGES.md`): the
   package can't indent only the first or only the later lines while writing. DQ replies stay plain text.
 

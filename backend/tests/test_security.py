@@ -3,7 +3,10 @@ safe CSV cells."""
 from datetime import timedelta
 
 import pytest
+from fastapi.testclient import TestClient
+from starlette.middleware.gzip import GZipMiddleware
 
+from app.main import WebApp
 from app.core.config import Settings
 from app.core.csv_safe import safe_cell
 from app.core.database import utcnow
@@ -62,6 +65,17 @@ def test_safety_headers(client, world):
     assert r.headers["X-Frame-Options"] == "DENY"
     assert r.headers["Cache-Control"] == "no-store"
     assert client.get("/health").headers["X-Content-Type-Options"] == "nosniff"
+
+
+def test_browser_keeps_the_web_app_but_checks_for_a_new_build(tmp_path):
+    (tmp_path / "main.js").write_text("a" * 5000)
+    web = TestClient(GZipMiddleware(WebApp(directory=tmp_path, html=True)))
+    r = web.get("/main.js")
+    assert (r.headers["Cache-Control"], r.headers["Content-Encoding"]) == ("no-cache", "gzip")
+    again = web.get("/main.js", headers={"If-None-Match": r.headers["ETag"]})
+    assert (again.status_code, again.content) == (304, b"")  # nothing is sent twice
+    (tmp_path / "main.js").write_text("b" * 6000)
+    assert web.get("/main.js", headers={"If-None-Match": r.headers["ETag"]}).text == "b" * 6000
 
 
 def test_production_settings_are_checked():

@@ -7,6 +7,7 @@ import mimetypes
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 
 from app.core.config import BACKEND_DIR, get_settings
 from app.routers import (admin, announcements, assignments, attendance, auth, college, grades, me, offerings, privacy,
@@ -58,6 +59,15 @@ api.include_router(admin.router)
 app.include_router(api)
 app.include_router(privacy.router)  # /privacy, outside /api/v1: a normal web page
 
+class WebApp(StaticFiles):
+    """The app's own files hold nothing private: the browser keeps them and only asks "still the same?"."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"  # keep, but check first: a new build shows at once
+        return response
+
+
 # The web TEST version of the app (test_web.ps1): http://<this PC>:8000/app/ for phones and browsers on
 # your Wi-Fi. Only while developing and only after it was built; never in production.
 WEB_TEST = BACKEND_DIR.parent / "mobile" / "build" / "web"
@@ -65,7 +75,7 @@ if not settings.is_production and (WEB_TEST / "index.html").exists():
     # Windows can map .js to the wrong type; with "nosniff" the browser would then refuse it
     for kind, ending in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("application/wasm", ".wasm")):
         mimetypes.add_type(kind, ending)
-    app.mount("/app", StaticFiles(directory=WEB_TEST, html=True), name="web-test")
+    app.mount("/app", GZipMiddleware(WebApp(directory=WEB_TEST, html=True), compresslevel=5), name="web-test")
 
 
 @app.get("/health", tags=["health"])

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show mapEquals;
 // ignore: deprecated_member_use, only its Theme, for the editor package
 import 'package:flutter/material.dart' as flutter show ColorScheme, TextSelectionThemeData, Theme, ThemeData;
 import 'package:flutter_quill/flutter_quill.dart';
@@ -28,18 +29,21 @@ class RichEditor extends StatefulWidget {
 class _RichEditorState extends State<RichEditor> with AutomaticKeepAliveClientMixin {
   double _height = 280;
   bool _preview = false;
+  bool _full = false;
 
   @override
   bool get wantKeepAlive => true; // the page may scroll: keep the size
 
   Future<void> _fullScreen() async {
     FocusScope.of(context).unfocus();
+    setState(() => _full = true); // this box sleeps, or both would work on every letter
     await Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
         builder: (_) => _FullScreen(controller: widget.controller, label: widget.label, onOpenWord: widget.onOpenWord),
       ),
     );
+    if (mounted) setState(() => _full = false);
   }
 
   @override
@@ -63,7 +67,7 @@ class _RichEditorState extends State<RichEditor> with AutomaticKeepAliveClientMi
               _TopRow(
                 controller: widget.controller,
                 onOpenWord: widget.onOpenWord,
-                preview: _preview,
+                preview: _preview || _full,
                 onPreview: () => setState(() => _preview = !_preview),
                 end: IconButton(
                   key: const Key('rich_full_screen'),
@@ -75,7 +79,11 @@ class _RichEditorState extends State<RichEditor> with AutomaticKeepAliveClientMi
               SizedBox(
                 key: const Key('rich_box'),
                 height: _height,
-                child: _preview ? _Preview(widget.controller) : _TextArea(widget.controller),
+                child: _full
+                    ? null
+                    : _preview
+                    ? _Preview(widget.controller)
+                    : _TextArea(widget.controller),
               ),
               MouseRegion(
                 cursor: SystemMouseCursors.resizeUpDown,
@@ -134,7 +142,10 @@ class _FullScreenState extends State<_FullScreen> {
             preview: _preview,
             onPreview: () => setState(() => _preview = !_preview),
           ),
-          Expanded(child: _preview ? _Preview(widget.controller) : _TextArea(widget.controller)),
+          Expanded(
+            key: const Key('rich_full_box'),
+            child: _preview ? _Preview(widget.controller) : _TextArea(widget.controller),
+          ),
         ],
       ),
     ),
@@ -186,17 +197,52 @@ class _Preview extends StatelessWidget {
 }
 
 /// One row that swipes sideways on a phone.
-class RichToolbar extends StatelessWidget {
+class RichToolbar extends StatefulWidget {
   const RichToolbar(this.controller, {super.key, this.onOpenWord});
   final Future<Pieces?> Function()? onOpenWord;
   final RichController controller;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller.quill,
-    builder: (context, _) {
+  State<RichToolbar> createState() => _RichToolbarState();
+}
+
+class _RichToolbarState extends State<RichToolbar> {
+  RichController get controller => widget.controller;
+  Future<Pieces?> Function()? get onOpenWord => widget.onOpenWord;
+  late Map<String, dynamic> _style = controller.style;
+
+  @override
+  void initState() {
+    super.initState();
+    controller.quill.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(RichToolbar old) {
+    super.didUpdateWidget(old);
+    if (old.controller == controller) return;
+    old.controller.quill.removeListener(_changed);
+    controller.quill.addListener(_changed);
+    _style = controller.style;
+  }
+
+  @override
+  void dispose() {
+    controller.quill.removeListener(_changed);
+    super.dispose();
+  }
+
+  /// Runs for every letter; the many buttons are drawn again only when the format is another one.
+  void _changed() {
+    final now = controller.style;
+    if (!mapEquals(now, _style)) setState(() => _style = now);
+  }
+
+  @override
+  Widget build(BuildContext context) => Builder(
+    builder: (context) {
       final c = controller;
-      final style = c.style;
+      final style = _style;
       final size = (style['size'] as num?)?.toDouble() ?? normalSize;
       final font = style['font'] as String? ?? '';
       final spacing = (style['line-height'] as num?)?.toDouble() ?? 1.0;
@@ -236,7 +282,7 @@ class RichToolbar extends StatelessWidget {
               shown: font.isEmpty ? 'App font' : font,
               value: font,
               choices: {for (final f in fonts) f: f.isEmpty ? 'App font' : f},
-              onOpened: () => loadFonts(fonts), // each name is shown in its own letters
+              onOpened: () => loadFonts(fonts, onlyRegular: true), // each name is shown in its own letters
               onChosen: (v) {
                 loadFonts([v]);
                 c.format('font', v.isEmpty ? null : v);
