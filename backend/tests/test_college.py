@@ -292,3 +292,21 @@ def test_a_big_header_logo_is_made_smaller_and_stays_see_through(tmp_path):
     with Image.open(target) as small:
         assert small.size == (840, HEADER_LOGO_HEIGHT) and small.mode == "RGBA"
         assert small.getextrema()[-1] == (0, 0)
+
+
+def test_web_icons_are_made_from_the_logo_and_put_back_without_one(tmp_path):
+    from PIL import Image
+    from scripts.college_app import WEB_ICON_SIZES, write_web_icons
+    web, backup, logo = tmp_path / "web", tmp_path / "backup", tmp_path / "logo.png"
+    (web / "icons").mkdir(parents=True)
+    for name in WEB_ICON_SIZES:
+        (web / name).write_bytes(b"standard")
+    Image.new("RGBA", (1600, 600), (255, 0, 0, 255)).save(logo)
+    write_web_icons(logo, web, backup)
+    for name, size in WEB_ICON_SIZES.items():
+        with Image.open(web / name) as icon:
+            assert icon.size == (size, size) and icon.mode == "RGB"
+            assert icon.getpixel((2, size // 2)) == (255, 255, 255)  # white margin beside the wide logo
+            assert icon.getpixel((size // 2, size // 2)) == (255, 0, 0)
+    write_web_icons(None, web, backup)
+    assert all((web / name).read_bytes() == b"standard" for name in WEB_ICON_SIZES)

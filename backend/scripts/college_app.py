@@ -6,7 +6,7 @@ Writes, from the college's college.json:
   mobile/college/defines.json        name, short name, colour, server address (for --dart-define-from-file)
   mobile/android/college.properties  the app's Play Store ID and the name under the icon
   mobile/android/app/src/main/res/mipmap-*/ic_launcher.png   the icon, made from the logo
-                                     (no logo: the standard icon is put back)
+                                     (no logo: the standard icon is put back); also mobile/web/favicon.png, icons/
   mobile/assets/college/header_logo.png      the logo at the top of the home screen (header_logo;
                                      none = the short name as text)
   mobile/android/app/google-services.json   the college's Firebase file, for push notifications
@@ -29,6 +29,9 @@ PROJECT = Path(__file__).resolve().parents[2]
 MOBILE = PROJECT / "mobile"
 KEYS_DIR = Path(os.environ.get("MIT_KEYS_DIR") or Path.home() / "college-keys")
 ICON_SIZES = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+# the web app: browser tab, iPhone / Android home screen
+WEB_ICON_SIZES = {"favicon.png": 48, "icons/Icon-192.png": 192, "icons/Icon-512.png": 512,
+                  "icons/Icon-maskable-192.png": 192, "icons/Icon-maskable-512.png": 512}
 
 
 class BuildError(Exception):
@@ -38,6 +41,46 @@ class BuildError(Exception):
 def _properties_value(text: str) -> str:
     """Java .properties files are read as Latin-1: write other letters as \\uXXXX."""
     return "".join(c if 32 <= ord(c) < 127 else f"\\u{ord(c):04x}" for c in text).replace("=", "\\=")
+
+
+def _icon_picture(logo: Path):
+    """The logo as a square picture for icons."""
+    from PIL import Image
+    try:
+        image = Image.open(logo).convert("RGBA")
+    except OSError:
+        raise BuildError(f"{logo.name} is not a readable PNG picture") from None
+    w, h = image.size
+    if min(w, h) < 512:
+        raise BuildError(f"{logo.name} is {w}x{h}; the logo must be at least 512x512 pixels")
+    if w != h:  # in the middle of a white square, with a margin so a round icon doesn't cut the ends off
+        side = round(max(w, h) * 1.3)
+        square = Image.new("RGBA", (side, side), (255, 255, 255, 255))
+        square.paste(image, ((side - w) // 2, (side - h) // 2), image)
+        image = square
+    return image
+
+
+def write_web_icons(logo: Path | None, web: Path, backup: Path) -> None:
+    """The same icon for the web app; the standard ones are kept once and put back without a logo."""
+    if not web.exists():
+        return
+    for name in WEB_ICON_SIZES:
+        if (web / name).exists() and not (backup / name).exists():
+            (backup / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(web / name, backup / name)
+    if logo is None:
+        for name in WEB_ICON_SIZES:
+            if (backup / name).exists():
+                shutil.copy2(backup / name, web / name)
+        return
+    from PIL import Image
+    picture = _icon_picture(logo)
+    image = Image.new("RGBA", picture.size, (255, 255, 255, 255))
+    image.alpha_composite(picture)  # an iPhone paints see-through parts of an icon black
+    for name, size in WEB_ICON_SIZES.items():
+        (web / name).parent.mkdir(parents=True, exist_ok=True)
+        image.resize((size, size), Image.Resampling.LANCZOS).convert("RGB").save(web / name)
 
 
 def write_icons(logo: Path | None, res: Path, backup: Path) -> str:
@@ -55,18 +98,7 @@ def write_icons(logo: Path | None, res: Path, backup: Path) -> str:
         return "standard icon (no logo in college.json)"
 
     from PIL import Image
-    try:
-        image = Image.open(logo).convert("RGBA")
-    except OSError:
-        raise BuildError(f"{logo.name} is not a readable PNG picture") from None
-    w, h = image.size
-    if min(w, h) < 512:
-        raise BuildError(f"{logo.name} is {w}x{h}; the logo must be at least 512x512 pixels")
-    if w != h:  # put it in the middle of a white square
-        side = max(w, h)
-        square = Image.new("RGBA", (side, side), (255, 255, 255, 255))
-        square.paste(image, ((side - w) // 2, (side - h) // 2), image)
-        image = square
+    image = _icon_picture(logo)
     for density, size in ICON_SIZES.items():
         folder = res / f"mipmap-{density}"
         folder.mkdir(parents=True, exist_ok=True)
@@ -152,6 +184,7 @@ def prepare(config: CollegeConfig, folder: Path, mobile: Path, release: bool) ->
                               c.app_id)
     icon = write_icons(folder / c.logo if c.logo else None, mobile / "android" / "app" / "src" / "main" / "res",
                        mobile / "android" / "standard-icon")
+    write_web_icons(folder / c.logo if c.logo else None, mobile / "web", mobile / "android" / "standard-icon" / "web")
     done = [f"name {c.name} ({c.short_name}), colour {c.color}", f"app ID {c.app_id}", f"server {address}", icon,
             header, push]
     if release:

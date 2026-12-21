@@ -4,7 +4,7 @@
     "short_name": "MIT",
     "app_id": "com.mitcollege.app",
     "color": "#1F3A6E",
-    "logo": null,
+    "logo": "mit-logo.png",
     "header_logo": "mit-logo.png"
   },
   "server": {
