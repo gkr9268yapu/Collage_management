@@ -5,16 +5,20 @@ typedef Pieces = List<Map<String, dynamic>>;
 
 /// Text sizes are in points, like Word. 12 is the normal size and is not saved.
 const normalSize = 12.0;
-const textSizes = [9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 36.0];
+const textSizes = [8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 36.0, 48.0, 72.0];
 
 /// On screen a point is 4/3 of a pixel, as in Word at 100%.
 double pixels(num points) => points * 4 / 3;
 
-/// Half an inch: one step of "indent", and how far a hanging paragraph's other lines move in.
-const indentStep = 32.0;
+/// Half an inch: one step of "indent", the first line of a paragraph, and the other lines of a hanging one.
+/// (kParagraphIndent in packages/flutter_quill must be the same.)
+const indentStep = 48.0;
 
-/// Name shown to the user -> name saved ('' = the app's normal font).
-const fonts = {'Normal': '', 'Serif (Times)': 'Serif', 'Typewriter': 'Mono'};
+/// Single line spacing, as a part of the text size (Word's Times New Roman: 1.15).
+const singleLine = 1.17;
+
+/// The names Word uses; '' = the app's own font. The files are in rich_fonts.dart.
+const fonts = ['Times New Roman', 'Arial', 'Calibri', 'Cambria', 'Georgia', 'Courier New', ''];
 
 class Run {
   const Run(this.text, this.style);
@@ -31,6 +35,8 @@ class Paragraph {
   int get indent => (style['indent'] as num?)?.toInt() ?? 0;
   bool get bullet => style['list'] == 'bullet';
   bool get hanging => style['hanging'] == true && style['list'] == null;
+  bool get firstLine => style['first-line'] == true && style['list'] == null && !hanging;
+  String get text => runs.map((r) => r.text).join();
   double? get lineHeight => (style['line-height'] as num?)?.toDouble();
 }
 
@@ -96,4 +102,79 @@ String _roman(int n) {
     }
   });
   return s;
+}
+
+// ---------- APA 7 ----------
+/// How each kind of paragraph looks in an APA 7 paper (all Times New Roman 12, double spaced).
+enum Apa {
+  body('Paragraph (first line indent)', {'first-line': true}),
+  title('Title or heading 1 (centred, bold)', {'align': 'center'}, {'bold': true}),
+  heading2('Heading 2 (left, bold)', {}, {'bold': true}),
+  heading3('Heading 3 (left, bold italic)', {}, {'bold': true, 'italic': true}),
+  quote('Long quote (40+ words, moved in)', {'indent': 1}),
+  reference('Reference (hanging indent)', {'hanging': true});
+
+  const Apa(this.label, this._line, [this.text = const {}]);
+  final String label;
+  final Map<String, dynamic> _line;
+  final Map<String, dynamic> text;
+  Map<String, dynamic> get line => {..._line, 'line-height': 2.0};
+}
+
+const apaFont = {'font': 'Times New Roman'};
+final _referencesTitle = RegExp(
+  r'^\s*(references?|reference list|bibliography|works cited)\s*:?\s*$',
+  caseSensitive: false,
+);
+
+/// The whole answer in APA 7: font, size and double spacing everywhere, first-line indents for paragraphs,
+/// hanging indents after the "References" title and where there was one, no empty lines. The words stay the same.
+Pieces apaPieces(Pieces pieces) {
+  final out = <Map<String, dynamic>>[];
+  var inReferences = false, first = true;
+  for (final p in paragraphsOf(pieces)) {
+    if (p.text.trim().isEmpty) continue;
+    final short = p.text.length < 120;
+    final allBold = p.runs.every((r) => r.style['bold'] == true || r.text.trim().isEmpty);
+    // a short line in big letters is a heading too (Word's own headings are not always bold)
+    final big = p.runs.every((r) => (r.style['size'] as num? ?? normalSize) >= 13 || r.text.trim().isEmpty);
+    final header = p.style['header'] as int?;
+    final Apa kind;
+    if (_referencesTitle.hasMatch(p.text)) {
+      inReferences = true;
+      kind = Apa.title;
+    } else if (inReferences || (p.hanging && p.style['list'] == null)) {
+      kind = Apa.reference;
+    } else if (header == 1 || (short && p.style['align'] == 'center' && (allBold || first))) {
+      kind = Apa.title;
+    } else if (header == 3 || (short && allBold && p.runs.every((r) => r.style['italic'] == true))) {
+      kind = Apa.heading3;
+    } else if (header == 2 || (short && (allBold || (big && p.style['list'] == null)))) {
+      kind = Apa.heading2;
+    } else if (p.style['list'] == null && p.indent > 0 && !p.hanging) {
+      kind = Apa.quote;
+    } else {
+      kind = Apa.body;
+    }
+    first = false;
+    for (final r in p.runs) {
+      out.add({
+        'insert': r.text,
+        'attributes': {
+          for (final k in ['bold', 'italic', 'underline', 'strike', 'link', 'script'])
+            if (r.style[k] != null) k: r.style[k],
+          ...kind.text,
+          ...apaFont,
+        },
+      });
+    }
+    final list = p.style['list'];
+    out.add({
+      'insert': '\n',
+      'attributes': list != null && !inReferences
+          ? {'list': list, 'indent': ?p.style['indent'], 'line-height': 2.0}
+          : kind.line,
+    });
+  }
+  return out;
 }

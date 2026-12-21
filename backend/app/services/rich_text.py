@@ -5,9 +5,10 @@ settings (list, alignment, spacing...) sit on the line break that ends it. Nothi
 only the settings below are kept, everything else is dropped, and only text can be inserted.
 """
 import json
+import re
 from urllib.parse import urlsplit
 
-FONTS = {"Serif", "Mono"}  # none = the app's normal font
+FONTS = {"Times New Roman", "Arial", "Calibri", "Cambria", "Georgia", "Courier New"}  # none = the app's own
 MAX_JSON = 1_000_000
 MAX_PIECES = 20_000
 
@@ -24,8 +25,12 @@ def _one_of(*allowed):
     return lambda v: v if not isinstance(v, bool) and isinstance(v, (str, int, float)) and v in allowed else None
 
 
-def _size(v):
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and 8 <= v <= 36 else None
+def _between(low, high):
+    return lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) and low <= v <= high else None
+
+
+def _color(v):
+    return v if isinstance(v, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", v) else None
 
 
 def _link(v):
@@ -39,10 +44,11 @@ def _link(v):
 
 
 TEXT_RULES = {"bold": _flag, "italic": _flag, "underline": _flag, "strike": _flag,
-              "font": _one_of(*FONTS), "size": _size, "link": _link}
+              "font": _one_of(*FONTS), "size": _between(6, 96), "link": _link,
+              "color": _color, "background": _color, "script": _one_of("sub", "super")}
 LINE_RULES = {"list": _one_of("bullet", "ordered"), "align": _one_of("center", "right", "justify"),
-              "indent": _one_of(1, 2, 3, 4, 5, 6, 7, 8), "line-height": _one_of(1, 1.15, 1.5, 2),
-              "header": _one_of(1, 2, 3), "hanging": _flag}
+              "indent": _one_of(1, 2, 3, 4, 5, 6, 7, 8), "line-height": _between(0.8, 4),
+              "header": _one_of(1, 2, 3), "hanging": _flag, "first-line": _flag}
 
 
 def _kept(attributes, rules) -> dict:

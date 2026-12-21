@@ -74,6 +74,9 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 ## Answers like Word
 - [ ] Copy a page from Word (title in the centre, bullets, numbers, double spacing, a reference with a hanging
       indent) and paste it with Ctrl+V in the web app, then on a phone: the format stays.
+- [ ] "Word file": pick a .docx on a phone → the box shows it with its fonts, spacing and hanging references.
+- [ ] A new answer starts in Times New Roman 12, double spacing, first line moved in; the font menu has Word's names.
+- [ ] APA 7 menu → "Make the whole answer APA 7": headings bold, references hanging; undo brings it back.
 - [ ] The eye shows how others will see it; the hanging reference has its first line at the edge.
 - [ ] Pull the bar under the box: it gets taller. Full screen → write → Done: the text is still there.
 - [ ] Post it: a classmate (after posting) and the teacher see the format; an old answer still shows.

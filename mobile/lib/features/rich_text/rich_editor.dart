@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'paste_listener.dart';
 import 'rich_answer.dart';
 import 'rich_controller.dart';
+import 'rich_fonts.dart';
 import 'rich_model.dart';
 
 const _smallest = 160.0, _tallest = 1200.0;
@@ -13,9 +14,12 @@ const _smallest = 160.0, _tallest = 1200.0;
 /// The answer box: a toolbar like Word's, text that keeps its format when pasted, a bar at the bottom
 /// to pull the box taller, and full screen.
 class RichEditor extends StatefulWidget {
-  const RichEditor({super.key, required this.controller, required this.label});
+  const RichEditor({super.key, required this.controller, required this.label, this.onOpenWord});
   final RichController controller;
   final String label;
+
+  /// Lets the user pick a .docx and gives back its text; null = the user stopped or it failed.
+  final Future<Pieces?> Function()? onOpenWord;
 
   @override
   State<RichEditor> createState() => _RichEditorState();
@@ -33,7 +37,7 @@ class _RichEditorState extends State<RichEditor> with AutomaticKeepAliveClientMi
     await Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) => _FullScreen(controller: widget.controller, label: widget.label),
+        builder: (_) => _FullScreen(controller: widget.controller, label: widget.label, onOpenWord: widget.onOpenWord),
       ),
     );
   }
@@ -58,6 +62,7 @@ class _RichEditorState extends State<RichEditor> with AutomaticKeepAliveClientMi
             children: [
               _TopRow(
                 controller: widget.controller,
+                onOpenWord: widget.onOpenWord,
                 preview: _preview,
                 onPreview: () => setState(() => _preview = !_preview),
                 end: IconButton(
@@ -99,7 +104,8 @@ class _RichEditorState extends State<RichEditor> with AutomaticKeepAliveClientMi
 }
 
 class _FullScreen extends StatefulWidget {
-  const _FullScreen({required this.controller, required this.label});
+  const _FullScreen({required this.controller, required this.label, this.onOpenWord});
+  final Future<Pieces?> Function()? onOpenWord;
   final RichController controller;
   final String label;
 
@@ -124,6 +130,7 @@ class _FullScreenState extends State<_FullScreen> {
         children: [
           _TopRow(
             controller: widget.controller,
+            onOpenWord: widget.onOpenWord,
             preview: _preview,
             onPreview: () => setState(() => _preview = !_preview),
           ),
@@ -135,7 +142,8 @@ class _FullScreenState extends State<_FullScreen> {
 }
 
 class _TopRow extends StatelessWidget {
-  const _TopRow({required this.controller, required this.preview, required this.onPreview, this.end});
+  const _TopRow({required this.controller, required this.preview, required this.onPreview, this.onOpenWord, this.end});
+  final Future<Pieces?> Function()? onOpenWord;
   final RichController controller;
   final bool preview;
   final VoidCallback onPreview;
@@ -149,7 +157,7 @@ class _TopRow extends StatelessWidget {
         Expanded(
           child: preview
               ? const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('How others will see it'))
-              : RichToolbar(controller),
+              : RichToolbar(controller, onOpenWord: onOpenWord),
         ),
         IconButton(
           key: const Key('rich_preview'),
@@ -179,7 +187,8 @@ class _Preview extends StatelessWidget {
 
 /// One row that swipes sideways on a phone.
 class RichToolbar extends StatelessWidget {
-  const RichToolbar(this.controller, {super.key});
+  const RichToolbar(this.controller, {super.key, this.onOpenWord});
+  final Future<Pieces?> Function()? onOpenWord;
   final RichController controller;
 
   @override
@@ -189,7 +198,7 @@ class RichToolbar extends StatelessWidget {
       final c = controller;
       final style = c.style;
       final size = (style['size'] as num?)?.toDouble() ?? normalSize;
-      final font = fonts.entries.firstWhere((f) => f.value == (style['font'] ?? ''), orElse: () => fonts.entries.first);
+      final font = style['font'] as String? ?? '';
       final spacing = (style['line-height'] as num?)?.toDouble() ?? 1.0;
       final align = style['align'] as String? ?? 'left';
 
@@ -212,13 +221,26 @@ class RichToolbar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Row(
           children: [
+            if (onOpenWord != null)
+              TextButton.icon(
+                key: const Key('rich_word'),
+                icon: const Icon(Icons.file_open_outlined, size: 18),
+                label: const Text('Word file'),
+                onPressed: () => _openWord(context),
+              ),
+            _ApaMenu(c),
+            gap,
             _Choice<String>(
               name: 'font',
               tip: 'Font',
-              shown: font.key,
-              value: font.value,
-              choices: {for (final f in fonts.entries) f.value: f.key},
-              onChosen: (v) => c.format('font', v.isEmpty ? null : v),
+              shown: font.isEmpty ? 'App font' : font,
+              value: font,
+              choices: {for (final f in fonts) f: f.isEmpty ? 'App font' : f},
+              onOpened: () => loadFonts(fonts), // each name is shown in its own letters
+              onChosen: (v) {
+                loadFonts([v]);
+                c.format('font', v.isEmpty ? null : v);
+              },
             ),
             _Choice<double>(
               name: 'size',
@@ -226,7 +248,7 @@ class RichToolbar extends StatelessWidget {
               shown: _short(size),
               value: size,
               choices: {for (final s in textSizes) s: _short(s)},
-              onChosen: (v) => c.format('size', v == normalSize ? null : v.toInt()),
+              onChosen: (v) => c.format('size', v == normalSize ? null : (v == v.toInt() ? v.toInt() : v)),
             ),
             gap,
             button('bold', Icons.format_bold, 'Bold', () => c.toggle('bold'), on: style['bold'] != null),
@@ -244,6 +266,13 @@ class RichToolbar extends StatelessWidget {
             button('indent_less', Icons.format_indent_decrease, 'Less indent', () => c.indent(-1)),
             button('indent_more', Icons.format_indent_increase, 'More indent', () => c.indent(1)),
             button(
+              'first_line',
+              Icons.keyboard_tab,
+              'First line indent (for paragraphs)',
+              () => c.paragraph('first-line', style['first-line'] == null ? true : null),
+              on: style['first-line'] != null,
+            ),
+            button(
               'hanging',
               Icons.segment,
               'Hanging indent (for references)',
@@ -256,7 +285,7 @@ class RichToolbar extends StatelessWidget {
               icon: Icons.format_line_spacing,
               shown: _short(spacing),
               value: spacing,
-              choices: {1.0: 'Single', 1.15: '1.15', 1.5: '1.5 lines', 2.0: 'Double'},
+              choices: {1.0: 'Single', 1.15: '1.15', 1.5: '1.5 lines', 2.0: 'Double', 2.5: '2.5', 3.0: 'Triple'},
               onChosen: (v) => c.paragraph('line-height', v == 1 ? null : v),
             ),
             gap,
@@ -279,6 +308,27 @@ class RichToolbar extends StatelessWidget {
       );
     },
   );
+
+  Future<void> _openWord(BuildContext context) async {
+    final pieces = await onOpenWord!();
+    if (pieces == null || !context.mounted) return;
+    if (controller.text.isNotEmpty) {
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('There is already text in the box'),
+          content: const Text('Replace it with the Word file, or add the file where the cursor is?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Add')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Replace')),
+          ],
+        ),
+      );
+      if (replace == null) return;
+      if (replace) controller.selectAll();
+    }
+    controller.insert(pieces);
+  }
 
   Future<void> _link(BuildContext context) async {
     final now = controller.style['link'] as String?;
@@ -345,6 +395,40 @@ class _LinkDialogState extends State<_LinkDialog> {
   );
 }
 
+class _ApaMenu extends StatelessWidget {
+  const _ApaMenu(this.controller);
+  final RichController controller;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<Apa?>(
+    key: const Key('rich_apa'),
+    tooltip: 'APA 7 format',
+    itemBuilder: (_) => [
+      PopupMenuItem(
+        key: const Key('apa_all'),
+        onTap: controller.apaAll,
+        child: const ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.auto_fix_high),
+          title: Text('Make the whole answer APA 7'),
+        ),
+      ),
+      const PopupMenuDivider(),
+      for (final kind in Apa.values)
+        PopupMenuItem(key: Key('apa_${kind.name}'), onTap: () => controller.apa(kind), child: Text(kind.label)),
+    ],
+    child: const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      child: Row(
+        children: [
+          Text('APA 7', style: TextStyle(fontWeight: FontWeight.w700)),
+          Icon(Icons.arrow_drop_down, size: 18),
+        ],
+      ),
+    ),
+  );
+}
+
 class _Choice<T> extends StatelessWidget {
   const _Choice({
     required this.name,
@@ -354,7 +438,9 @@ class _Choice<T> extends StatelessWidget {
     required this.choices,
     required this.onChosen,
     this.icon,
+    this.onOpened,
   });
+  final VoidCallback? onOpened;
   final String name;
   final String tip;
   final String shown;
@@ -369,6 +455,7 @@ class _Choice<T> extends StatelessWidget {
     tooltip: tip,
     initialValue: value,
     onSelected: onChosen,
+    onOpened: onOpened,
     itemBuilder: (_) => [
       for (final c in choices.entries)
         PopupMenuItem(
@@ -435,10 +522,45 @@ class _TextAreaState extends State<_TextArea> {
             selectionHandleColor: scheme.primary,
           ),
           customStyles: _styles(theme),
+          // ignore: experimental_member_use, the package is our own copy
+          customLeadingBlockBuilder: (line, config) => _marker(line, config, theme),
           customStyleBuilder: (a) => switch (a.key) {
             'size' when a.value is num => TextStyle(fontSize: pixels(a.value as num)),
+            'line-height' when a.value is num => TextStyle(height: singleLine * (a.value as num)),
+            'color' || 'background' => _colored(a, theme.brightness == Brightness.dark),
             _ => const TextStyle(),
           },
+        ),
+      ),
+    );
+  }
+
+  static TextStyle _colored(Attribute a, bool dark) {
+    final (text, back) = wordColors({a.key: a.value}, dark: dark);
+    return TextStyle(color: text, backgroundColor: back);
+  }
+
+  /// The bullet or number, as high as the line's text (also with double spacing).
+  Widget? _marker(Node line, LeadingConfig config, ThemeData theme) {
+    final kind = config.attribute.value;
+    if (kind != 'bullet' && kind != 'ordered') return null;
+    final spacing = (config.attrs['line-height']?.value as num?) ?? 1;
+    final level = (config.attrs['indent']?.value as num?)?.toInt() ?? 0;
+    // as big and in the same font as the first word
+    final first = line.toDelta().first.attributes ?? const <String, dynamic>{};
+    return Container(
+      width: indentStep,
+      alignment: AlignmentDirectional.topEnd,
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: Text(
+        kind == 'bullet' ? const ['•', '◦', '▪'][level % 3] : '${config.getIndexNumberByIndent}.',
+        softWrap: false,
+        overflow: TextOverflow.visible,
+        style: theme.textTheme.bodyLarge!.copyWith(
+          fontSize: pixels(first['size'] is num ? first['size'] as num : normalSize),
+          fontFamily: first['font'] as String?,
+          height: singleLine * spacing,
+          letterSpacing: 0,
         ),
       ),
     );
@@ -448,7 +570,7 @@ class _TextAreaState extends State<_TextArea> {
     final scheme = theme.colorScheme;
     final base = theme.textTheme.bodyLarge!.copyWith(
       fontSize: pixels(normalSize),
-      height: 1.35,
+      height: singleLine,
       letterSpacing: 0,
       color: scheme.onSurface,
       decoration: TextDecoration.none,
@@ -460,7 +582,6 @@ class _TextAreaState extends State<_TextArea> {
       base.copyWith(fontSize: pixels(headerSizes[n]!), fontWeight: FontWeight.w700),
       const VerticalSpacing(6, 2),
     );
-    DefaultTextBlockStyle spaced(double n) => block(base.copyWith(height: 1.35 * n));
     return DefaultStyles(
       paragraph: block(base),
       h1: header(1),
@@ -470,22 +591,18 @@ class _TextAreaState extends State<_TextArea> {
       indent: block(base),
       leading: block(base),
       placeHolder: block(base.copyWith(color: scheme.onSurfaceVariant)),
-      lineHeightNormal: spaced(1),
-      lineHeightTight: spaced(1.15),
-      lineHeightOneAndHalf: spaced(1.5),
-      lineHeightDouble: spaced(2),
       link: TextStyle(color: scheme.primary, decoration: TextDecoration.underline),
       lists: DefaultListBlockStyle(
         base,
         none,
-        const VerticalSpacing(0, 4),
-        const VerticalSpacing(0, 4),
+        VerticalSpacing.zero,
+        VerticalSpacing.zero,
         null,
         null,
         indentWidthBuilder: (block, _, _, _) {
           final attrs = block.style.attributes;
           final indent = (attrs['indent']?.value as num?)?.toDouble() ?? 0;
-          final inside = attrs.containsKey('list') || attrs.containsKey('hanging') ? 1 : 0;
+          final inside = attrs.containsKey('list') ? 1 : 0;
           return HorizontalSpacing((indent + inside) * indentStep, 0);
         },
       ),

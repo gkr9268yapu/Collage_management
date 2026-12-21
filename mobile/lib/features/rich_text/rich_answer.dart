@@ -1,23 +1,44 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_quill/flutter_quill.dart' show scriptSpan;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../profile/profile_screen.dart' show openLinkProvider;
+import 'rich_fonts.dart';
 import 'rich_model.dart';
 
 /// How a piece of text looks (also used by the editor, so writing and reading look the same).
-TextStyle textStyleOf(Map<String, dynamic> style, TextStyle base, {required Color linkColor}) => base.copyWith(
-  fontWeight: style['bold'] == true ? FontWeight.w700 : null,
-  fontStyle: style['italic'] == true ? FontStyle.italic : null,
-  fontFamily: style['font'] as String?,
-  fontSize: style['size'] is num ? pixels(style['size'] as num) : null,
-  color: style['link'] != null ? linkColor : null,
-  decoration: TextDecoration.combine([
-    if (style['underline'] == true || style['link'] != null) TextDecoration.underline,
-    if (style['strike'] == true) TextDecoration.lineThrough,
-  ]),
-);
+TextStyle textStyleOf(Map<String, dynamic> style, TextStyle base, {required Color linkColor, required bool dark}) =>
+    base.copyWith(
+      fontWeight: style['bold'] == true ? FontWeight.w700 : null,
+      fontStyle: style['italic'] == true ? FontStyle.italic : null,
+      fontFamily: style['font'] as String?,
+      fontSize: style['size'] is num ? pixels(style['size'] as num) : null,
+      color: style['link'] != null ? linkColor : wordColors(style, dark: dark).$1,
+      backgroundColor: wordColors(style, dark: dark).$2,
+      decoration: TextDecoration.combine([
+        if (style['underline'] == true || style['link'] != null) TextDecoration.underline,
+        if (style['strike'] == true) TextDecoration.lineThrough,
+      ]),
+    );
+
+/// (text, background) of a coloured text. Word's colours are made for white paper: dark ones get lighter
+/// in dark mode, and highlighted text stays readable.
+(Color?, Color?) wordColors(Map<String, dynamic> style, {required bool dark}) {
+  Color? read(Object? hex) => hex is String && RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(hex)
+      ? Color(0xFF000000 | int.parse(hex.substring(1), radix: 16))
+      : null;
+  var text = read(style['color']);
+  final back = read(style['background']);
+  if (back != null) {
+    text ??= back.computeLuminance() > 0.35 ? Colors.black : Colors.white;
+  } else if (text != null && dark) {
+    final hsl = HSLColor.fromColor(text);
+    if (hsl.lightness < 0.75) text = hsl.withLightness(0.75).toColor();
+  }
+  return (text, back);
+}
 
 const headerSizes = {1: 20.0, 2: 16.0, 3: 14.0}; // points
 
@@ -42,6 +63,20 @@ class RichAnswer extends ConsumerStatefulWidget {
 class _RichAnswerState extends ConsumerState<RichAnswer> {
   final _recognizers = <GestureRecognizer>[];
   final _lines = _JoinSelection('\n');
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFonts();
+  }
+
+  @override
+  void didUpdateWidget(RichAnswer old) {
+    super.didUpdateWidget(old);
+    _loadFonts();
+  }
+
+  void _loadFonts() => loadFonts([for (final p in widget.pieces) (p['attributes'] as Map?)?['font'] as String?]);
 
   void _forget() {
     for (final r in _recognizers) {
@@ -78,22 +113,36 @@ class _RichAnswerState extends ConsumerState<RichAnswer> {
     );
   }
 
+  List<TextSpan> _run(Run r, TextStyle line, ThemeData theme) {
+    final look = textStyleOf(
+      r.style,
+      line,
+      linkColor: theme.colorScheme.primary,
+      dark: theme.brightness == Brightness.dark,
+    );
+    if (r.style['script'] case final String script) {
+      return scriptSpan(r.text, look, raised: script == 'super').children!.cast<TextSpan>();
+    }
+    return [
+      TextSpan(
+        text: r.text,
+        style: look,
+        recognizer: r.style['link'] is String ? _tap(r.style['link'] as String) : null,
+      ),
+    ];
+  }
+
   Widget _paragraph(Paragraph p, TextStyle base, ThemeData theme) {
     final header = headerSizes[p.style['header']];
     final style = base.copyWith(
-      height: 1.35 * (p.lineHeight ?? 1),
+      height: singleLine * (p.lineHeight ?? 1),
       fontSize: header == null ? null : pixels(header),
       fontWeight: header == null ? null : FontWeight.w700,
     );
     final span = TextSpan(
       style: style,
       children: [
-        for (final r in p.runs)
-          TextSpan(
-            text: r.text,
-            style: textStyleOf(r.style, style, linkColor: theme.colorScheme.primary),
-            recognizer: r.style['link'] is String ? _tap(r.style['link'] as String) : null,
-          ),
+        for (final r in p.runs) ..._run(r, style, theme),
         if (p.runs.isEmpty) const TextSpan(text: '\u200b'), // an empty line keeps its height
       ],
     );
@@ -104,7 +153,9 @@ class _RichAnswerState extends ConsumerState<RichAnswer> {
       _ => TextAlign.start,
     };
 
-    Widget child = p.hanging ? _Hanging(span) : Text.rich(span, textAlign: align);
+    Widget child = p.hanging || p.firstLine
+        ? _Indented(span, align, hanging: p.hanging)
+        : Text.rich(span, textAlign: align);
     if (p.bullet || p.number != null) {
       child = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -130,7 +181,7 @@ class _RichAnswerState extends ConsumerState<RichAnswer> {
       padding: EdgeInsets.only(
         left: p.indent * indentStep,
         top: header == null ? 0 : 6,
-        bottom: header == null ? 2 : 4,
+        bottom: p.lineHeight != null ? 0 : 4,
       ),
       child: child,
     );
@@ -143,46 +194,64 @@ class _RichAnswerState extends ConsumerState<RichAnswer> {
   }
 }
 
-/// A hanging paragraph (references): the first line starts at the edge, the others half an inch in.
+/// A paragraph with a first-line indent, or a hanging one (references: all lines but the first move in).
 /// Flutter can't draw that in one go, so the first line is measured and drawn on its own.
-class _Hanging extends StatefulWidget {
-  const _Hanging(this.span);
+class _Indented extends StatefulWidget {
+  const _Indented(this.span, this.align, {required this.hanging});
   final TextSpan span;
+  final TextAlign align;
+  final bool hanging;
 
   @override
-  State<_Hanging> createState() => _HangingState();
+  State<_Indented> createState() => _IndentedState();
 }
 
-class _HangingState extends State<_Hanging> {
+class _IndentedState extends State<_Indented> {
   final _parts = _JoinSelection('');
 
   @override
+  void initState() {
+    super.initState();
+    PaintingBinding.instance.systemFonts.addListener(_measureAgain); // the font arrived: lines break elsewhere
+  }
+
+  void _measureAgain() => setState(() {});
+
+  @override
   void dispose() {
+    PaintingBinding.instance.systemFonts.removeListener(_measureAgain);
     _parts.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
+    // a new key makes it measure again after _measureAgain
+    key: UniqueKey(),
     builder: (context, box) {
+      final first = widget.hanging ? 0.0 : indentStep, rest = widget.hanging ? indentStep : 0.0;
       final painter = TextPainter(
         text: widget.span,
         textDirection: TextDirection.ltr,
         textScaler: MediaQuery.textScalerOf(context),
-      )..layout(maxWidth: box.maxWidth);
+      )..layout(maxWidth: (box.maxWidth - first).clamp(1, double.infinity));
       final split = painter.getLineBoundary(const TextPosition(offset: 0)).end;
       painter.dispose();
-      final (first, rest) = splitSpan(widget.span, split);
-      if (rest.toPlainText().isEmpty) return Text.rich(widget.span);
+      final (top, bottom) = splitSpan(widget.span, split);
+      final firstLine = Padding(
+        padding: EdgeInsets.only(left: first),
+        child: Text.rich(top, softWrap: false, overflow: TextOverflow.visible, textAlign: widget.align),
+      );
+      if (bottom.toPlainText().isEmpty) return firstLine;
       return SelectionContainer(
         delegate: _parts,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text.rich(first, softWrap: false, overflow: TextOverflow.visible),
+            firstLine,
             Padding(
-              padding: const EdgeInsets.only(left: indentStep),
-              child: Text.rich(rest),
+              padding: EdgeInsets.only(left: rest),
+              child: Text.rich(bottom, textAlign: widget.align),
             ),
           ],
         ),

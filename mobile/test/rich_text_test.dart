@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mit_college/features/rich_text/rich_answer.dart';
 import 'package:mit_college/features/rich_text/rich_controller.dart';
 import 'package:mit_college/features/rich_text/rich_editor.dart';
+import 'package:mit_college/features/rich_text/rich_fonts.dart';
 import 'package:mit_college/features/rich_text/rich_model.dart';
 import 'package:mit_college/features/rich_text/word_paste.dart';
 
@@ -12,7 +15,7 @@ import 'package:mit_college/features/rich_text/word_paste.dart';
 const wordHtml = '''
 <html xmlns:o="urn:schemas-microsoft-com:office:office"><head><style><!--
  /* Font Definitions */ @font-face {font-family:"Cambria Math"; panose-1:2 4 5 3;}
- p.MsoNormal, li.MsoNormal {margin:0in; margin-bottom:8.0pt; line-height:107%; font-size:12.0pt; font-family:"Calibri",sans-serif;}
+ p.MsoNormal, li.MsoNormal {margin:0in; margin-bottom:8.0pt; line-height:normal; font-size:12.0pt;}
  p.Refs {margin-left:.5in; text-indent:-.5in; line-height:200%; font-size:12.0pt; font-family:"Times New Roman",serif;}
 --></style></head><body lang=EN-US><!--StartFragment-->
 <p class=MsoNormal align=center style='text-align:center'><b><span style='font-size:16.0pt'>My
@@ -58,19 +61,19 @@ const wordPieces = [
   },
   {
     'insert': 'Smith, J. (2020). ',
-    'attributes': {'font': 'Serif'},
+    'attributes': {'font': 'Times New Roman'},
   },
   {
     'insert': 'A book',
-    'attributes': {'font': 'Serif', 'italic': true},
+    'attributes': {'font': 'Times New Roman', 'italic': true},
   },
   {
     'insert': '. ',
-    'attributes': {'font': 'Serif'},
+    'attributes': {'font': 'Times New Roman'},
   },
   {
     'insert': 'https://example.com/a',
-    'attributes': {'font': 'Serif', 'link': 'https://example.com/a'},
+    'attributes': {'font': 'Times New Roman', 'link': 'https://example.com/a'},
   },
   {
     'insert': '\n',
@@ -99,6 +102,9 @@ Future<void> show(WidgetTester tester, Widget child, {double width = 800, Bright
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() => loadFonts(fonts));
+
   group('Pasting', () {
     test('from Word keeps the format', () => expect(piecesFromHtml(wordHtml), wordPieces));
 
@@ -113,7 +119,7 @@ void main() {
       expect(pieces, [
         {
           'insert': 'Bold',
-          'attributes': {'bold': true, 'size': 11},
+          'attributes': {'bold': true, 'size': 11, 'font': 'Arial'},
         },
         {
           'insert': '\n',
@@ -146,6 +152,118 @@ void main() {
         {'insert': 'xw'},
       ]);
       expect(piecesFromHtml('a<br>b').map((p) => p['insert']).join(), 'a\nb');
+    });
+  });
+
+  test('a page made with the real Word comes in exactly as in the .docx', () {
+    // the same page is read by the server as .docx: backend/tests/test_rich_answers.py
+    final got = paragraphsOf(piecesFromHtml(File('test/data/word_apa.html').readAsStringSync()));
+    const tnr = 'Times New Roman';
+    expect(got.map((p) => (p.text.split(' ').first, p.style)).toList().map((e) => '$e'), [
+      for (final e in [
+        ('Impact', {'align': 'center', 'line-height': 2.0}),
+        ('Technology', {'line-height': 2.0, 'first-line': true}),
+        ('First', {'line-height': 2.0, 'list': 'bullet'}),
+        ('Second', {'line-height': 2.0, 'list': 'bullet'}),
+        ('Number', {'line-height': 2.0, 'list': 'ordered'}),
+        ('Number', {'line-height': 2.0, 'list': 'ordered'}),
+        ('Red', <String, dynamic>{}),
+        ('H2O', {'line-height': 2.0}),
+        ('A', {'line-height': 2.0}),
+        ('Smith,', {'line-height': 2.0, 'hanging': true}),
+      ])
+        '$e',
+    ]);
+    expect(got[0].runs.single.style, {'bold': true, 'font': tnr});
+    expect(got[6].runs.single.style, {'font': 'Calibri', 'size': 11, 'color': '#FF0000'});
+    expect(got[7].runs[1].style, {'font': tnr, 'script': 'sub'});
+    expect(got[8].runs.single.style, {'font': 'Calibri', 'size': 20, 'color': '#2F5496'});
+    expect(got[9].runs[1].style, {'font': tnr, 'italic': true});
+  });
+
+  group('APA 7', () {
+    test('a new answer starts in APA: also after going to the empty line again, and on the next paragraph', () {
+      final c = RichController();
+      expect((c.text, c.pieces), ('', null));
+      c.quill.updateSelection(const TextSelection.collapsed(offset: 0), .local);
+      expect(c.style, {'font': 'Times New Roman', 'first-line': true, 'line-height': 2.0});
+      c.quill.replaceText(0, 0, 'One', const TextSelection.collapsed(offset: 3));
+      c.quill.replaceText(3, 0, '\n', const TextSelection.collapsed(offset: 4));
+      c.quill.replaceText(4, 0, '\n', const TextSelection.collapsed(offset: 5));
+      c.quill.replaceText(5, 0, 'Two', const TextSelection.collapsed(offset: 8));
+      final got = paragraphsOf(c.pieces!);
+      expect(got.map((p) => p.text), ['One', '', 'Two']);
+      expect(got.map((p) => p.style), everyElement({'first-line': true, 'line-height': 2.0}));
+      expect(got.last.runs.single.style, {'font': 'Times New Roman'});
+    });
+
+    test('the whole answer: title, paragraphs, lists, references', () {
+      final got = paragraphsOf(
+        apaPieces([
+          {
+            'insert': 'Title',
+            'attributes': {'font': 'Arial', 'size': 20, 'color': '#FF0000'},
+          },
+          {
+            'insert': '\n',
+            'attributes': {'align': 'center'},
+          },
+          {
+            'insert': '\nMethods',
+            'attributes': {'bold': true},
+          },
+          {'insert': '\nSome '},
+          {
+            'insert': 'words',
+            'attributes': {'italic': true, 'size': 9},
+          },
+          {'insert': '\nItem'},
+          {
+            'insert': '\n',
+            'attributes': {'list': 'bullet'},
+          },
+          {'insert': 'References\nSmith, J.\n'},
+        ]),
+      );
+      expect(got.map((p) => (p.text, '${p.style}')), [
+        ('Title', '${Apa.title.line}'),
+        ('Methods', '${Apa.heading2.line}'),
+        ('Some words', '${Apa.body.line}'),
+        ('Item', '{list: bullet, line-height: 2.0}'),
+        ('References', '${Apa.title.line}'),
+        ('Smith, J.', '${Apa.reference.line}'),
+      ]);
+      expect(got[0].runs.single.style, {'bold': true, ...apaFont});
+      expect(got[2].runs.last.style, {'italic': true, ...apaFont});
+    });
+
+    test('the whole Word page: its big heading and its hanging reference stay what they are', () {
+      final word = piecesFromHtml(File('test/data/word_apa.html').readAsStringSync());
+      final got = paragraphsOf(apaPieces(word));
+      expect(got.first.style, Apa.title.line);
+      expect(got[8].text, 'A Word heading');
+      expect(got[8].style, Apa.heading2.line);
+      expect(got[8].runs.single.style, {'bold': true, ...apaFont});
+      expect(got[9].style, Apa.reference.line);
+    });
+
+    test('one paragraph becomes a heading, then a reference; undo brings back the whole answer', () async {
+      final c = RichController(text: 'First\nSecond');
+      c.quill.updateSelection(const TextSelection.collapsed(offset: 8), .local);
+      c.apa(Apa.title);
+      var got = paragraphsOf(c.pieces!);
+      expect(got[0].style, isEmpty);
+      expect(got[1].style, Apa.title.line);
+      expect(got[1].runs.single.style, {...apaFont, 'bold': true});
+      c.apa(Apa.reference);
+      got = paragraphsOf(c.pieces!);
+      expect((got[1].style['hanging'], got[1].style['align'], got[1].runs.single.style['bold']), (true, null, null));
+      await Future<void>.delayed(const Duration(milliseconds: 600)); // undo joins quick changes
+      c.apaAll();
+      expect(paragraphsOf(c.pieces!)[0].style, Apa.body.line);
+      expect(c.text, 'First\nSecond');
+      c.quill.undo();
+      expect(paragraphsOf(c.pieces!)[0].style, isEmpty);
     });
   });
 
@@ -215,6 +333,41 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('small letters and coloured words, also in indented paragraphs, reading and writing', (tester) async {
+      final pieces = [
+        {'insert': 'H'},
+        {
+          'insert': '2',
+          'attributes': {'script': 'sub'},
+        },
+        {'insert': 'O and x'},
+        {
+          'insert': '2Q',
+          'attributes': {'script': 'super'},
+        },
+        {
+          'insert': '\n',
+          'attributes': {'first-line': true},
+        },
+      ];
+      await show(
+        tester,
+        Column(
+          children: [
+            RichAnswer(pieces),
+            RichEditor(
+              controller: RichController(pieces: pieces),
+              label: 'x',
+            ),
+          ],
+        ),
+      );
+      expect(find.textContaining('H₂O and x²Q', findRichText: true), findsWidgets);
+      expect(tester.takeException(), isNull);
+      expect(wordColors({'color': '#000080'}, dark: true).$1!.computeLuminance(), greaterThan(0.2));
+      expect(wordColors({'background': '#FFFF00'}, dark: true).$1, Colors.black);
+    });
+
     testWidgets('a whole Word text shows on a small phone', (tester) async {
       await show(tester, RichAnswer(wordPieces), width: 320, look: Brightness.dark);
       expect(find.text('•', findRichText: true), findsOneWidget);
@@ -250,6 +403,81 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('first-line and hanging paragraphs look right while writing', (tester) async {
+      final c = RichController(
+        pieces: [
+          {'insert': 'word ' * 60},
+          {
+            'insert': '\n',
+            'attributes': {'first-line': true},
+          },
+          {'insert': 'word ' * 60},
+          {
+            'insert': '\n',
+            'attributes': {'hanging': true},
+          },
+        ],
+      );
+      await show(tester, RichEditor(controller: c, label: 'x'), width: 420);
+      final lines = [
+        for (final e in find.byWidgetPredicate((w) => '${w.runtimeType}' == 'IndentedText').evaluate())
+          e.renderObject! as dynamic,
+      ];
+      double x(dynamic line, int letter) =>
+          (line.getOffsetForCaret(TextPosition(offset: letter), const Rect.fromLTWH(0, 0, 2, 20)) as Offset).dx;
+      expect(lines, hasLength(2));
+      expect((x(lines[0], 0), x(lines[1], 0)), (indentStep, 0));
+      for (final line in lines) {
+        final height = (line as RenderBox).size.height;
+        final last = (line as dynamic).getPositionForOffset(Offset(0, height - 2)) as TextPosition;
+        expect(last.offset, greaterThan(100));
+        expect(x(line, last.offset), line == lines[0] ? 0 : indentStep);
+        // every letter is found again at the place where it is drawn
+        for (var i = 0; i < 300; i += 7) {
+          final at =
+              (line as dynamic).getOffsetForCaret(TextPosition(offset: i), const Rect.fromLTWH(0, 0, 2, 20)) as Offset;
+          expect(((line as dynamic).getPositionForOffset(at + const Offset(1, 5)) as TextPosition).offset, i);
+        }
+        expect(
+          (line as dynamic).getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 300)),
+          isNotEmpty,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Open Word file fills the box, and asks when there is text already', (tester) async {
+      final c = RichController();
+      await show(
+        tester,
+        RichEditor(
+          controller: c,
+          label: 'x',
+          onOpenWord: () async => [
+            {
+              'insert': 'From Word',
+              'attributes': {'bold': true},
+            },
+            {'insert': '\n'},
+          ],
+        ),
+      );
+      await tester.tap(key('rich_word'));
+      await tester.pumpAndSettle();
+      expect(c.text, 'From Word');
+      await tester.tap(key('rich_word'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace'));
+      await tester.pumpAndSettle();
+      expect(c.text, 'From Word');
+      await tester.tap(key('rich_apa'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('apa_all'));
+      await tester.pumpAndSettle();
+      expect(paragraphsOf(c.pieces!).single.style['line-height'], 2.0);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('toolbar buttons change the chosen text', (tester) async {
       final c = RichController(text: 'Hello');
       await show(tester, RichEditor(controller: c, label: 'Your answer'), width: 1200);
@@ -265,7 +493,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('rich_font'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Serif (Times)').last);
+      await tester.tap(find.text('Georgia').last);
       await tester.pumpAndSettle();
       await tester.tap(key('rich_link'));
       await tester.pumpAndSettle();
@@ -279,7 +507,7 @@ void main() {
       expect(c.pieces, [
         {
           'insert': 'Hello',
-          'attributes': {'bold': true, 'font': 'Serif', 'link': 'https://example.com'},
+          'attributes': {'bold': true, 'font': 'Georgia', 'link': 'https://example.com'},
         },
         {
           'insert': '\n',

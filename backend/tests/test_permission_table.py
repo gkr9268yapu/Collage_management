@@ -75,6 +75,7 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("DELETE", "/assignments/{assignment_id}/students/{student_id}/grade"): ("staff", "work"),
     ("POST", "/assignments/{assignment_id}/submission"): ("student", "work"),
     ("GET", "/assignments/{assignment_id}/submission/mine"): ("student", "work"),
+    ("POST", "/assignments/{assignment_id}/word-text"): ("student", "work"),
     ("GET", "/assignments/{assignment_id}/discussion"): ("any", "work"),
     ("GET", "/submissions/{submission_id}"): ("any", "sub"),
     ("PUT", "/submissions/{submission_id}/grade"): ("staff", "sub"),
@@ -245,6 +246,8 @@ def body_for(method: str, path: str, r: dict, world) -> dict:
         return {"json": {"last_message_id": r["message_id"]}}
     if path.endswith("/vote"):
         return {"json": {"option_ids": [r["option_id"]]}}
+    if path.endswith("/word-text"):
+        return {"files": {"file": ("a.docx", b"x")}}
     if path.endswith("/submission") and method == "POST":
         return {"data": {"answer_text": "copied"}}
     return {}

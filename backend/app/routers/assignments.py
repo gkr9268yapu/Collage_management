@@ -166,6 +166,14 @@ def hand_in(
     return svc.submission_out(db, user, sub, a)
 
 
+@router.post("/assignments/{assignment_id}/word-text")
+def word_text(assignment_id: int, file: UploadFile = File(...), user: User = Depends(student_only),
+              db: Session = Depends(get_db)) -> list[dict]:
+    """"Open Word file" in the answer box: a .docx comes back as formatted text. Nothing is saved."""
+    svc.get_assignment(db, user, assignment_id)
+    return svc.read_word_file(file)
+
+
 @router.get("/assignments/{assignment_id}/submission/mine", response_model=SubmissionOut | None)
 def my_submission(assignment_id: int, user: User = Depends(student_only), db: Session = Depends(get_db)):
     """My answer with marks and feedback; null if I have not handed in yet."""

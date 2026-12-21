@@ -287,6 +287,7 @@ Anything else → **403**. T and S never see offerings of a `planned` academic s
 | PUT | `/submissions/{id}/grade` | A T |
 | POST | `/assignments/{id}/submission` | S |
 | GET | `/assignments/{id}/submission/mine` | S |
+| POST | `/assignments/{id}/word-text` (reads a .docx, saves nothing) | S |
 | GET | `/assignment-rules` (weekly plan, late rule) | A T S |
 | POST | `/assignments/{id}/publish` (publish / back to draft) | A T |
 | GET | `/submissions/{id}` | A T, S (own) |
@@ -693,14 +694,24 @@ Design: the user's mockups (student home with DQs and Assignments pages). Previe
 - **The server doesn't trust the format** (`backend/app/services/rich_text.py`): only known settings are kept,
   links must be http(s) or mailto, nothing but text can be inserted, and the plain words are always made from
   the formatted text so the two can't differ. The limit stays 50 000 letters.
-- **Pasting** (`word_paste.dart`) reads the HTML that Word / Google Docs put on the clipboard. Kept: the
-  settings above and headings. Dropped: colours, pictures, page layout; a table becomes lines of text. Fonts become
-  one of three (Normal, Serif, Typewriter), because phones don't have Word's fonts.
-- In a browser the text comes from the page's own "paste" event (`paste_listener_web.dart`), because asking the
-  clipboard directly only works on https pages.
-- **Hanging indent**: Flutter can't indent only the later lines. Where an answer is *read*, the first line is
-  measured and drawn separately. In the *editor* the whole paragraph is moved in; the eye button shows the real look.
-- `flutter_quill` is pinned to one version: we use parts it marks as experimental. DQ replies stay plain text.
+- **Fonts**: the menu shows Word's names (Times New Roman, Arial, Calibri, Cambria, Georgia, Courier New). The
+  app carries free fonts with the same letter widths (Tinos, Arimo, Carlito, Caladea, Gelasio, Cousine; licences
+  in `mobile/assets/answer_fonts/`), because phones don't have Microsoft's fonts and we may not ship them. A
+  font is loaded when an answer first needs it (`rich_fonts.dart`).
+- **From Word, two ways**:
+  - *Paste* (`word_paste.dart`) reads the HTML that Word / Google Docs put on the clipboard. In a browser it
+    comes from the page's own "paste" event (`paste_listener_web.dart`), because asking the clipboard directly
+    only works on https pages.
+  - *Word file* button: `POST /assignments/{id}/word-text` (student of that class only) reads a `.docx`
+    (`backend/app/services/word_file.py`) and gives back the pieces. Nothing is saved. Use it on phones, where the
+    clipboard often gives plain words only.
+  - Kept: fonts, sizes, colours, small raised/lowered letters, lists, indents, first-line and hanging indents,
+    alignment, line spacing. Dropped: pictures, headers/footers, page layout; a table becomes lines of text.
+  - Both are tested with the same page made in the real Word (`word_apa.docx` / `word_apa.html`).
+- **APA 7** (`Apa` and `apaPieces` in `rich_model.dart`): a new answer starts in Times New Roman 12, double
+  spacing, first-line indent. The APA menu sets one paragraph (heading, long quote, reference) or the whole answer.
+- **Our copy of flutter_quill** (`mobile/packages/flutter_quill/`, changes listed in its `CHANGES.md`): the
+  package can't indent only the first or only the later lines while writing. DQ replies stay plain text.
 
 ## 9. Checking the schema
 

@@ -66,6 +66,21 @@ class _HandInScreenState extends ConsumerState<HandInScreen> {
     }
   }
 
+  Future<List<Map<String, dynamic>>?> _openWord() async {
+    final picked = await ref.read(attachmentAccessProvider).pickFiles();
+    if (!mounted || picked.isEmpty) return null;
+    final file = picked.first;
+    if (!file.name.toLowerCase().endsWith('.docx')) {
+      showMessage(context, 'Choose a Word file (.docx)');
+      return null;
+    }
+    if (file.bytes.length > _maxBytes) {
+      showMessage(context, '${file.name}: bigger than 10 MB');
+      return null;
+    }
+    return attempt(context, () => ref.read(assignmentRepositoryProvider).wordText(widget.assignmentId, file));
+  }
+
   Future<void> _send(Assignment a) async {
     final text = _text.text;
     if (a.isDq && text.isEmpty) {
@@ -126,6 +141,7 @@ class _HandInScreenState extends ConsumerState<HandInScreen> {
                   RichEditor(
                     key: const Key('answer_text'),
                     controller: _text,
+                    onOpenWord: _openWord,
                     label: a.isDq ? 'Your answer (classmates will see it)' : 'Your answer',
                   ),
                   const SizedBox(height: 12),

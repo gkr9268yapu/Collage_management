@@ -57,7 +57,7 @@ from app.schemas.assignments import (
     RulesOut,
     SubmissionOut,
 )
-from app.services import rich_text
+from app.services import rich_text, word_file
 from app.services.attendance import roster
 from app.services.settings import get_float, get_int
 
@@ -415,6 +415,24 @@ def save_file(user: User, upload: UploadFile) -> StoredFile:
     mime = MIME_TYPES[ext]
     return StoredFile(uploaded_by=user.id, storage_path=relative.as_posix(), original_name=name[:255],
                       mime_type=mime[:100], size_bytes=len(data))
+
+
+def read_word_file(upload: UploadFile) -> list[dict]:
+    """The text of a .docx with its formatting, for the answer box. The file itself is not kept."""
+    limit = get_settings().max_upload_bytes
+    data = upload.file.read(limit + 1)
+    if len(data) > limit:
+        raise _error(status.HTTP_413_CONTENT_TOO_LARGE, "The Word file is bigger than 10 MB")
+    if (upload.filename or "").lower().endswith(".doc"):
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                     "This is an old .doc file. In Word choose Save As > Word Document (.docx)")
+    try:
+        text, formatted = rich_text.clean(json.dumps(word_file.read_docx(data)))
+    except (word_file.NotWord, rich_text.BadFormat) as e:
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
+    if not text:
+        raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, "There is no text in this Word file")
+    return json.loads(formatted) if formatted else [{"insert": text + "\n"}]
 
 
 def hand_in(db: Session, student: User, a: Assignment, offering: ClassOffering, answer_text: str | None,

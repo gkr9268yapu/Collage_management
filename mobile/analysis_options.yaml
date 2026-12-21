@@ -11,6 +11,7 @@ include: package:flutter_lints/flutter.yaml
 
 analyzer:
   exclude:
+    - packages/** # other people's code (our changes: packages/flutter_quill/CHANGES.md)
     - build/**
     - android/**
     - web/**

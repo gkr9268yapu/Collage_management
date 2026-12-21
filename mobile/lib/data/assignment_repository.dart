@@ -120,6 +120,15 @@ class AssignmentRepository {
     return Submission.fromJson(await _send('POST', '/assignments/$assignmentId/submission', form));
   });
 
+  /// "Open Word file": the server reads a .docx and gives back its formatted text. Nothing is saved.
+  Future<List<Map<String, dynamic>>> wordText(int assignmentId, PickedFile file) => _call(() async {
+    final r = await _dio.post<List<Object?>>(
+      '/assignments/$assignmentId/word-text',
+      data: FormData.fromMap({'file': MultipartFile.fromBytes(file.bytes, filename: file.name)}),
+    );
+    return r.data!.cast<Map<String, dynamic>>();
+  });
+
   // ---------- DQ forum ----------
   Future<List<Submission>> discussion(int assignmentId) =>
       _call(() async => (await _list('/assignments/$assignmentId/discussion')).map(Submission.fromJson).toList());

@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mit_college/features/rich_text/rich_answer.dart';
 import 'package:mit_college/features/rich_text/rich_editor.dart';
+import 'package:mit_college/features/rich_text/rich_fonts.dart';
+import 'package:mit_college/features/rich_text/rich_model.dart' show fonts;
 import 'package:mit_college/core/router.dart';
 import 'package:mit_college/data/assignment_models.dart';
 import 'package:mit_college/data/assignment_repository.dart';
@@ -201,6 +203,9 @@ Future<FakeServer> open(WidgetTester tester, Role role, FakeServer server, {Fake
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() => loadFonts(fonts)); // so that they don't arrive in the middle of a test
+
   group('rules in the app', () {
     test('late penalty: 10% of the given marks per late day, can be removed', () {
       expect(finalAfterPenalty(95, 2, 10), 76);
@@ -342,7 +347,9 @@ void main() {
       await tap(tester, byKey('send_answer'));
 
       final form = server.calls('POST', '/assignments/5/submission').single.data as FormData;
-      expect(Map.fromEntries(form.fields), {'answer_text': 'A network links computers.', 'keep_file_ids': ''});
+      final fields = Map.fromEntries(form.fields);
+      expect((fields['answer_text'], fields['keep_file_ids']), ('A network links computers.', ''));
+      expect(fields['answer_format'], contains('Times New Roman')); // a new answer starts in APA 7
       expect(form.files.single.value.filename, 'answer.pdf');
       expect(find.text('Handed in'), findsOneWidget);
     });

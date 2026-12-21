@@ -29,6 +29,7 @@ class _Reader {
   final _rules = <String, _Css>{}; // "p.MsoNormal" -> its settings
   final Pieces _out = [];
   final _line = <Run>[]; // the paragraph being read
+  bool _tabbed = false; // it began with the Tab key: an indent made by hand
 
   Pieces read() {
     final body = _document.body;
@@ -91,10 +92,15 @@ class _Reader {
     }
     final css = _css(e);
     if ((css['mso-list'] ?? '').toLowerCase() == 'ignore') return; // Word's typed "1." or "·": we draw our own
+    if (css.containsKey('mso-tab-count')) {
+      _line.isEmpty ? _tabbed = true : _line.add(Run('\u2003', style));
+      return;
+    }
     if (css['display'] == 'none' || (css['mso-hide'] ?? '') == 'all') return;
     final inner = _textStyle(tag, css, style);
     if (e.attributes['href'] case final href? when RegExp(r'^(https?:|mailto:)', caseSensitive: false).hasMatch(href)) {
       inner['link'] = href;
+      inner.remove('color');
       inner.remove('underline'); // links are underlined anyway
     }
     if (tag == 'td' || tag == 'th') {
@@ -138,9 +144,9 @@ class _Reader {
     final empty = _line.every((r) => r.text.trim().isEmpty);
     if (empty && !evenEmpty && _line.isEmpty) return;
     final own = {...style};
-    final firstLine = own.remove('first-line') == true;
+    if (_tabbed && own['list'] == null && own['hanging'] == null) own['first-line'] = true;
+    _tabbed = false;
     if (!empty) {
-      if (firstLine) _add('\u2003\u2003\u2003', const {}); // "first line" indent: a wide space
       for (final r in _line) {
         _add(r.text, r.style);
       }
@@ -179,7 +185,8 @@ class _Reader {
     set('underline', const {'u', 'ins'}.contains(tag) ? true : null);
     set('strike', const {'s', 'strike', 'del'}.contains(tag) ? true : null);
     final heading = RegExp(r'^h[1-6]$').hasMatch(tag);
-    if (css['font-weight'] case final w? when !heading) {
+    if (heading && css['font-size'] != null) set('bold', true); // Word: the heading's own look follows
+    if (css['font-weight'] case final w? when !heading || css['font-size'] != null) {
       final n = int.tryParse(w);
       set('bold', w.startsWith('bold') || (n != null && n >= 600));
     }
@@ -189,24 +196,27 @@ class _Reader {
       if (line.contains('underline')) set('underline', true);
       if (line.contains('line-through')) set('strike', true);
     }
-    if (_points(css['font-size'], (s['size'] as num?)?.toDouble() ?? normalSize) case final size? when !heading) {
-      final whole = size.clamp(8, 36).round();
+    if (_points(css['font-size'], (s['size'] as num?)?.toDouble() ?? normalSize) case final size?) {
+      final half = (size.clamp(6, 96) * 2).round() / 2;
+      final num whole = half == half.roundToDouble() ? half.toInt() : half;
       if (whole == normalSize) {
         s.remove('size');
       } else {
         s['size'] = whole;
       }
     }
-    if (css['font-family'] case final f?) {
-      final name = f.toLowerCase();
-      if (RegExp('times|georgia|cambria|garamond|book antiqua|palatino|century').hasMatch(name) ||
-          name.replaceAll('sans-serif', '').contains('serif') && !RegExp('arial|calibri|helvetica').hasMatch(name)) {
-        s['font'] = 'Serif';
-      } else if (RegExp('courier|consolas|mono').hasMatch(name)) {
-        s['font'] = 'Mono';
-      } else {
-        s.remove('font');
-      }
+    if (css['font-family'] ?? _shorthandFont(css['font']) case final f?) {
+      final name = fontNamed(f);
+      name == null ? s.remove('font') : s['font'] = name;
+    }
+    if (tag == 'sub' || tag == 'sup') s['script'] = tag == 'sub' ? 'sub' : 'super';
+    if (css['color'] case final c?) {
+      final color = _color(c);
+      color == null ? s.remove('color') : s['color'] = color;
+    }
+    if (css['mso-highlight'] ?? css['background-color'] ?? css['background'] case final c?) {
+      final color = _color(c);
+      color == null ? s.remove('background') : s['background'] = color;
     }
     return s;
   }
@@ -221,7 +231,7 @@ class _Reader {
     }
     if (tag == 'center') s['align'] = 'center';
     if (RegExp(r'^h([1-6])$').firstMatch(tag) case final m?) {
-      s['header'] = int.parse(m[1]!).clamp(1, 3);
+      if (css['font-size'] == null) s['header'] = int.parse(m[1]!).clamp(1, 3);
     }
 
     final size = _points(css['font-size'], normalSize) ?? normalSize;
@@ -233,13 +243,7 @@ class _Reader {
               : (_points(v, size) ?? size) / size);
       if (_fromGoogle) ratio /= 1.2;
       s.remove('line-height');
-      if (ratio >= 1.75) {
-        s['line-height'] = 2.0;
-      } else if (ratio >= 1.3) {
-        s['line-height'] = 1.5;
-      } else if (ratio >= 1.12) {
-        s['line-height'] = 1.15;
-      }
+      if (ratio >= 1.05) s['line-height'] = (ratio.clamp(1, 4) * 100).round() / 100;
     }
 
     // lists: Word writes paragraphs with "mso-list: l0 level2 lfo1"; everybody else uses <ul>/<ol>
@@ -288,6 +292,33 @@ class _Reader {
     return '';
   }
 
+  /// font:7.0pt "Times New Roman" -> the name.
+  static String? _shorthandFont(String? font) =>
+      font == null ? null : RegExp(r'(?:pt|px|em|%)\S*\s+(.+)$').firstMatch(font)?[1];
+
+  static const _named = {
+    'red': 'FF0000', 'yellow': 'FFFF00', 'lime': '00FF00', 'aqua': '00FFFF', 'cyan': '00FFFF', 'fuchsia': 'FF00FF', //
+    'magenta': 'FF00FF', 'blue': '0000FF', 'navy': '000080', 'teal': '008080', 'green': '008000', 'purple': '800080',
+    'maroon': '800000', 'olive': '808000', 'orange': 'FFA500',
+  };
+
+  /// "#C00000", "red", "rgb(192, 0, 0)" -> "#C00000". Black, white and grey are left out: they must follow
+  /// the app's light or dark mode.
+  static String? _color(String css) {
+    final text = css.trim().toLowerCase().split(RegExp(r'\s+(?!\d)')).first;
+    var hex = _named[text];
+    if (RegExp(r'^#([0-9a-f]{6})').firstMatch(text) case final m?) hex = m[1];
+    if (RegExp(r'^#([0-9a-f])([0-9a-f])([0-9a-f])$').firstMatch(text) case final m?) {
+      hex = [for (var i = 1; i < 4; i++) m[i]! * 2].join();
+    }
+    if (RegExp(r'^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)').firstMatch(css.trim().toLowerCase()) case final m?) {
+      hex = [for (var i = 1; i < 4; i++) int.parse(m[i]!).clamp(0, 255).toRadixString(16).padLeft(2, '0')].join();
+    }
+    if (hex == null) return null;
+    final rgb = [for (var i = 0; i < 6; i += 2) int.parse(hex.substring(i, i + 2), radix: 16)]..sort();
+    return rgb.last - rgb.first > 40 ? '#${hex.toUpperCase()}' : null;
+  }
+
   /// "0.5in", "12.0pt", "16px", "1.27cm" -> points.
   static double? _points(String? text, double fontSize) {
     final m = RegExp(r'^(-?[\d.]+)\s*(pt|px|in|cm|mm|em|rem|%)?$').firstMatch((text ?? '').trim().toLowerCase());
@@ -305,4 +336,24 @@ class _Reader {
       _ => n == 0 ? 0 : null,
     };
   }
+}
+
+/// The nearest font the app has (the server does the same for .docx files); null = the app's own font.
+String? fontNamed(String css) {
+  final names = css.toLowerCase().split(',').map((n) => n.replaceAll(RegExp('["\']'), '').trim()).toList();
+  const known = {
+    'Georgia': 'georgia',
+    'Cambria': 'cambria',
+    'Courier New': 'courier|consolas|mono|console',
+    'Calibri': 'calibri|aptos|candara|segoe|corbel|trebuchet|carlito',
+    'Arial': 'arial|helvetica|verdana|tahoma|lucida sans|liberation sans',
+    'Times New Roman': 'times|garamond|palatino|antiqua|century|baskerville|computer modern|liberation serif',
+  };
+  for (final name in names) {
+    for (final f in known.entries) {
+      if (RegExp(f.value).hasMatch(name)) return f.key;
+    }
+    if (name == 'serif') return 'Times New Roman';
+  }
+  return null;
 }
