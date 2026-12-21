@@ -10,8 +10,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from app.core.config import BACKEND_DIR, get_settings
+from app.portal import add_portal
 from app.routers import (admin, announcements, assignments, attendance, auth, college, grades, history, me, offerings, privacy,
-                         photos, search, students)
+                         photos, search, students, web_auth)
 
 settings = get_settings()
 if settings.is_production and settings.problems():
@@ -45,6 +46,7 @@ async def add_security_headers(request: Request, call_next):
 
 api = APIRouter(prefix="/api/v1")
 api.include_router(auth.router)
+api.include_router(web_auth.router)
 api.include_router(college.router)
 api.include_router(me.router)
 api.include_router(offerings.router)
@@ -59,6 +61,7 @@ api.include_router(photos.router)
 api.include_router(admin.router)
 app.include_router(api)
 app.include_router(privacy.router)  # /privacy, outside /api/v1: a normal web page
+add_portal(app)  # /portal/: the college's website for students, teachers and admins
 
 class WebApp(StaticFiles):
     """The app's own files hold nothing private: the browser keeps them and only asks "still the same?"."""

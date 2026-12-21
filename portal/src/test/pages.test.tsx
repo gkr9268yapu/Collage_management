@@ -1,0 +1,123 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AssignmentOut, DayOut, StudentOut } from '../lib/types'
+import { base, CLASS, fail, open, person, RESULT, SCORE, serve } from './server'
+
+const find = (role: string, name: string | RegExp) => screen.findByRole(role, { name }, { timeout: 5000 })
+const work = (more: Partial<AssignmentOut> = {}): AssignmentOut => ({
+  id: 30, offering_id: 7, kind: 'discussion', week_no: 7, title: 'Normal forms', description: null, max_marks: 10, due_at: '2099-01-01T00:00:00', end_at: '2099-01-04T00:00:00', published: true, questions: ['Why?'],
+  now: '2026-12-21T00:00:00', open: true, penalty_per_day: 10, counts: null, mine: RESULT, ...more,
+})
+beforeEach(() => vi.unstubAllGlobals())
+
+describe('login', () => {
+  it('shows the server’s reason, then opens Home', async () => {
+    let right = false
+    const me = person('student')
+    const sent = serve({ ...base(me), 'POST /auth/web/refresh': fail(401, 'x'), 'POST /auth/web/login': () => (right ? { access_token: 't', expires_in: 900, user: me } : fail(401, 'Wrong login ID or password')), 'GET /offerings/mine': [] })
+    open('/')
+    await userEvent.type(await screen.findByLabelText('Student or Staff ID'), '115472')
+    await userEvent.type(screen.getByLabelText(/^Password/), 'secret-1')
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Wrong login ID or password')
+    right = true
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    expect(await find('heading', 'My courses')).toBeVisible()
+    expect(sent.find((s) => s.path === '/auth/web/login')!.body).toMatchObject({ login_id: '115472', password: 'secret-1' })
+  })
+  it('a temporary password must be changed first', async () => {
+    serve(base(person('student', { must_change_password: true })))
+    open('/grades')
+    expect(await find('heading', 'Choose your password')).toBeVisible()
+    expect(screen.queryByRole('navigation')).toBeNull()
+  })
+})
+
+describe('student', () => {
+  const me = person('student')
+  it('sees a card for each course with what is due and the attendance', async () => {
+    serve({ ...base(me), 'GET /offerings/mine': [CLASS], 'GET /offerings/7/assignments': [work(), work({ id: 31, title: 'Joins', kind: 'assignment', open: false, mine: { ...RESULT, status: 'graded', marks: 9, final_marks: 9 } })], 'GET /me/attendance': [{ offering: CLASS, score: SCORE }] })
+    open('/')
+    expect(await screen.findByText('Normal forms', {}, { timeout: 5000 })).toBeVisible()
+    expect(await screen.findByText('Present 19 of 40 class days')).toBeVisible()
+    expect(await find('link', 'Assignment 7, 9/10')).toHaveAttribute('href', '/work/31')
+  })
+  it('must post an answer before reading the class discussion', async () => {
+    const sent = serve({ ...base(me), 'GET /assignments/30': work(), 'GET /offerings/7': CLASS, 'GET /assignments/30/submission/mine': null })
+    open('/work/30')
+    expect(await screen.findByText(/Post your own answer first/, {}, { timeout: 5000 })).toBeVisible()
+    expect(sent.some((s) => s.path.includes('/discussion'))).toBe(false)
+  })
+  it('has no way to the teacher’s or admin’s pages', async () => {
+    serve(base(me))
+    open('/settings')
+    expect(await screen.findByText(/does not exist, or it is not for your account/, {}, { timeout: 5000 })).toBeVisible()
+  })
+})
+
+describe('teacher', () => {
+  const me = person('teacher', { full_name: 'Sita Sharma' })
+  const day: DayOut = {
+    offering_id: 7, date: '2026-12-21', today: '2026-12-21', session_start: '2026-11-09', session_end: '2027-01-01', saved: false, taken_by: null, updated_at: null, can_edit: true, reason: null, counts: { P: 0, LP: 0, A: 0 },
+    students: [{ student_id: 11, student_no: '1', full_name: 'Asha Rai', status: null, enrolled: true }, { student_id: 12, student_no: '2', full_name: 'Bikash Lama', status: null, enrolled: true }],
+  }
+  it('takes attendance: everyone present, one late, save', async () => {
+    const sent = serve({ ...base(me), 'GET /offerings/7': CLASS, 'GET /offerings/7/attendance/day': day, 'GET /offerings/7/attendance': [], 'GET /offerings/7/attendance/summary': { offering_id: 7, total_days: 0, rule: {}, students: [] }, 'PUT /offerings/7/attendance/day': day })
+    open('/classes/7/attendance')
+    const save = await find('button', 'Save attendance')
+    expect(save).toBeDisabled() // nobody is marked yet
+    await userEvent.click(screen.getByRole('button', { name: 'Mark everyone present' }))
+    await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Bikash Lama' })).getByRole('radio', { name: 'Late' }))
+    await userEvent.click(save)
+    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ date: '2026-12-21', records: [{ student_id: 11, status: 'P' }, { student_id: 12, status: 'LP' }] }))
+  })
+  it('marks an answer, and must give a reason to remove the late cut', async () => {
+    const student = { id: 11, login_id: '1', full_name: 'Asha Rai', role: 'student', photo_id: null }
+    const result = { ...RESULT, status: 'late' as const, submitted_at: '2026-12-20T00:00:00', late_days: 2, penalty_percent: 20 }
+    const sent = serve({
+      ...base(me), 'GET /assignments/30': work({ kind: 'assignment', counts: { students: 1, submitted: 1, late: 1, graded: 0 }, mine: null }), 'GET /offerings/7': CLASS,
+      'GET /assignments/30/submissions': [{ student, enrolled: true, submission_id: 40, result }], 'GET /submissions/40': { id: 40, assignment_id: 30, student, answer_text: 'My answer', answer_format: null, files: [], result, replies: [], replies_written: [] }, 'PUT /submissions/40/grade': {},
+    })
+    open('/work/30')
+    await userEvent.click(await find('button', /Asha Rai/))
+    expect(await screen.findByText('My answer')).toBeVisible()
+    await userEvent.type(screen.getByLabelText('Marks out of 10'), '10')
+    expect(screen.getByText('8 after 20% is cut for being late')).toBeVisible()
+    await userEvent.click(screen.getByLabelText('Don’t cut marks for being late'))
+    await userEvent.type(screen.getByLabelText('Reason'), 'was ill')
+    await userEvent.click(screen.getByRole('button', { name: 'Save marks' }))
+    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ marks: '10', feedback: null, waive_penalty: true, waive_reason: 'was ill' }))
+  })
+})
+
+describe('admin', () => {
+  const me = person('admin', { full_name: 'College Office' })
+  const student: StudentOut = {
+    id: 11, login_id: '115472', student_no: '115472', full_name: 'Asha Rai', email: null, phone: null, program: CLASS.program, section: CLASS.section, batch_year: 2025, date_of_birth: null, guardian_name: null, guardian_phone: null, address: null, is_active: true, must_change_password: true, photo_id: null,
+  }
+  const routes = { ...base(me), 'GET /admin/programs': [{ ...CLASS.program, total_credits: null, is_active: true }], 'GET /admin/students': [student], 'GET /admin/programs/1/sections': [], 'GET /admin/students/11': student }
+  it('finds students, and resets a password only after a yes', async () => {
+    const sent = serve({ ...routes, 'POST /admin/users/11/reset-password': { temporary_password: 'Kite-River-42', temporary_password_expires_at: '2026-12-28T00:00:00' } })
+    open('/students')
+    expect(await screen.findByText('1 student', {}, { timeout: 5000 })).toBeVisible()
+    await userEvent.click(await find('button', 'Asha Rai'))
+    await userEvent.click(await find('button', 'Reset password'))
+    expect(sent.some((s) => s.method === 'POST' && s.path.includes('reset'))).toBe(false)
+    await userEvent.click(within(await find('dialog', 'Reset password?')).getByRole('button', { name: 'Reset' }))
+    expect(await screen.findByText('Kite-River-42')).toBeVisible()
+  })
+  it('imports only after the check, and lists every wrong row', async () => {
+    let good = false
+    const sent = serve({ ...routes, 'POST /admin/students/import': () => (good ? { created: [{ id: null, login_id: '1', full_name: 'New One', temporary_password: null, temporary_password_expires_at: null }], preview: true, columns: { student_no: 'Roll No' } } : fail(422, { message: 'Nothing was imported', errors: [{ line: 2, error: 'No program XYZ' }] })) })
+    open('/students')
+    await userEvent.click(await find('button', 'Import Excel'))
+    const upload = async () => userEvent.upload(document.querySelector<HTMLInputElement>('dialog input[type=file]')!, new File(['x'], 'list.csv', { type: 'text/csv' }))
+    await upload()
+    expect(await screen.findByText('Row 2: No program XYZ')).toBeVisible()
+    good = true
+    await upload()
+    expect(await screen.findByText('1 student will be added')).toBeVisible()
+    expect(sent.filter((s) => s.method === 'POST' && s.path.includes('import')).every((s) => s.path.endsWith('preview=true'))).toBe(true)
+  })
+})

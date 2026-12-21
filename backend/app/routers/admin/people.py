@@ -1,6 +1,6 @@
 """Admin: teachers, students, and user accounts."""
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import or_, select
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -35,7 +35,7 @@ def _get_user(db: Session, user_id: int, role: str | None = None) -> User:
     return user
 
 
-def _search_stmt(role: str, profile, search, program_id, include_inactive, limit, offset):
+def _search_stmt(role: str, profile, search, program_id, include_inactive):
     stmt = select(User).join(profile, profile.user_id == User.id).where(User.role == role)
     if search:
         stmt = stmt.where(or_(
@@ -47,12 +47,20 @@ def _search_stmt(role: str, profile, search, program_id, include_inactive, limit
         stmt = stmt.where(profile.program_id == program_id)
     if not include_inactive:
         stmt = stmt.where(User.is_active.is_(True))
-    return stmt.order_by(User.full_name).limit(limit).offset(offset)
+    return stmt.order_by(User.full_name, User.id)
+
+
+def _page(db: Session, response: Response, stmt, limit: int, offset: int) -> list[User]:
+    """One page; the X-Total-Count header says how many there are in all ("86 students")."""
+    ids = stmt.with_only_columns(User.id).order_by(None).subquery()
+    response.headers["X-Total-Count"] = str(db.scalar(select(func.count()).select_from(ids)))
+    return list(db.scalars(stmt.limit(limit).offset(offset)))
 
 
 # ---------- teachers ----------
 @router.get("/teachers", response_model=list[TeacherOut], tags=["admin: teachers"])
 def list_teachers(
+    response: Response,
     search: str | None = Query(None, max_length=100),
     program_id: int | None = None,
     include_inactive: bool = False,
@@ -60,8 +68,8 @@ def list_teachers(
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ):
-    stmt = _search_stmt("teacher", TeacherProfile, search, program_id, include_inactive, limit, offset)
-    return [svc.teacher_out(u) for u in db.scalars(stmt)]
+    stmt = _search_stmt("teacher", TeacherProfile, search, program_id, include_inactive)
+    return [svc.teacher_out(u) for u in _page(db, response, stmt, limit, offset)]
 
 
 @router.post("/teachers", response_model=CreatedTeacherOut, status_code=201, tags=["admin: teachers"])
@@ -99,6 +107,7 @@ def delete_teacher(user_id: int, db: Session = Depends(get_db)):
 # ---------- students ----------
 @router.get("/students", response_model=list[StudentOut], tags=["admin: students"])
 def list_students(
+    response: Response,
     search: str | None = Query(None, max_length=100),
     program_id: int | None = None,
     section_id: int | None = None,
@@ -107,10 +116,10 @@ def list_students(
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ):
-    stmt = _search_stmt("student", StudentProfile, search, program_id, include_inactive, limit, offset)
+    stmt = _search_stmt("student", StudentProfile, search, program_id, include_inactive)
     if section_id is not None:
         stmt = stmt.where(StudentProfile.section_id == section_id)
-    return [svc.student_out(u) for u in db.scalars(stmt)]
+    return [svc.student_out(u) for u in _page(db, response, stmt, limit, offset)]
 
 
 @router.post("/students", response_model=CreatedStudentOut, status_code=201, tags=["admin: students"])

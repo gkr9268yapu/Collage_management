@@ -1,0 +1,175 @@
+import { useQueries } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { api, download } from '../../lib/api'
+import { keyOf, useGet, useSave } from '../../lib/data'
+import { day, longDay, many, num, whenIn } from '../../lib/format'
+import type { DayOut, HistoryDay, OfferingOut, SummaryOut } from '../../lib/types'
+import { useUnsaved } from '../../lib/unsaved'
+import { Icon } from '../../ui/icons'
+import { Avatar, Back, Button, Empty, LinkButton, Load, Mark, Note, PageHead, Person } from '../../ui/kit'
+import { ClassCrumb, classTitle, SoFar } from './Classes'
+
+type P = 'P' | 'LP' | 'A'
+const CHOICES: [P, string][] = [['P', 'Present'], ['LP', 'Late'], ['A', 'Absent']]
+
+export function AttendanceDayPage() {
+  const { id } = useParams()
+  const [params, setParams] = useSearchParams()
+  const date = params.get('date')
+  const o = useGet<OfferingOut>(`/offerings/${id}`)
+  const d = useGet<DayOut>(`/offerings/${id}/attendance/day${date ? `?date=${date}` : ''}`)
+  const exported = useSave(() => download(`/offerings/${id}/attendance/export`))
+  return (
+    <Load q={o}>
+      {(c) => (
+        <>
+          <PageHead crumb={<ClassCrumb o={c} />} title={`Attendance${d.data ? `, ${longDay(d.data.date)}` : ''}`}>
+            <PickDate value={d.data?.date ?? date ?? ''} max={d.data?.today} onPick={(v) => setParams(v ? { date: v } : {})} />
+            <LinkButton to={`/classes/${id}/attendance/summary`}>Summary</LinkButton>
+            <Button busy={exported.isPending} onClick={() => exported.mutate()}>Export</Button>
+          </PageHead>
+          <Load q={d}>{(x) => <DaySheet key={x.date} d={x} isToday={x.date === x.today} />}</Load>
+        </>
+      )}
+    </Load>
+  )
+}
+
+function PickDate({ value, max, onPick }: { value: string; max?: string; onPick: (v: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  return (
+    <span className="pick-date">
+      <Button icon="check" onClick={() => { try { ref.current!.showPicker() } catch { ref.current!.focus() } }}>Pick a date</Button>
+      <input ref={ref} type="date" aria-label="Date" value={value} max={max} tabIndex={-1} onChange={(e) => e.target.value && onPick(e.target.value)} />
+    </span>
+  )
+}
+
+function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
+  const base = `/offerings/${d.offering_id}/attendance`
+  const saved = () => Object.fromEntries(d.students.filter((s) => s.status).map((s) => [s.student_id, s.status!])) as Record<number, P>
+  const [marks, setMarks] = useState(saved)
+  useEffect(() => setMarks(saved()), [d.updated_at])
+  const roster = d.students.filter((s) => s.enrolled)
+  const dirty = d.students.some((s) => (marks[s.student_id] ?? null) !== s.status)
+  useUnsaved(dirty)
+  const left = roster.filter((s) => !marks[s.student_id]).length
+  const count = (p: P) => d.students.filter((s) => marks[s.student_id] === p).length
+  const save = useSave(
+    () => api<DayOut>(`${base}/day`, { method: 'PUT', json: { date: d.date, records: roster.map((s) => ({ student_id: s.student_id, status: marks[s.student_id] })) } }),
+    { again: [base, '/me/home'], done: 'Attendance saved' },
+  )
+
+  // the last five class days before this one, and how each student does so far
+  const history = useGet<HistoryDay[]>(base).data
+  const earlier = (history ?? []).map((h) => h.date).filter((x) => x < d.date).sort().slice(-5)
+  const days = useQueries({ queries: earlier.map((x) => ({ queryKey: keyOf(`${base}/day?date=${x}`), queryFn: () => api<DayOut>(`${base}/day?date=${x}`), staleTime: 60_000 })) })
+  const summary = useGet<SummaryOut>(`${base}/summary`).data
+  const photo = (id: number) => summary?.students.find((s) => s.student_id === id)
+
+  if (!d.students.length) return <Empty>No students are in this class yet. The college office enrols them.</Empty>
+  return (
+    <>
+      {d.reason && <Note>{d.reason}</Note>}
+      <div className="day-bar">
+        {d.can_edit && <Button className="all-present" onClick={() => setMarks(Object.fromEntries(roster.map((s) => [s.student_id, 'P' as P])))}>Mark everyone present</Button>}
+        <span className="mute">{d.saved ? `Saved${d.taken_by ? ` by ${d.taken_by}` : ''}${d.updated_at ? `, ${whenIn(d.updated_at)}` : ''}` : d.can_edit ? 'Not taken yet' : ''}</span>
+        <div className="counts" aria-live="polite">
+          <span><b className="P-text">{count('P')}</b> present</span><span><b className="LP-text">{count('LP')}</b> late</span><span><b className="A-text">{count('A')}</b> absent</span>
+          {d.can_edit && left > 0 && <span className="mute">{left} not marked</span>}
+        </div>
+        {d.can_edit && <Button kind="main" busy={save.isPending} disabled={left > 0 || !dirty} onClick={() => save.mutate()}>Save attendance</Button>}
+      </div>
+      <div className="scroll">
+        <table className="table attendance">
+          <thead>
+            <tr>
+              <th className="wide-only">ID</th><th>Student</th>
+              {earlier.map((x) => <th key={x} className="c wide-only" title={longDay(x)}>{day(x).split(' ').slice(0, 2).join(' ')}</th>)}
+              <th className="wide-only">So far</th><th className="end">{isToday ? 'Today' : day(d.date)}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {d.students.map((s) => {
+              const total = photo(s.student_id)
+              return (
+                <tr key={s.student_id}>
+                  <td className="mute wide-only">{s.student_no}</td>
+                  <td><div className="person"><Avatar person={{ id: s.student_id, full_name: s.full_name, photo_id: total?.photo_id }} size={34} /><div>{s.full_name}{!s.enrolled && <small>Left the class</small>}<small className="phone-only">{s.student_no}</small></div></div></td>
+                  {earlier.map((x, i) => <td key={x} className="c wide-only"><Mark value={days[i]?.data?.students.find((y) => y.student_id === s.student_id)?.status ?? null} /></td>)}
+                  <td className="wide-only">{total && <SoFar s={total} />}</td>
+                  <td className="end">
+                    {d.can_edit && s.enrolled ? (
+                      <span className="seg" role="radiogroup" aria-label={s.full_name}>
+                        {CHOICES.map(([p, name]) => (
+                          <button key={p} type="button" role="radio" aria-checked={marks[s.student_id] === p} aria-label={name} className={marks[s.student_id] === p ? `on ${p}` : ''}
+                            onClick={() => setMarks({ ...marks, [s.student_id]: p })}>{p}</button>
+                        ))}
+                      </span>
+                    ) : <Mark value={s.status} />}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      {d.can_edit && dirty && <p className="unsaved"><Icon name="info" size={18} />These changes are not saved yet.</p>}
+    </>
+  )
+}
+
+export function AttendanceSummaryPage() {
+  const { id } = useParams()
+  const o = useGet<OfferingOut>(`/offerings/${id}`)
+  const q = useGet<SummaryOut>(`/offerings/${id}/attendance/summary`)
+  const history = useGet<HistoryDay[]>(`/offerings/${id}/attendance`)
+  const exported = useSave(() => download(`/offerings/${id}/attendance/export`))
+  return (
+    <Load q={o}>
+      {(c) => (
+        <>
+          <PageHead crumb={<Back to={`/classes/${id}/attendance`}>Attendance, {classTitle(c)}</Back>} title="Attendance summary"><Button busy={exported.isPending} onClick={() => exported.mutate()}>Export</Button></PageHead>
+          <div className="split">
+            <Load q={q}>
+              {(s) => (
+                <div className="scroll">
+                  <table className="table">
+                    <thead><tr><th>ID</th><th>Student</th><th className="n">P</th><th className="n">LP</th><th className="n">A</th><th className="n">So far</th><th className="n">Of the session</th>{s.students.some((x) => x.marks !== null) && <th className="n">Marks of {num(s.rule.max_marks)}</th>}</tr></thead>
+                    <tbody>
+                      {s.students.map((x) => (
+                        <tr key={x.student_id}>
+                          <td className="mute">{x.student_no}</td>
+                          <td><Person person={{ id: x.student_id, full_name: x.full_name, photo_id: x.photo_id }} to={x.enrolled ? `/students/${x.student_id}` : undefined} sub={x.enrolled ? undefined : 'Left the class'} /></td>
+                          <td className="n">{x.present}</td><td className="n">{x.late}{x.late_as_absent > 0 && <small>{x.late_as_absent} as absent</small>}</td><td className="n">{x.absent}</td>
+                          <td className="n"><SoFar s={x} /></td><td className="n">{num(x.percent)}%</td>{x.marks !== null && <td className="n"><b>{num(x.marks)}</b></td>}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Load>
+            <aside>
+              <h2>Days taken</h2>
+              <Load q={history}>
+                {(days) => days.length === 0 ? <p className="mute">None yet.</p> : (
+                  <ul className="lines">
+                    {[...days].sort((a, b) => b.date.localeCompare(a.date)).map((h) => (
+                      <li key={h.date}><DayLink id={id!} h={h} /></li>
+                    ))}
+                  </ul>
+                )}
+              </Load>
+              {q.data && <p className="mute">{many(q.data.total_days, 'day')} taken. “Of the session” counts every class day until the last day; it gives the attendance marks at the end.</p>}
+            </aside>
+          </div>
+        </>
+      )}
+    </Load>
+  )
+}
+function DayLink({ id, h }: { id: string; h: HistoryDay }) {
+  return <Link className="line" to={`/classes/${id}/attendance?date=${h.date}`}><b>{longDay(h.date)}</b><small>{h.counts.P} present, {h.counts.LP} late, {h.counts.A} absent. {h.taken_by}</small></Link>
+}

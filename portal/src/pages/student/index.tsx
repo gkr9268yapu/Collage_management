@@ -1,0 +1,28 @@
+import { Route, Routes } from 'react-router-dom'
+import { NotFound } from '../../App'
+import { ChatPage } from '../shared/Chat'
+import { AttendancePage, ClassAttendancePage } from './Attendance'
+import { ClassGradesPage, GradesPage, HistoryPage } from './Grades'
+import { HomePage } from './Home'
+import { MyTeachersPage } from './Teachers'
+import { ClassPage, WorkListPage, WorkPage } from './Work'
+
+export default function StudentPages() {
+  return (
+    <Routes>
+      <Route index element={<HomePage />} />
+      <Route path="attendance" element={<AttendancePage />} />
+      <Route path="work" element={<WorkListPage />} />
+      <Route path="work/:id" element={<WorkPage />} />
+      <Route path="grades" element={<GradesPage />} />
+      <Route path="history" element={<HistoryPage />} />
+      <Route path="chats" element={<ChatPage />} />
+      <Route path="teachers" element={<MyTeachersPage />} />
+      <Route path="classes/:id" element={<ClassPage />} />
+      <Route path="classes/:id/attendance" element={<ClassAttendancePage />} />
+      <Route path="classes/:id/grades" element={<ClassGradesPage />} />
+      <Route path="classes/:id/chat" element={<ChatPage />} />
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  )
+}

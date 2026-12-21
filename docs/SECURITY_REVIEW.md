@@ -73,6 +73,15 @@ Flutter app. Re-run this list before every release.
 - Test APKs (`build_test_apk.ps1`, profile build) allow plain http and use the debug key: only for the
   home Wi-Fi, never for the store. Release builds still refuse http.
 
+## Added with the portal (website)
+- The long login is an HttpOnly, SameSite=Strict cookie (Secure on a real server), sent only to `/api/v1/auth/web`;
+  the short token is only in memory. Nothing secret is in localStorage.
+- Content-Security-Policy: only the portal's own scripts and fonts may load, and no other site may show it in a frame.
+- Only the three pictures named in `college.json` can be read from the college's folder.
+- Formatted answers are drawn piece by piece as text, never as HTML; links must be http, https or mailto.
+- Quill is fixed at 2.0.2 (2.0.3 has a known script-injection problem in its HTML export). Check before updating.
+- After logout everything the page had loaded is cleared, for shared computers.
+
 ## Known limits (accepted)
 - A login lock can be triggered on purpose by someone who knows a login ID (they type 10 wrong
   passwords). It only lasts 15 minutes and the admin can unlock it with a password reset.

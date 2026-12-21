@@ -24,3 +24,7 @@ colleges/*/google-services.json
 desktop.ini
 *.log
 .claude/
+
+# the website (portal/): made again by "npm install" and "npm run build"
+portal/node_modules/
+portal/dist/

@@ -41,6 +41,8 @@ smallest choice below.
      logo (a square PNG, at least 512×512, in the same folder; it becomes the app icon), and an optional
      `header_logo` (a PNG of any shape, at least 64 px high, e.g. the wide coloured "MIT"; it is shown at the
      top of the home screen; without it the short name is shown as text).
+   - `portal` (the website, all optional): `full_name`, `motto`, `tagline`, `logo_light` (a white logo for the dark
+     login picture) and `photo` (a wide photo of the campus). Without them the login page uses the college's colour.
    - `server.api_address`: the college's `https://` address (step 2). `server.database`: a short name.
    - `rules`: attendance marks, LP weight, late penalty… (starting values; the admin can change them in
      the app later). Leave a rule out to keep the default.

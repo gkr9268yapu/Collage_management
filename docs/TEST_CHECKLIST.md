@@ -92,6 +92,15 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.
 - [ ] The same in the web app (needs internet for PDF.js) and for a student's own files and chat files.
 
+## The portal (website, http://<this PC>:8000/portal/)
+- [ ] The login page shows the college's photo, logo and motto; a wrong password says so
+- [ ] Reload the page: still logged in. Log out: the Back button shows nothing. A second tab is logged out too
+- [ ] Student: course cards, hand in an answer (paste from Word), attendance calendar, grades, academic history PDF, vote
+- [ ] Teacher: take attendance, edit a day, publish an assignment, mark an answer, publish grades, send a file in the chat
+- [ ] Admin: find a student, add one, import an Excel file, reset a password, add a class, change a setting
+- [ ] A student who types the address of an admin page gets "not for your account"
+- [ ] On a phone: the menu opens, tables scroll sideways, nothing is cut off
+
 ## A new college (before handing it over)
 - [ ] `college.json` checked: `python -m scripts.setup_college ...` shows no problems.
 - [ ] `.\build_college.ps1 <code>`: the app shows the college's short name and colour.

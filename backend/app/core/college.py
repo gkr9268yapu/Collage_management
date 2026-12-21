@@ -74,6 +74,23 @@ class CollegeInfo(_Strict):
         return v
 
 
+class PortalInfo(_Strict):
+    """The website (portal/). Everything is optional; the name, colour and logo come from "college"."""
+
+    full_name: str | None = Field(default=None, max_length=150)  # "Model Institute of Technology"
+    motto: str | None = Field(default=None, max_length=80)  # "Learn · Innovate · Excel", under Welcome Back!
+    tagline: str | None = Field(default=None, max_length=120)  # at the bottom of the login page
+    photo: str | None = None  # the campus, next to this file; none = a plain background in the college colour
+    logo_light: str | None = None  # the logo for dark backgrounds (over the photo); none = the name as text
+
+    @field_validator("photo", "logo_light")
+    @classmethod
+    def _picture(cls, v: str | None) -> str | None:
+        if v is not None and not re.fullmatch(r"[A-Za-z0-9_\-.]+\.(png|jpe?g|webp)", v, re.IGNORECASE):
+            raise ValueError("must be a .png, .jpg or .webp file next to college.json")
+        return v
+
+
 class ServerInfo(_Strict):
     # The address the app uses. https for real colleges; http only for this PC / the emulator.
     api_address: str = "http://10.0.2.2:8000"
@@ -130,6 +147,7 @@ DEFAULT_LETTERS = [
 
 class CollegeConfig(_Strict):
     college: CollegeInfo
+    portal: PortalInfo = PortalInfo()
     server: ServerInfo = ServerInfo()
     rules: dict[str, float] = {}  # starting values; the admin can change them later in the app
     letter_grades: list[Letter] = Field(default_factory=lambda: list(DEFAULT_LETTERS))
@@ -215,4 +233,8 @@ def load_config(path: str | Path) -> tuple[CollegeConfig, Path]:
         name = getattr(config.college, key)
         if name and not (folder / name).is_file():
             raise ConfigError(f"{path.name} has problems:\n  - college.{key}: {name} not found in {folder}")
+    for key in ("photo", "logo_light"):
+        name = getattr(config.portal, key)
+        if name and not (folder / name).is_file():
+            raise ConfigError(f"{path.name} has problems:\n  - portal.{key}: {name} not found in {folder}")
     return config, folder

@@ -24,10 +24,12 @@ services:
       retries: 30
 
   api:
-    build:
+    build: &server
       context: ../backend
       additional_contexts:
-        docs: ../docs   # the first migration reads docs/schema.sql
+        docs: ../docs       # the first migration reads docs/schema.sql
+        portal: ../portal   # the website for computers (built inside the container)
+        fonts: ../mobile/assets/answer_fonts
     restart: unless-stopped
     depends_on:
       db:
@@ -42,6 +44,7 @@ services:
       MIT_JWT_SECRET: ${MIT_JWT_SECRET}
       MIT_ACCESS_TOKEN_MINUTES: ${MIT_ACCESS_TOKEN_MINUTES}
       MIT_FIREBASE_KEY_FILE: /secrets/firebase-key.json   # push notifications (no file = off)
+      MIT_COLLEGE_DIR: /college   # the website's name, colour, logo and campus photo
     volumes:
       - uploads:/app/uploads
       - ../colleges/${COLLEGE}:/college:ro   # for: docker compose exec api python -m scripts.setup_college /college/college.json
@@ -49,10 +52,7 @@ services:
 
   reminders:
     # every 15 minutes: "not submitted, due within 24 hours" push reminders
-    build:
-      context: ../backend
-      additional_contexts:
-        docs: ../docs
+    build: *server
     restart: unless-stopped
     depends_on:
       db:

@@ -738,6 +738,26 @@ Every session of one student on one page, with a PDF (`services/history.py`, `hi
 - The PDF says "Not an official transcript". Made with `fpdf2`, font Arimo (`app/assets/fonts/`).
 - Not built: old sessions from an Excel file, and reading them from the college's own system. Both would fill this page.
 
+## 8v. Added after Stage 10d: the portal (the website for computers)
+
+Everything the app does, in a browser, for all three roles: same server, same accounts, same data (`portal/`,
+React + TypeScript, built with Vite).
+- **Where:** the college's server shows the finished files at `/portal/` (`backend/app/portal.py`); the server's
+  first page (`/`) goes there too. Nothing extra to host.
+- **Any college:** the same files work for every college. The page asks `/portal/brand.json` for the name, colour,
+  logo, motto and campus photo of `colleges/<code>/college.json` (`MIT_COLLEGE_DIR` says which folder). A light
+  colour is made darker until white text on it can be read.
+- **Permissions:** the portal calls the same `/api/v1` endpoints as the app, so the server's rules are the same.
+  Hiding a page is only for tidiness.
+- **Login:** the 15-minute access token is only in the page's memory. The 30-day login is a cookie that scripts can't
+  read (HttpOnly, SameSite=Strict, only sent to `/api/v1/auth/web`). Logging out in one tab logs out all tabs.
+- **Layout:** students have an icon bar and course cards; teachers and admins a side menu and tables. On a phone the
+  bar goes to the bottom and the side menu opens with a button.
+- **Answer box:** saves the same format as the app (`services/rich_text.py`); the fonts are the app's own files.
+- **Types:** `portal/src/lib/types.ts` is made from the server (`python -m scripts.portal_types`, run in `backend/`).
+  A server test fails when it is out of date.
+- Not in the portal: push notifications (the bell shows the same list and is read again every minute).
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

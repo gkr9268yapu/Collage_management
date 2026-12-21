@@ -33,6 +33,10 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("POST", "/auth/login"): ("public", None),
     ("POST", "/auth/refresh"): ("public", None),
     ("POST", "/auth/logout"): ("public", None),  # needs the refresh token itself
+    ("POST", "/auth/web/login"): ("public", None),  # the portal; the login is kept in a cookie (test_portal.py)
+    ("POST", "/auth/web/refresh"): ("public", None),  # needs the cookie itself
+    ("POST", "/auth/web/logout"): ("public", None),
+    ("PUT", "/auth/web/password"): ("any", None),
     ("GET", "/me"): ("any", None),
     ("PUT", "/me/password"): ("any", None),
     ("POST", "/me/devices"): ("any", None),

@@ -1,0 +1,54 @@
+import { lazy } from 'react'
+import { Route, Routes } from 'react-router-dom'
+import { NotFound } from '../../App'
+import { useMe } from '../../lib/session'
+import { ChatPage } from '../shared/Chat'
+import { AttendanceDayPage, AttendanceSummaryPage } from './Attendance'
+import { ClassListPage, ClassPage } from './Classes'
+import { GradebookPage, StudentGradesPage } from './Gradebook'
+import { HomePage } from './Home'
+import { MarkingPage } from './Marking'
+import { StudentPage } from './Student'
+import { WorkFormPage, WorkPage } from './Work'
+
+const StudentsPage = lazy(() => import('../admin/Students'))
+const TeachersPage = lazy(() => import('../admin/Teachers'))
+const CoursesPage = lazy(() => import('../admin/Courses'))
+const ProgramPage = lazy(() => import('../admin/Program'))
+const SettingsPage = lazy(() => import('../admin/Settings'))
+
+export default function StaffPages() {
+  const admin = useMe().role === 'admin'
+  return (
+    <Routes>
+      <Route index element={<HomePage />} />
+      <Route path="attendance" element={<ClassListPage title="Attendance" part="attendance" />} />
+      <Route path="work" element={<ClassListPage title="Assignments and DQs" part="work" />} />
+      <Route path="grades" element={<ClassListPage title={admin ? 'Grades' : 'Gradebook'} part="grades" />} />
+      <Route path="chats" element={<ChatPage />} />
+      <Route path="classes/:id" element={<ClassPage />} />
+      <Route path="classes/:id/attendance" element={<AttendanceDayPage />} />
+      <Route path="classes/:id/attendance/summary" element={<AttendanceSummaryPage />} />
+      <Route path="classes/:id/work" element={<WorkPage />} />
+      <Route path="classes/:id/work/new" element={<WorkFormPage />} />
+      <Route path="classes/:id/grades" element={<GradebookPage />} />
+      <Route path="classes/:id/grades/:student" element={<StudentGradesPage />} />
+      <Route path="classes/:id/chat" element={<ChatPage />} />
+      <Route path="work/:work" element={<MarkingPage />} />
+      <Route path="work/:work/edit" element={<WorkFormPage />} />
+      <Route path="students/:id" element={<StudentPage />} />
+      {admin ? (
+        <>
+          <Route path="students" element={<StudentsPage />} />
+          <Route path="teachers" element={<TeachersPage />} />
+          <Route path="courses" element={<CoursesPage />} />
+          <Route path="courses/programs/:id" element={<ProgramPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+        </>
+      ) : (
+        <Route path="courses" element={<ClassListPage title="My courses" part="" />} />
+      )}
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  )
+}

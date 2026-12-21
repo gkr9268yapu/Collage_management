@@ -1,0 +1,901 @@
+// Made by backend/scripts/portal_types.py from the server's schemas. Don't edit by hand.
+export interface AcademicSessionBrief {
+  id: number
+  name: string
+  status: string
+  weeks: number
+}
+export interface AcademicSessionIn {
+  name: string
+  start_date: string
+  end_date: string
+  weeks?: number
+  status?: 'planned' | 'current' | 'completed'
+  class_weekdays?: number[]
+  holidays?: HolidayIn[]
+}
+export interface AcademicSessionOut {
+  id: number
+  name: string
+  start_date: string
+  end_date: string
+  weeks: number
+  status: string
+  class_weekdays: number[]
+  holidays: HolidayOut[]
+  class_days: number
+}
+export interface AcademicSessionUpdate {
+  name?: string | null
+  start_date?: string | null
+  end_date?: string | null
+  weeks?: number | null
+  class_weekdays?: number[] | null
+  holidays?: HolidayIn[] | null
+}
+export interface ActiveIn {
+  is_active: boolean
+}
+export interface AssignmentIn {
+  kind: 'assignment' | 'discussion'
+  week_no: number
+  title: string
+  description?: string | null
+  max_marks: number | string
+  due_at?: string | null
+  end_at?: string | null
+  questions?: string[]
+  publish?: boolean
+}
+export interface AssignmentOut {
+  id: number
+  offering_id: number
+  kind: 'assignment' | 'discussion'
+  week_no: number
+  title: string
+  description: string | null
+  max_marks: number
+  due_at: string | null
+  end_at: string | null
+  published: boolean
+  questions: string[]
+  now: string
+  open: boolean
+  penalty_per_day: number
+  counts: Counts | null
+  mine: Result | null
+}
+export interface AssignmentUpdate {
+  kind: 'assignment' | 'discussion'
+  week_no: number
+  title: string
+  description?: string | null
+  max_marks: number | string
+  due_at?: string | null
+  end_at?: string | null
+  questions?: string[]
+  publish?: boolean | null
+}
+export interface ChangePasswordIn {
+  current_password: string
+  new_password: string
+}
+export interface ChatOut {
+  offering: OfferingOut
+  unread: number
+  last_message: LastMessage | null
+  can_post: boolean
+}
+export interface CollegeOut {
+  name: string | null
+  short_name: string | null
+}
+export interface ComponentIn {
+  id?: number | null
+  name: string
+  type: 'assignment' | 'discussion' | 'exam' | 'other'
+  max_marks: number | string
+}
+export interface ComponentOut {
+  id: number | null
+  name: string
+  type: 'attendance' | 'assignment' | 'discussion' | 'exam' | 'other'
+  max_marks: number
+  typed: boolean
+}
+export interface ComponentsIn {
+  components: ComponentIn[]
+}
+export interface ContactIn {
+  email?: string | null
+  phone?: string | null
+}
+export interface Counts {
+  students: number
+  submitted: number
+  late: number
+  graded: number
+}
+export interface CreatedStudentOut {
+  student: StudentOut
+  temporary_password: string
+  temporary_password_expires_at: string
+}
+export interface CreatedTeacherOut {
+  teacher: TeacherOut
+  temporary_password: string
+  temporary_password_expires_at: string
+}
+export interface DayCounts {
+  P: number
+  LP: number
+  A: number
+}
+export interface DayIn {
+  date: string
+  records: MarkIn[]
+}
+export interface DayOut {
+  offering_id: number
+  date: string
+  today: string
+  session_start: string
+  session_end: string
+  saved: boolean
+  taken_by: string | null
+  updated_at: string | null
+  can_edit: boolean
+  reason: string | null
+  counts: DayCounts
+  students: DayStudent[]
+}
+export interface DayStudent {
+  student_id: number
+  student_no: string
+  full_name: string
+  status: 'P' | 'LP' | 'A' | null
+  enrolled: boolean
+}
+export interface DeleteResult {
+  result: string
+}
+export interface DeviceIn {
+  token: string
+  platform?: 'android' | 'ios'
+}
+export interface DueSoonOut {
+  assignment_id: number
+  offering_id: number
+  subject_code: string
+  title: string
+  kind: string
+  stage: string
+  deadline: string
+}
+export interface EnrollIdsIn {
+  student_ids: number[]
+}
+export interface EnrollImportResult {
+  enrolled: number
+  already_enrolled: number
+  preview: boolean
+  columns: Record<string, string>
+}
+export interface EnrollResult {
+  enrolled: number
+  already_enrolled: number
+}
+export interface EnrollmentOut {
+  student_id: number
+  student_no: string
+  full_name: string
+  status: string
+}
+export interface FileOut {
+  id: number
+  name: string
+  mime_type: string
+  size_bytes: number
+}
+export interface Grade {
+  total: number
+  max_total: number
+  percent: number
+  letter: string | null
+  points: number | null
+  description: string | null
+}
+export interface GradeIn {
+  marks: number | string
+  feedback?: string | null
+  waive_penalty?: boolean
+  waive_reason?: string | null
+}
+export interface Gradebook {
+  offering: OfferingOut
+  parts: ComponentOut[]
+  students: GradebookRow[]
+  can_edit: boolean
+  session_ended: boolean
+  published: boolean
+  published_at: string | null
+  can_publish: boolean
+}
+export interface GradebookRow {
+  student: StudentBrief
+  parts: (number | null)[]
+  grade: Grade | null
+}
+export interface HistoryCourse {
+  code: string
+  name: string
+  credits: number | null
+  earned: number
+  letter: string | null
+  points: number | null
+  status: 'enrolled' | 'waiting' | 'completed'
+}
+export interface HistoryDay {
+  date: string
+  taken_by: string
+  counts: DayCounts
+}
+export interface HistoryOut {
+  student: StudentBrief
+  program: HistoryProgram
+  gpa: number | null
+  letter: string | null
+  credits: number
+  credits_missing: boolean
+  sessions: HistorySession[]
+}
+export interface HistoryProgram {
+  code: string
+  name: string
+  total_credits: number | null
+  started: string | null
+  active: boolean
+}
+export interface HistorySession {
+  name: string
+  start_date: string
+  courses: HistoryCourse[]
+  credits: number
+  gpa: number | null
+  letter: string | null
+}
+export interface HolidayDay {
+  date: string
+  name: string
+}
+export interface HolidayIn {
+  date: string
+  name: string
+}
+export interface HolidayOut {
+  date: string
+  name: string
+}
+export interface HomeOut {
+  work: UpcomingWorkOut[]
+  classes_today: TodayClassOut[]
+  classes_total: number
+  classes_taken: number
+}
+export interface ImportResult {
+  created: ImportedUser[]
+  preview: boolean
+  columns: Record<string, string>
+}
+export interface ImportedUser {
+  id: number | null
+  login_id: string
+  full_name: string
+  temporary_password: string | null
+  temporary_password_expires_at: string | null
+}
+export interface ItemMark {
+  assignment_id: number
+  kind: 'assignment' | 'discussion'
+  label: string
+  week_no: number
+  title: string
+  max_marks: number
+  marks: number | null
+  status: 'missing' | 'submitted' | 'late' | 'graded'
+  outside_app: boolean
+  counted: boolean
+}
+export interface LastMessage {
+  sender: string
+  preview: string
+  at: string
+}
+export interface LoginIn {
+  login_id: string
+  password: string
+  device_name?: string | null
+}
+export interface LoginOut {
+  access_token: string
+  refresh_token: string
+  token_type: string
+  expires_in: number
+  session_expires_at: string
+  must_change_password: boolean
+  user: MeOut
+}
+export interface LogoutIn {
+  refresh_token: string
+  device_token?: string | null
+}
+export interface MarkEntry {
+  student_id: number
+  marks: number | string | null
+}
+export interface MarkIn {
+  student_id: number
+  status: 'P' | 'LP' | 'A'
+}
+export interface MarksIn {
+  component_id: number
+  marks: MarkEntry[]
+}
+export interface MeOut {
+  id: number
+  role: string
+  login_id: string
+  full_name: string
+  email: string | null
+  phone: string | null
+  photo_id: number | null
+  must_change_password: boolean
+  student: StudentInfo | null
+  teacher: TeacherInfo | null
+}
+export interface MessageOut {
+  id: number
+  offering_id: number
+  sender: PersonOut
+  type: string
+  body: string | null
+  file: FileOut | null
+  poll: PollOut | null
+  created_at: string
+  removed: boolean
+  removed_by: string | null
+  can_delete: boolean
+}
+export interface MessagesPage {
+  messages: MessageOut[]
+  has_more: boolean
+  can_post: boolean
+  can_poll: boolean
+  read_only_reason: string | null
+}
+export interface MyClassAttendance {
+  offering: OfferingOut
+  score: ScoreOut
+}
+export interface MyClassDetail {
+  offering: OfferingOut
+  score: ScoreOut
+  rule: RuleOut
+  session_start: string
+  session_end: string
+  today: string
+  days: MyDay[]
+  class_weekdays: number[]
+  holidays: HolidayDay[]
+  joined_on: string
+}
+export interface MyDay {
+  date: string
+  status: 'P' | 'LP' | 'A'
+}
+export interface MyGradeSummary {
+  offering: OfferingOut
+  grade: Grade | null
+}
+export interface MyTeacherOut {
+  teacher_id: number
+  full_name: string
+  designation: string | null
+  email: string | null
+  photo_id: number | null
+  offering_id: number
+  subject_code: string
+  subject_name: string
+  section_name: string | null
+}
+export interface NotificationOut {
+  id: number
+  kind: string
+  title: string
+  body: string
+  data: Record<string, string>
+  created_at: string
+  read: boolean
+}
+export interface NotificationSettingsIn {
+  messages?: boolean | null
+  work?: boolean | null
+  grades?: boolean | null
+}
+export interface NotificationSettingsOut {
+  messages: boolean
+  work: boolean
+  grades: boolean
+}
+export interface NotificationsOut {
+  items: NotificationOut[]
+  unread: number
+  more: boolean
+}
+export interface OfferingIn {
+  subject_id: number
+  section_id: number
+  academic_session_id: number
+  attendance_max_marks?: number | null
+}
+export interface OfferingOut {
+  id: number
+  program: ProgramBrief
+  subject: SubjectBrief
+  section: SectionBrief
+  academic_session: AcademicSessionBrief
+  teachers: UserBrief[]
+  attendance_max_marks: number | null
+}
+export interface PartMark {
+  component_id: number | null
+  name: string
+  type: string
+  max_marks: number
+  earned: number | null
+  note: string | null
+}
+export interface PartsOut {
+  subject_id: number
+  parts: ComponentOut[]
+  total_max: number
+}
+export interface PersonOut {
+  id: number
+  login_id: string
+  full_name: string
+  role: string
+  photo_id: number | null
+}
+export interface PollIn {
+  question: string
+  options: string[]
+  allow_multiple?: boolean
+  closes_at?: string | null
+}
+export interface PollOptionOut {
+  id: number
+  text: string
+  votes: number
+}
+export interface PollOut {
+  id: number
+  question: string
+  allow_multiple: boolean
+  closes_at: string | null
+  is_open: boolean
+  options: PollOptionOut[]
+  voters: number
+  my_votes: number[]
+  can_vote: boolean
+}
+export interface ProgramBrief {
+  id: number
+  code: string
+  name: string
+}
+export interface ProgramIn {
+  code: string
+  name: string
+  total_credits?: number | string | null
+}
+export interface ProgramOut {
+  id: number
+  code: string
+  name: string
+  total_credits: string | null
+  is_active: boolean
+}
+export interface ProgramUpdate {
+  code?: string | null
+  name?: string | null
+  total_credits?: number | string | null
+  is_active?: boolean | null
+}
+export interface ReadIn {
+  last_message_id: number
+}
+export interface RefreshIn {
+  refresh_token: string
+}
+export interface ReplyIn {
+  body: string
+}
+export interface ReplyOut {
+  id: number
+  submission_id: number
+  author: PersonOut
+  body: string
+  created_at: string
+}
+export interface Result {
+  status: 'missing' | 'submitted' | 'late' | 'graded'
+  submitted_at: string | null
+  late_days: number
+  marks: number | null
+  penalty_percent: number
+  penalty_waived: boolean
+  waive_reason: string | null
+  final_marks: number | null
+  feedback: string | null
+  outside_app: boolean
+}
+export interface RosterRow {
+  student: PersonOut
+  enrolled: boolean
+  submission_id: number | null
+  result: Result
+}
+export interface RuleOut {
+  lp_weight: number
+  max_marks: number
+  late_streak: number
+}
+export interface RulesOut {
+  assignments_per_week: number
+  dq_per_week_min: number
+  dq_per_week_max: number
+  late_penalty_percent: number
+  late_days: number
+}
+export interface ScaleIn {
+  rows: ScaleRow[]
+}
+export interface ScaleOut {
+  letter: string
+  min_percent: number
+  points: number
+  description: string | null
+}
+export interface ScaleRow {
+  letter: string
+  min_percent: number | string
+  points: number | string
+  description: string | null
+}
+export interface ScoreOut {
+  days: number
+  present: number
+  late: number
+  absent: number
+  late_as_absent: number
+  class_days: number
+  points: number
+  percent: number
+  marks: number | null
+}
+export interface SearchHit {
+  kind: string
+  id: number
+  title: string
+  subtitle: string
+  offering_id: number | null
+  program_id: number | null
+}
+export interface SearchOut {
+  query: string
+  hits: SearchHit[]
+}
+export interface SectionBrief {
+  id: number
+  name: string
+  batch_year: number | null
+}
+export interface SectionIn {
+  program_id: number
+  name: string
+  batch_year?: number | null
+}
+export interface SectionOut {
+  id: number
+  program_id: number
+  name: string
+  batch_year: number | null
+  is_active: boolean
+}
+export interface SectionUpdate {
+  name?: string | null
+  batch_year?: number | null
+  is_active?: boolean | null
+}
+export interface SettingOut {
+  key: string
+  value: string
+  description: string | null
+}
+export interface StatusIn {
+  status: 'planned' | 'current' | 'completed'
+}
+export interface StudentAttendance {
+  score: ScoreOut
+  days: MyDay[]
+}
+export interface StudentBrief {
+  id: number
+  student_no: string
+  full_name: string
+}
+export interface StudentClass {
+  offering: OfferingOut
+  enrolled: boolean
+  attendance: StudentAttendance
+  work: StudentWork[]
+  parts: PartMark[]
+  grade: Grade | null
+}
+export interface StudentCreate {
+  student_no: string
+  full_name: string
+  email?: string | null
+  phone?: string | null
+  program_id: number
+  section_id?: number | null
+  batch_year?: number | null
+  date_of_birth?: string | null
+  guardian_name?: string | null
+  guardian_phone?: string | null
+  address?: string | null
+}
+export interface StudentDetail {
+  student: StudentProfile
+  sessions: AcademicSessionBrief[]
+  academic_session_id: number | null
+  classes: StudentClass[]
+}
+export interface StudentGrades {
+  offering: OfferingOut
+  student: StudentBrief
+  dqs: ItemMark[]
+  assignments: ItemMark[]
+  parts: PartMark[]
+  attendance: ScoreOut
+  grade: Grade | null
+  session_ended: boolean
+  published: boolean
+}
+export interface StudentInfo {
+  student_no: string
+  program: ProgramBrief
+  section: SectionBrief | null
+  batch_year: number | null
+  date_of_birth: string | null
+  guardian_name: string | null
+  guardian_phone: string | null
+  address: string | null
+}
+export interface StudentOut {
+  id: number
+  login_id: string
+  student_no: string
+  full_name: string
+  email: string | null
+  phone: string | null
+  program: ProgramBrief
+  section: SectionBrief | null
+  batch_year: number | null
+  date_of_birth: string | null
+  guardian_name: string | null
+  guardian_phone: string | null
+  address: string | null
+  is_active: boolean
+  must_change_password: boolean
+  photo_id: number | null
+}
+export interface StudentPrivate {
+  date_of_birth: string | null
+  guardian_name: string | null
+  guardian_phone: string | null
+  address: string | null
+}
+export interface StudentProfile {
+  id: number
+  login_id: string
+  student_no: string
+  full_name: string
+  email: string | null
+  phone: string | null
+  program: ProgramBrief
+  section: SectionBrief | null
+  batch_year: number | null
+  is_active: boolean
+  private: StudentPrivate | null
+  photo_id: number | null
+}
+export interface StudentUpdate {
+  student_no?: string | null
+  full_name?: string | null
+  email?: string | null
+  phone?: string | null
+  program_id?: number | null
+  section_id?: number | null
+  batch_year?: number | null
+  date_of_birth?: string | null
+  guardian_name?: string | null
+  guardian_phone?: string | null
+  address?: string | null
+}
+export interface StudentWork {
+  assignment_id: number
+  kind: string
+  week_no: number
+  title: string
+  max_marks: number
+  due_at: string
+  submission_id: number | null
+  result: Result
+}
+export interface SubjectBrief {
+  id: number
+  code: string
+  name: string
+}
+export interface SubjectIn {
+  program_id: number
+  code: string
+  name: string
+  credits?: number | string | null
+}
+export interface SubjectOut {
+  id: number
+  program_id: number
+  code: string
+  name: string
+  credits: string | null
+  is_active: boolean
+}
+export interface SubjectUpdate {
+  code?: string | null
+  name?: string | null
+  credits?: number | string | null
+  is_active?: boolean | null
+}
+export interface SubmissionOut {
+  id: number
+  assignment_id: number
+  student: PersonOut
+  answer_text: string | null
+  answer_format: Record<string, unknown>[] | null
+  files: FileOut[]
+  result: Result
+  replies: ReplyOut[]
+  replies_written: ReplyOut[]
+}
+export interface SummaryOut {
+  offering_id: number
+  total_days: number
+  rule: RuleOut
+  students: SummaryStudent[]
+}
+export interface SummaryStudent {
+  days: number
+  present: number
+  late: number
+  absent: number
+  late_as_absent: number
+  class_days: number
+  points: number
+  percent: number
+  marks: number | null
+  student_id: number
+  student_no: string
+  full_name: string
+  enrolled: boolean
+  photo_id: number | null
+}
+export interface TeacherAssignIn {
+  teacher_id: number
+}
+export interface TeacherCreate {
+  employee_no: string
+  full_name: string
+  email?: string | null
+  phone?: string | null
+  program_id?: number | null
+  designation?: string | null
+}
+export interface TeacherInfo {
+  employee_no: string
+  program: ProgramBrief | null
+  designation: string | null
+}
+export interface TeacherOut {
+  id: number
+  login_id: string
+  employee_no: string
+  full_name: string
+  email: string | null
+  phone: string | null
+  program: ProgramBrief | null
+  designation: string | null
+  is_active: boolean
+  must_change_password: boolean
+  photo_id: number | null
+}
+export interface TeacherUpdate {
+  employee_no?: string | null
+  full_name?: string | null
+  email?: string | null
+  phone?: string | null
+  program_id?: number | null
+  designation?: string | null
+}
+export interface TemporaryPasswordOut {
+  temporary_password: string
+  temporary_password_expires_at: string
+}
+export interface TimetableResultOut {
+  rows: number
+  classes_created: number
+  teachers_assigned: number
+  students_enrolled: number
+  preview: boolean
+  columns: Record<string, string>
+}
+export interface TodayClassOut {
+  offering_id: number
+  subject_code: string
+  subject_name: string
+  section_name: string | null
+  taken: boolean
+}
+export interface TokenOut {
+  access_token: string
+  refresh_token: string
+  token_type: string
+  expires_in: number
+  session_expires_at: string
+  must_change_password: boolean
+}
+export interface UnreadOut {
+  unread: number
+}
+export interface UpcomingWorkOut {
+  assignment_id: number
+  offering_id: number
+  subject_code: string
+  section_name: string | null
+  title: string
+  kind: string
+  due_at: string
+  end_at: string | null
+  late: boolean
+}
+export interface UserBrief {
+  id: number
+  login_id: string
+  full_name: string
+  photo_id: number | null
+}
+export interface VoteIn {
+  option_ids: number[]
+}
+export interface VoterOut {
+  option_id: number
+  text: string
+  students: PersonOut[]
+}
+export interface WebSessionOut {
+  access_token: string
+  expires_in: number
+  user: MeOut
+}

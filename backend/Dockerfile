@@ -1,4 +1,16 @@
 # The server program in a container (used by deploy/docker-compose.yml).
+# 1. build the website (portal/) into plain files
+FROM node:24-slim AS website
+WORKDIR /src/portal
+COPY --from=portal package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY --from=portal index.html tsconfig.json vite.config.ts ./
+COPY --from=portal src ./src
+# the website uses the same answer fonts as the app
+COPY --from=fonts . /src/mobile/assets/answer_fonts
+RUN npx vite build
+
+# 2. the server itself
 FROM python:3.14-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONUTF8=1
@@ -13,6 +25,8 @@ COPY migrations ./migrations
 COPY scripts ./scripts
 # migration 0001 creates the tables from docs/schema.sql (it looks for it two folders above /app/migrations)
 COPY --from=docs schema.sql /docs/schema.sql
+# the finished website; the server shows it at /portal/
+COPY --from=website /src/portal/dist /portal/dist
 
 # run as a normal user, not root; uploaded files live in /app/uploads (a Docker volume)
 RUN useradd --create-home --uid 1000 mit && mkdir -p /app/uploads && chown mit /app/uploads

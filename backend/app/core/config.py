@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     upload_dir: Path = BACKEND_DIR / "uploads"
     max_upload_bytes: int = 10 * 1024 * 1024  # 10 MB per file
 
+    # the folder of this server's college (college.json, logo, campus photo): the portal's branding
+    college_dir: Path = BACKEND_DIR.parent / "colleges" / "mit"
+
     # push notifications (Stage 8c): the Firebase service-account key (SECRET, never shared).
     # No file = no notifications are sent; everything else works the same.
     firebase_key_file: Path = BACKEND_DIR / "firebase-key.json"

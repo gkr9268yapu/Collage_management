@@ -1,7 +1,7 @@
 # College Management App
 
-A complete college management system: a **Flutter mobile app** for students, teachers and admins, backed by a
-**FastAPI + MySQL** server. It covers attendance, assignments and discussion questions, grades, class chat with
+A complete college management system: a **Flutter mobile app** and a **web portal** (React) for students, teachers
+and admins, backed by a **FastAPI + MySQL** server. It covers attendance, assignments and discussion questions, grades, class chat with
 polls, notifications and search. It is built so that each college gets its own branded copy (name, colour, logo)
 from one config file.
 
@@ -10,6 +10,14 @@ from one config file.
   <img src="docs/ui/10a/teacher_dark.png" width="240" alt="Teacher home in dark mode: today's classes">
   <img src="docs/ui/10a/admin.png" width="240" alt="Admin home: college today">
 </p>
+
+**The web portal** (the people are made up):
+
+| Login | Student |
+|---|---|
+| <img src="docs/ui/portal/login.jpg" alt="Login page"> | <img src="docs/ui/portal/student.jpg" alt="Student: course cards"> |
+| **Teacher** | **Admin** |
+| <img src="docs/ui/portal/teacher.jpg" alt="Teacher: taking attendance"> | <img src="docs/ui/portal/admin.jpg" alt="Admin: students"> |
 
 ## What each role can do
 
@@ -47,6 +55,7 @@ search, edit email/phone/profile photo, light and dark mode, a login remembered 
 | Part | Technology |
 |---|---|
 | App | Flutter (Android first; web build for testing), Riverpod, go_router, dio |
+| Web portal | React 19, TypeScript, Vite, TanStack Query, Quill (answer box) |
 | Server | Python, FastAPI, SQLAlchemy 2, Alembic migrations, Pydantic v2 |
 | Database | MySQL 8 |
 | Auth | JWT access + refresh tokens, argon2-hashed passwords, login lock after failed tries |
@@ -56,6 +65,7 @@ search, edit email/phone/profile photo, light and dark mode, a login remembered 
 ## Project layout
 ```
 backend/     FastAPI server: app/ (routers, services, models, schemas), migrations/, tests/, scripts/
+portal/      web portal: src/ (pages per role, shell, answer box), served by the server at /portal/
 mobile/      Flutter app: lib/ (core, data, features), test/
 colleges/    one folder per college: college.json (name, colour, logo, server address)
 deploy/      Docker Compose package for a college's server
@@ -70,6 +80,9 @@ docs/        requirements, architecture, security review, deployment guide, test
 ```
 API docs open at http://localhost:8000/docs.
 
+**Web portal** (from `portal/`, needs Node.js): `npm install`, then `npm run build`; restart the server and open
+http://localhost:8000/portal/. While changing it, `npm run dev` shows every change at once.
+
 **App** (from `mobile/`):
 ```powershell
 flutter run --dart-define-from-file=college/defines.json
@@ -78,6 +91,7 @@ flutter run --dart-define-from-file=college/defines.json
 
 ## Tests
 - Server: 600+ pytest tests against a separate test database: `.\.venv\Scripts\python.exe -m pytest`
+- Web portal: `npm run check` (types) and `npm test` (from `portal/`)
 - App: 180+ widget tests with a fake server: `flutter test`, plus `flutter analyze`
 
 ## Documentation

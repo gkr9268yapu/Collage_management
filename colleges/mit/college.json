@@ -7,6 +7,13 @@
     "logo": "mit-logo.png",
     "header_logo": "mit-logo.png"
   },
+  "portal": {
+    "full_name": "Model Institute of Technology",
+    "motto": "Learn · Innovate · Excel",
+    "tagline": "Building a Better Future Through Technology",
+    "photo": "campus.jpg",
+    "logo_light": "mit-logo-light.png"
+  },
   "server": {
     "api_address": "http://10.0.2.2:8000",
     "database": "mit_college"

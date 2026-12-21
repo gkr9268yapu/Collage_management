@@ -1,0 +1,64 @@
+import { useEffect, useState } from 'react'
+import { blob, saveBlob, type ApiError } from '../lib/api'
+import { fileSize } from '../lib/format'
+import type { FileOut } from '../lib/types'
+import { useToast } from './feedback'
+import { Icon } from './icons'
+import { Button, Dialog, useBlobUrl } from './kit'
+
+export const FILE_KINDS = '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.jpg,.jpeg,.png,.heic,.zip'
+export const MAX_BYTES = 10 * 1024 * 1024
+const canShow = (type: string) => type === 'application/pdf' || type === 'text/plain' || ['image/jpeg', 'image/png'].includes(type)
+
+/** PDFs, photos and text open here; other files (Word, Excel...) are downloaded. */
+export function useFileViewer() {
+  const [open, setOpen] = useState<FileOut | null>(null)
+  const toast = useToast()
+  const show = (f: FileOut) =>
+    canShow(f.mime_type)
+      ? setOpen(f)
+      : void blob(`/files/${f.id}`).then((r) => saveBlob(r.blob, f.name)).catch((e: ApiError) => toast(e.message, 'bad'))
+  return { show, viewer: open && <Viewer file={open} onClose={() => setOpen(null)} /> }
+}
+
+function Viewer({ file, onClose }: { file: FileOut; onClose: () => void }) {
+  const { url, data, error } = useBlobUrl(`/files/${file.id}`)
+  const [text, setText] = useState<string | null>(null)
+  useEffect(() => {
+    if (data && file.mime_type === 'text/plain') void data.text().then(setText)
+  }, [data, file.mime_type])
+  return (
+    <Dialog title={file.name} onClose={onClose} wide>
+      <div className="viewer">
+        {error ? <p>{error.message}</p>
+          : !url ? <span className="spin" />
+          : file.mime_type === 'application/pdf' ? <iframe src={url} title={file.name} />
+          : file.mime_type === 'text/plain' ? <pre>{text}</pre>
+          : <img src={url} alt={file.name} />}
+      </div>
+      <div className="dialog-actions">
+        <Button icon="save" disabled={!data} onClick={() => saveBlob(data!, file.name)}>Download</Button>
+      </div>
+    </Dialog>
+  )
+}
+
+export function FileList({ files, onRemove }: { files: FileOut[]; onRemove?: (f: FileOut) => void }) {
+  const { show, viewer } = useFileViewer()
+  if (!files.length) return null
+  return (
+    <ul className="files">
+      {files.map((f) => (
+        <li key={f.id}>
+          <button type="button" className="file" onClick={() => show(f)}>
+            <Icon name="doc" size={18} />
+            <span>{f.name}</span>
+            <small>{fileSize(f.size_bytes)}</small>
+          </button>
+          {onRemove && <Button small kind="quiet" onClick={() => onRemove(f)}>Remove</Button>}
+        </li>
+      ))}
+      {viewer}
+    </ul>
+  )
+}

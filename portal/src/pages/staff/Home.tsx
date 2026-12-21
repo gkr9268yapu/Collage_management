@@ -1,0 +1,110 @@
+import { Link } from 'react-router-dom'
+import { useGet } from '../../lib/data'
+import { ago, isoDay, kindName, longDay, many, when } from '../../lib/format'
+import { useMe } from '../../lib/session'
+import { useSessions, weekOf } from '../../lib/sessions'
+import type { AssignmentOut, ChatOut, HomeOut, OfferingOut } from '../../lib/types'
+import { Bar, Empty, LinkButton, Load, PageHead, Tag } from '../../ui/kit'
+import { useQueries } from '@tanstack/react-query'
+import { api } from '../../lib/api'
+import { keyOf } from '../../lib/data'
+
+export function HomePage() {
+  const me = useMe()
+  const admin = me.role === 'admin'
+  const { sessions } = useSessions()
+  const current = sessions.find((s) => s.status === 'current')
+  const week = current && weekOf(current)
+  const home = useGet<HomeOut>('/me/home', { every: 60_000 })
+  return (
+    <>
+      <PageHead title={longDay(isoDay(new Date()))} sub={current ? (week ? `Week ${week} of ${current.weeks}, ${current.name}` : current.name) : 'No current session'} />
+      <Load q={home}>
+        {(h) => (
+          <div className="split home">
+            <div>
+              <section className="block">
+                <div className="block-head"><h2>{admin ? 'Attendance today' : 'Today’s classes'}</h2>{h.classes_total > 0 && <span className="mute">{h.classes_taken} of {h.classes_total} taken</span>}</div>
+                {h.classes_total > 0 && <Bar percent={(h.classes_taken / h.classes_total) * 100} color="var(--ok)" />}
+                {h.classes_total === 0 ? <Empty>No classes today.</Empty> : h.classes_today.length === 0 ? <p>Every class has taken attendance today.</p> : (
+                  <table className="table">
+                    <tbody>
+                      {h.classes_today.map((c) => (
+                        <tr key={c.offering_id}>
+                          <td><Link to={`/classes/${c.offering_id}`}><b>{c.subject_name}</b></Link><small>{c.subject_code}{c.section_name && `, section ${c.section_name}`}</small></td>
+                          <td className="wide-only">{c.taken ? <Tag kind="good">Taken</Tag> : <Tag kind="warn">Not taken yet</Tag>}</td>
+                          <td className="end"><LinkButton small kind={c.taken || admin ? 'plain' : 'main'} to={`/classes/${c.offering_id}/attendance`}>{c.taken ? 'Open' : 'Take attendance'}</LinkButton></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </section>
+              {admin ? (
+                <section className="block">
+                  <h2>Due in the next 7 days</h2>
+                  {h.work.length === 0 ? <p className="mute">No work is due.</p> : (
+                    <table className="table">
+                      <tbody>
+                        {h.work.map((w) => (
+                          <tr key={w.assignment_id}><td><Link to={`/work/${w.assignment_id}`}><b>{w.title}</b></Link><small>{kindName(w.kind)}, {w.subject_code}{w.section_name && `, section ${w.section_name}`}</small></td><td className="end nowrap">{when(w.due_at)}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </section>
+              ) : <ToMark />}
+            </div>
+            <aside><NewMessages /></aside>
+          </div>
+        )}
+      </Load>
+    </>
+  )
+}
+
+/** Teacher: work that is handed in and waits for marks. */
+function ToMark() {
+  const classes = useGet<OfferingOut[]>('/offerings/mine?academic_session=current')
+  const lists = useQueries({
+    queries: (classes.data ?? []).map((o) => ({ queryKey: keyOf(`/offerings/${o.id}/assignments`), queryFn: () => api<AssignmentOut[]>(`/offerings/${o.id}/assignments`) })),
+  })
+  if (!classes.data || lists.some((l) => l.isLoading)) return null
+  const rows = lists.flatMap((l, i) => (l.data ?? []).map((a) => ({ a, o: classes.data[i]!, n: a.counts!.submitted - a.counts!.graded }))).filter((r) => r.n > 0)
+  return (
+    <section className="block">
+      <h2>Waiting for marks</h2>
+      {rows.length === 0 ? <p className="mute">Nothing to mark right now.</p> : (
+        <table className="table">
+          <tbody>
+            {rows.map(({ a, o, n }) => (
+              <tr key={a.id}><td><Link to={`/work/${a.id}`}><b>{a.title}</b></Link><small>{kindName(a.kind)}, week {a.week_no}, {o.subject.name}, section {o.section.name}</small></td><td>{many(n, 'answer')}</td><td className="end"><LinkButton small to={`/work/${a.id}`}>Mark</LinkButton></td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  )
+}
+
+function NewMessages() {
+  const { data } = useGet<ChatOut[]>('/announcements')
+  const rows = data?.filter((c) => c.last_message).sort((a, b) => b.last_message!.at.localeCompare(a.last_message!.at)).slice(0, 6) ?? []
+  return (
+    <section className="block">
+      <h2>Announcements</h2>
+      {rows.length === 0 ? <p className="mute">No messages yet.</p> : (
+        <ul className="lines">
+          {rows.map((c) => (
+            <li key={c.offering.id}>
+              <Link className="line" to={`/classes/${c.offering.id}/chat`}>
+                <div className="spread"><b>{c.offering.subject.name}, {c.offering.section.name}</b>{c.unread > 0 ? <b className="count">{c.unread}</b> : <small>{ago(c.last_message!.at)}</small>}</div>
+                <small className="clip">{c.last_message!.sender}: {c.last_message!.preview}</small>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}

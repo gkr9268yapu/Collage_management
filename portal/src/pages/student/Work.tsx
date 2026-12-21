@@ -1,0 +1,244 @@
+import { useRef, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { api, formOf, query } from '../../lib/api'
+import { useGet, useSave } from '../../lib/data'
+import { kindName, lateDays, many, num, when, whenIn } from '../../lib/format'
+import { SessionPicker, useSessions, weekOf } from '../../lib/sessions'
+import type { AssignmentOut, FileOut, OfferingOut, SubmissionOut } from '../../lib/types'
+import type { Piece } from '../../rich/model'
+import { lazy, Suspense } from 'react'
+import type { EditorHandle } from '../../rich/RichEditor'
+import { RichView } from '../../rich/RichView'
+import { useConfirm, useToast } from '../../ui/feedback'
+import { FILE_KINDS, FileList, MAX_BYTES } from '../../ui/files'
+import { Icon } from '../../ui/icons'
+import { Back, Button, Empty, FileButton, LinkButton, Load, Note, PageHead, Status, TabButtons, Tabs } from '../../ui/kit'
+import { Discussion, Marks, WorkFacts, WorkText } from '../shared/parts'
+import { isLate, toDo, useMyWork } from './Home'
+import { subjectOrder } from './subject'
+
+const RichEditor = lazy(() => import('../../rich/RichEditor').then((m) => ({ default: m.RichEditor })))
+
+export function WorkTable({ items, subject }: { items: AssignmentOut[]; subject?: (a: AssignmentOut) => string }) {
+  return (
+    <div className="scroll">
+      <table className="table">
+        <thead><tr><th>Work</th><th>Week</th><th>Due</th><th>Status</th><th className="n">Marks</th><th /></tr></thead>
+        <tbody>
+          {items.map((a) => {
+            const r = a.mine!
+            const todo = a.open && r.status === 'missing'
+            return (
+              <tr key={a.id}>
+                <td><Link to={`/work/${a.id}`}><b>{a.title}</b></Link><small>{kindName(a.kind)}{subject && `, ${subject(a)}`}</small></td>
+                <td>{a.week_no}</td>
+                <td className={todo && isLate(a) ? 'soon nowrap' : 'nowrap'}>{a.due_at ? when(a.due_at) : '–'}</td>
+                <td>{r.status === 'missing' && !a.open ? <span className="tag bad">Missed</span> : <Status value={r.status} />}</td>
+                <td className="n">{r.final_marks === null ? '–' : `${num(r.final_marks)} / ${num(a.max_marks)}`}</td>
+                <td className="end"><LinkButton small to={`/work/${a.id}`} kind={todo ? 'main' : 'plain'}>{todo ? 'Submit' : 'Open'}</LinkButton></td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export function WorkListPage() {
+  const { param } = useSessions()
+  const classes = useGet<OfferingOut[]>(`/offerings/mine${query({ academic_session: param })}`)
+  return (
+    <>
+      <PageHead title="Assignments and DQs"><SessionPicker /></PageHead>
+      <Load q={classes}>{(list) => (list.length ? <AllWork offerings={subjectOrder(list)} /> : <Empty>You have no classes in this session yet.</Empty>)}</Load>
+    </>
+  )
+}
+
+function AllWork({ offerings }: { offerings: OfferingOut[] }) {
+  const { chosen } = useSessions()
+  const work = useMyWork(offerings)
+  const [tab, setTab] = useState<'todo' | 'all'>('todo')
+  if (work.error) return <Note kind="bad">{work.error.message}</Note>
+  if (!work.ready) return <div className="loading"><i /><i /><i /></div>
+  const all = offerings.flatMap((o) => work.byClass.get(o.id)!)
+  const name = (a: AssignmentOut) => offerings.find((o) => o.id === a.offering_id)!.subject.name
+  const todo = toDo(all)
+  const weeks = Array.from({ length: Math.max(chosen?.weeks ?? 8, ...all.map((a) => a.week_no)) }, (_, i) => i + 1)
+  const now = chosen && weekOf(chosen)
+  return (
+    <>
+      <TabButtons value={tab} onChange={setTab} items={[['todo', `To do (${todo.length})`], ['all', `All (${all.length})`]]} />
+      {tab === 'todo'
+        ? todo.length ? <WorkTable items={todo} subject={name} /> : <Empty>You have handed in everything that is open.</Empty>
+        : all.length ? <WorkTable items={[...all].sort((a, b) => b.week_no - a.week_no || (b.due_at ?? '').localeCompare(a.due_at ?? ''))} subject={name} /> : <Empty>No assignments yet.</Empty>}
+      <section className="block">
+        <h2>By week</h2>
+        <div className="scroll">
+          <table className="week-grid">
+            <thead><tr><th>Subject</th>{weeks.map((w) => <th key={w} className={w === now ? 'now' : ''}>Week {w}{w === now && ', now'}</th>)}</tr></thead>
+            <tbody>
+              {offerings.map((o) => (
+                <tr key={o.id}>
+                  <td><b>{o.subject.name}</b></td>
+                  {weeks.map((w) => (
+                    <td key={w} className={w === now ? 'now' : ''}>
+                      {work.byClass.get(o.id)!.filter((a) => a.week_no === w).map((a) => <WeekCell key={a.id} a={a} />)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  )
+}
+function WeekCell({ a }: { a: AssignmentOut }) {
+  const r = a.mine!
+  const [text, look] =
+    r.final_marks !== null ? [`${num(r.final_marks)}/${num(a.max_marks)}`, 'good']
+    : r.status !== 'missing' ? ['Handed in', 'mute']
+    : a.open ? [isLate(a) ? 'Late' : 'Due', 'soon']
+    : ['Missed', 'bad-text']
+  return <Link to={`/work/${a.id}`} className={look} title={a.title}><small>{a.kind === 'discussion' ? 'DQ' : 'Asg'}</small> {text}</Link>
+}
+
+/** One class: its work, with links to its attendance, grades and chat. */
+export function ClassTabs({ id }: { id: number | string }) {
+  return <Tabs items={[{ to: `/classes/${id}`, label: 'Work' }, { to: `/classes/${id}/attendance`, label: 'Attendance' }, { to: `/classes/${id}/grades`, label: 'Grades' }, { to: `/classes/${id}/chat`, label: 'Chat' }]} />
+}
+export const ClassHead = ({ o }: { o: OfferingOut }) => (
+  <PageHead crumb={<Back to="/">My courses</Back>} title={o.subject.name}
+    sub={`${o.subject.code}, section ${o.section.name}. ${o.academic_session.name}${o.teachers.length ? `. ${o.teachers.map((t) => t.full_name).join(', ')}` : ''}`} />
+)
+export function ClassPage() {
+  const { id } = useParams()
+  const o = useGet<OfferingOut>(`/offerings/${id}`)
+  const work = useGet<AssignmentOut[]>(`/offerings/${id}/assignments`)
+  return (
+    <Load q={o}>
+      {(c) => (
+        <>
+          <ClassHead o={c} />
+          <ClassTabs id={c.id} />
+          <Load q={work}>{(items) => (items.length ? <WorkTable items={items} /> : <Empty>Your teacher has not added any work yet.</Empty>)}</Load>
+        </>
+      )}
+    </Load>
+  )
+}
+
+// ---------- one assignment ----------
+export function WorkPage() {
+  const { id } = useParams()
+  const q = useGet<AssignmentOut>(`/assignments/${id}`)
+  return <Load q={q}>{(a) => <OneWork key={a.id} a={a} />}</Load>
+}
+
+function OneWork({ a }: { a: AssignmentOut }) {
+  const { data: o } = useGet<OfferingOut>(`/offerings/${a.offering_id}`)
+  const mine = useGet<SubmissionOut | null>(`/assignments/${a.id}/submission/mine`)
+  const [writing, setWriting] = useState(false)
+  const dq = a.kind === 'discussion'
+  return (
+    <>
+      <PageHead crumb={<Back to={`/classes/${a.offering_id}`}>{o?.subject.name ?? 'Class'}</Back>} title={a.title} sub={`${dq ? 'Discussion question' : 'Assignment'}, week ${a.week_no}`} />
+      <WorkFacts a={a} />
+      <WorkText a={a} />
+      <Load q={mine} lines={2}>
+        {(sub) => {
+          const r = sub?.result ?? a.mine!
+          const past = lateDays(a.due_at, a.now) > 0
+          const can = a.open && r.marks === null && (sub === null || !past)
+          if (writing) return <Answer a={a} sub={sub} onClose={() => setWriting(false)} />
+          return (
+            <section className="block mine">
+              <div className="block-head"><h2>{dq ? 'My answer' : 'My work'}</h2><Status value={r.status} /></div>
+              <Marks r={r} max={a.max_marks} />
+              {sub && !r.outside_app ? (
+                <>
+                  <p className="mute">Handed in {whenIn(r.submitted_at!)}{r.late_days > 0 && `, ${many(r.late_days, 'day')} late`}</p>
+                  <div className="paper"><RichView text={sub.answer_text} format={sub.answer_format} /></div>
+                  <FileList files={sub.files} />
+                </>
+              ) : r.outside_app ? <p className="mute">Your teacher marked work you sent outside the portal.</p>
+                : can ? <p>{past ? <span className="soon">This is {many(lateDays(a.due_at, a.now), 'day')} late: {num(Math.min(100, lateDays(a.due_at, a.now) * a.penalty_per_day))}% of your marks will be cut.</span> : 'You have not handed in yet.'}</p>
+                : <p>Submitting is closed. You did not hand in this work.</p>}
+              {can && <Button kind="main" icon={sub ? 'edit' : 'up'} onClick={() => setWriting(true)}>{sub ? 'Change my answer' : dq ? 'Write my answer' : 'Hand in'}</Button>}
+            </section>
+          )
+        }}
+      </Load>
+      {dq && mine.isSuccess && !writing && (
+        <section className="block">
+          <h2>Class discussion</h2>
+          {mine.data && !mine.data.result.outside_app ? <Discussion assignment={a} /> : <Note>Post your own answer first. Then you can read your classmates’ answers and reply.</Note>}
+        </section>
+      )}
+    </>
+  )
+}
+
+const MAX_FILES = 5
+function Answer({ a, sub, onClose }: { a: AssignmentOut; sub: SubmissionOut | null; onClose: () => void }) {
+  const editor = useRef<EditorHandle>(null)
+  const confirm = useConfirm()
+  const toast = useToast()
+  const [kept, setKept] = useState<FileOut[]>(sub?.files ?? [])
+  const [added, setAdded] = useState<File[]>([])
+  const touched = useRef(false)
+  const dq = a.kind === 'discussion'
+  const late = lateDays(a.due_at, a.now)
+  const send = useSave(
+    () => api<SubmissionOut>(`/assignments/${a.id}/submission`, {
+      form: formOf({ answer_text: editor.current!.text(), answer_format: JSON.stringify(editor.current!.pieces()), keep_file_ids: kept.map((f) => f.id).join(','), files: added }),
+    }),
+    { again: [`/assignments/${a.id}`, `/offerings/${a.offering_id}`, '/me'], done: dq ? 'Answer posted' : 'Handed in', then: onClose },
+  )
+
+  function add(files: File[]) {
+    const big = files.filter((f) => f.size > MAX_BYTES)
+    if (big.length) toast(`${big.map((f) => f.name).join(', ')}: bigger than 10 MB`, 'bad')
+    const room = MAX_FILES - kept.length - added.length
+    const ok = files.filter((f) => f.size <= MAX_BYTES)
+    if (ok.length > room) toast(`At most ${MAX_FILES} files.`, 'bad')
+    touched.current = true
+    setAdded([...added, ...ok.slice(0, room)])
+  }
+  async function hand() {
+    const text = editor.current?.text() ?? ''
+    if (dq && !text) return toast('A DQ needs a written answer.', 'bad')
+    if (!text && !kept.length && !added.length) return toast('Write an answer or attach a file.', 'bad')
+    if (late > 0 && !(await confirm({ title: 'Hand in late?', text: `This is ${many(late, 'day')} late: ${num(Math.min(100, late * a.penalty_per_day))}% of the marks you get will be cut. After handing in late you cannot change it.`, yes: 'Hand in' }))) return
+    send.mutate()
+  }
+  async function leave() {
+    if (!touched.current || (await confirm({ title: 'Close without handing in?', text: 'What you wrote here will be lost.', yes: 'Close', danger: true }))) onClose()
+  }
+  return (
+    <section className="block">
+      <h2>{dq ? 'My answer (classmates will see it)' : 'My answer'}</h2>
+      <Suspense fallback={<div className="loading"><i /><i /></div>}>
+        <RichEditor ref={editor} label="My answer" text={sub?.answer_text} format={sub?.answer_format} onChange={() => { touched.current = true }}
+          readWord={(f) => api<Piece[]>(`/assignments/${a.id}/word-text`, { form: formOf({ file: f }) })} />
+      </Suspense>
+      <div className="attach"
+        onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); add([...e.dataTransfer.files]) }}>
+        <div className="spread">
+          <span><b>Files</b> <small>{kept.length + added.length} of {MAX_FILES}, 10 MB each. You can also drop them here.</small></span>
+          <FileButton small icon="clip" multiple accept={FILE_KINDS} disabled={kept.length + added.length >= MAX_FILES} onFiles={add}>Attach files</FileButton>
+        </div>
+        <FileList files={kept} onRemove={(f) => { touched.current = true; setKept(kept.filter((k) => k !== f)) }} />
+        {added.length > 0 && <ul className="files">{added.map((f, i) => <li key={i}><span className="file"><Icon name="doc" size={18} /><span>{f.name}</span></span><Button small kind="quiet" onClick={() => setAdded(added.filter((x) => x !== f))}>Remove</Button></li>)}</ul>}
+      </div>
+      <div className="actions left">
+        <Button kind="main" icon="up" busy={send.isPending} onClick={hand}>{dq ? 'Post answer' : 'Hand in'}</Button>
+        <Button onClick={leave} disabled={send.isPending}>Cancel</Button>
+        {a.due_at && late === 0 && <small className="mute">You can change your answer until the due date, as long as it is not marked.</small>}
+      </div>
+    </section>
+  )
+}

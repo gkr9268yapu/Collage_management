@@ -4,8 +4,8 @@
 #   .\test_web.ps1            build the web version for MIT, then start the server for your Wi-Fi
 #   .\test_web.ps1 -NoBuild   start the server only (the web version was built before)
 #
-# Then open the address it prints (http://<this PC>:8000/app/) on any phone or computer on the
-# SAME Wi-Fi. Each browser window logs in by itself, e.g. admin in Chrome on the PC, a student in
+# It starts two things: the college PORTAL (the website, /portal/) and the app's web test version (/app/).
+# Then open an address it prints on any phone or computer on the SAME Wi-Fi. Each browser window logs in by itself, e.g. admin in Chrome on the PC, a student in
 # Safari on the iPhone, another student in a private (incognito) window. The Android emulator keeps
 # working as before (and is the one that gets push notifications; the web version has none).
 #
@@ -23,6 +23,14 @@ $ip = Get-NetIPAddress -AddressFamily IPv4 |
 if (-not $ip) { throw 'This PC is not on a Wi-Fi or cable network. Connect it, then run this again.' }
 
 if (-not $NoBuild) {
+    # the college portal (needs Node.js: https://nodejs.org)
+    Push-Location (Join-Path $root 'portal')
+    try {
+        if (-not (Test-Path 'node_modules')) { npm.cmd install --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { exit 1 } }
+        npm.cmd run build
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+    } finally { Pop-Location }
+
     # the college's name, colour... (same as the real app), but the server = wherever the page came from
     $python = Join-Path $root 'backend\.venv\Scripts\python.exe'
     Push-Location (Join-Path $root 'backend')
@@ -48,11 +56,13 @@ if (-not $NoBuild) {
 Write-Host ''
 Write-Host '=============================================================='
 Write-Host "  Open on any phone or computer on this Wi-Fi:"
-Write-Host "      http://${ip}:8000/app/"
-Write-Host "  On this PC also:  http://localhost:8000/app/"
+Write-Host "      The portal (website):   http://${ip}:8000/portal/"
+Write-Host "      The app (web test):     http://${ip}:8000/app/"
+Write-Host "  On this PC also:  http://localhost:8000/portal/"
 Write-Host '  (Android emulator: the app as usual)      Stop: Ctrl+C'
 Write-Host '=============================================================='
 Write-Host ''
+$env:MIT_COLLEGE_DIR = Join-Path $root "colleges\$College"   # the portal's name, colour and pictures
 Push-Location (Join-Path $root 'backend')
 try {
     & .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000

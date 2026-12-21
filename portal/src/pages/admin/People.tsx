@@ -1,0 +1,251 @@
+/** Students and teachers have the same page: a table, and a panel for the person you click. */
+import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { api, query, request, type ApiError } from '../../lib/api'
+import { keyOf, useGet, useSave } from '../../lib/data'
+import { many } from '../../lib/format'
+import type { CreatedStudentOut, CreatedTeacherOut, DeleteResult, ImportedUser, ImportResult, ProgramOut, SectionOut, StudentOut, TeacherOut, TemporaryPasswordOut } from '../../lib/types'
+import { useConfirm } from '../../ui/feedback'
+import { FormDialog, numOrNull, orNull, type FieldSpec, type Values } from '../../ui/form'
+import { Avatar, Button, Empty, Filter, IconButton, Load, Note, PageHead, SearchBox, Tag, useSettled } from '../../ui/kit'
+import { ImportDialog, PasswordDialog, saveAccounts, type Account } from './common'
+
+export type Kind = 'students' | 'teachers'
+type PersonOut = StudentOut | TeacherOut
+const PAGE = 50
+const ONE = { students: 'student', teachers: 'teacher' }
+
+const accountTag = (p: PersonOut) =>
+  !p.is_active ? <span className="bad-text">Off</span> : p.must_change_password ? <span className="soon">Temporary password</span> : 'Active'
+const isStudent = (p: PersonOut): p is StudentOut => 'student_no' in p
+
+export function usePeople(kind: Kind, search: Record<string, string | number | boolean>) {
+  const path = `/admin/${kind}${query(search)}`
+  return useQuery<{ people: PersonOut[]; total: number }, ApiError>({
+    queryKey: keyOf(path),
+    queryFn: async ({ signal }) => {
+      const r = await request(path, { signal })
+      return { people: await r.json(), total: Number(r.headers.get('X-Total-Count')) }
+    },
+    placeholderData: (old) => old,
+  })
+}
+
+interface Props {
+  kind: Kind
+  bulk?: (ids: number[], clear: () => void) => ReactNode
+  panel: (p: PersonOut, tools: ReactNode) => ReactNode
+}
+
+export function PeoplePage({ kind, bulk, panel }: Props) {
+  const [params, setParams] = useSearchParams()
+  const [find, setFind] = useState('')
+  const [program, setProgram] = useState('')
+  const [section, setSection] = useState('')
+  const [all, setAll] = useState(false)
+  const [page, setPage] = useState(0)
+  const [picked, setPicked] = useState<number[]>([])
+  const [adding, setAdding] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [account, setAccount] = useState<Account | null>(null)
+  const programs = useGet<ProgramOut[]>('/admin/programs').data ?? []
+  const sections = useGet<SectionOut[]>(kind === 'students' && program ? `/admin/programs/${program}/sections` : null).data ?? []
+  const people = usePeople(kind, { search: useSettled(find.trim()), program_id: program, section_id: section, include_inactive: all, limit: PAGE, offset: page * PAGE })
+  const open = params.get('open')
+  const show = (id: number | null) => setParams(id ? { open: String(id) } : {}, { replace: true })
+  const filter = (set: (v: string) => void) => (v: string) => { set(v); setPage(0); setPicked([]) }
+  const Title = kind === 'students' ? 'Students' : 'Teachers'
+  const list = people.data?.people ?? []
+  const total = people.data?.total ?? 0
+  const pageIds = list.map((p) => p.id)
+
+  return (
+    <div className={open ? 'with-panel open' : 'with-panel'}>
+      <div>
+        <PageHead title={Title}>
+          <Button icon="up" onClick={() => setImporting(true)}>Import Excel</Button>
+          <Button kind="main" icon="plus" onClick={() => setAdding(true)}>Add {ONE[kind]}</Button>
+        </PageHead>
+        <div className="filters">
+          <SearchBox value={find} onChange={filter(setFind)} placeholder="Name or ID" />
+          <Filter label="Program" value={program} onChange={(e) => { setSection(''); filter(setProgram)(e.target.value) }}>
+            <option value="">All</option>{programs.map((p) => <option key={p.id} value={p.id}>{p.code}</option>)}
+          </Filter>
+          {kind === 'students' && program && (
+            <Filter label="Section" value={section} onChange={(e) => filter(setSection)(e.target.value)}>
+              <option value="">All</option>{sections.map((s) => <option key={s.id} value={s.id}>{s.name}{s.batch_year ? ` (${s.batch_year})` : ''}</option>)}
+            </Filter>
+          )}
+          <Filter label="Accounts" value={all ? 'all' : ''} onChange={(e) => { setAll(e.target.value === 'all'); setPage(0) }}><option value="">Active</option><option value="all">All</option></Filter>
+          <span className="mute total">{people.data && many(total, ONE[kind])}</span>
+        </div>
+        {bulk && picked.length > 0 && <div className="bulk"><b>{picked.length} selected</b><span>{bulk(picked, () => setPicked([]))}<Button small kind="quiet" onClick={() => setPicked([])}>Clear</Button></span></div>}
+        <Load q={people as UseQueryResult<{ people: PersonOut[]; total: number }, ApiError>} lines={8}>
+          {() => list.length === 0 ? <Empty>{find || program ? `No ${ONE[kind]} matches.` : `No ${kind} yet. Add one, or import them all from Excel.`}</Empty> : (
+            <div className="scroll">
+              <table className="table pick">
+                <thead>
+                  <tr>
+                    {bulk && <th className="tick"><input type="checkbox" aria-label="Select everyone on this page" checked={pageIds.every((i) => picked.includes(i))} onChange={(e) => setPicked(e.target.checked ? [...new Set([...picked, ...pageIds])] : picked.filter((i) => !pageIds.includes(i)))} /></th>}
+                    <th>{kind === 'students' ? 'Student' : 'Teacher'}</th><th>ID</th>
+                    {kind === 'students' ? <><th>Section</th><th className="wide-only">Batch</th></> : <><th>Program</th><th className="wide-only">Position</th></>}
+                    <th>Account</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((p) => (
+                    <tr key={p.id} className={String(p.id) === open || picked.includes(p.id) ? 'on' : ''} onClick={() => show(p.id)}>
+                      {bulk && <td className="tick" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${p.full_name}`} checked={picked.includes(p.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, p.id] : picked.filter((i) => i !== p.id))} /></td>}
+                      <td><button type="button" className="name">{p.full_name}</button></td>
+                      <td className="mute">{p.login_id}</td>
+                      {isStudent(p)
+                        ? <><td>{p.program.code}{p.section && `-${p.section.name}`}</td><td className="wide-only">{p.batch_year ?? '–'}</td></>
+                        : <><td>{p.program?.code ?? '–'}</td><td className="wide-only">{p.designation ?? '–'}</td></>}
+                      <td>{accountTag(p)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Load>
+        {total > PAGE && (
+          <div className="pages">
+            <Button small icon="left" disabled={page === 0} onClick={() => setPage(page - 1)}>Before</Button>
+            <span className="mute">{page * PAGE + 1} to {Math.min(total, (page + 1) * PAGE)} of {total}</span>
+            <Button small disabled={(page + 1) * PAGE >= total} onClick={() => setPage(page + 1)}>Next</Button>
+          </div>
+        )}
+      </div>
+      {open && <Panel key={open} kind={kind} id={Number(open)} programs={programs} onClose={() => show(null)} onAccount={setAccount} render={panel} />}
+
+      {adding && (
+        <PersonForm kind={kind} person={null} programs={programs} program={program} section={section} onClose={() => setAdding(false)}
+          onSaved={(r) => {
+            const p = 'student' in r ? r.student : r.teacher
+            setAccount({ name: p.full_name, login: p.login_id, password: r.temporary_password, until: r.temporary_password_expires_at })
+            show(p.id)
+          }} />
+      )}
+      {account && <PasswordDialog account={account} onClose={() => setAccount(null)} />}
+      {importing && <ImportPeople kind={kind} onClose={() => setImporting(false)} />}
+    </div>
+  )
+}
+
+// ---------- one person ----------
+function Panel({ kind, id, programs, onClose, onAccount, render }: { kind: Kind; id: number; programs: ProgramOut[]; onClose: () => void; onAccount: (a: Account) => void; render: Props['panel'] }) {
+  const q = useGet<PersonOut>(`/admin/${kind}/${id}`)
+  const confirm = useConfirm()
+  const [edit, setEdit] = useState(false)
+  const again = [`/admin/${kind}`, '/students']
+  const reset = useSave((_: PersonOut) => api<TemporaryPasswordOut>(`/admin/users/${id}/reset-password`, { method: 'POST' }), {
+    again, then: (r, p) => onAccount({ name: p.full_name, login: p.login_id, password: r.temporary_password, until: r.temporary_password_expires_at }),
+  })
+  const active = useSave((on: boolean) => api(`/admin/users/${id}/active`, { method: 'PATCH', json: { is_active: on } }), { again, done: (_, on) => (on ? 'The account is on' : 'The account is off') })
+  const photo = useSave(() => api(`/admin/users/${id}/photo`, { method: 'DELETE' }), { again, done: 'Photo removed' })
+  const remove = useSave(() => api<DeleteResult>(`/admin/${kind}/${id}`, { method: 'DELETE' }), {
+    again, done: (r) => (r.result === 'deleted' ? 'Deleted' : 'This person already has classes or records, so the account was turned off instead'), then: (r) => r.result === 'deleted' && onClose(),
+  })
+  const tools = (p: PersonOut) => (
+    <div className="panel-tools">
+      <Button busy={reset.isPending} onClick={async () => { if (await confirm({ title: 'Reset password?', text: `${p.full_name} is logged out everywhere and gets a new temporary password.`, yes: 'Reset' })) reset.mutate(p) }}>Reset password</Button>
+      <Button onClick={() => setEdit(true)}>Edit details</Button>
+      {p.photo_id && <Button kind="quiet" busy={photo.isPending} onClick={async () => { if (await confirm({ title: 'Remove the photo?', text: 'For example when it is not a picture of this person.', yes: 'Remove', danger: true })) photo.mutate() }}>Remove photo</Button>}
+      {p.is_active
+        ? <Button kind="quiet" busy={active.isPending} onClick={async () => { if (await confirm({ title: `Turn off ${p.full_name}’s account?`, text: 'They can’t log in any more. All records stay, and you can turn it on again.', yes: 'Turn off', danger: true })) active.mutate(false) }}>Turn account off</Button>
+        : <Button kind="main" busy={active.isPending} onClick={() => active.mutate(true)}>Turn account on</Button>}
+      <Button kind="quiet" className="bad-text" busy={remove.isPending} onClick={async () => { if (await confirm({ title: `Delete ${p.full_name}?`, text: 'This can’t be undone. Someone who already has classes or records is not deleted: their account is only turned off.', yes: 'Delete', danger: true })) remove.mutate() }}>Delete</Button>
+    </div>
+  )
+  return (
+    <aside className="panel" aria-label="Details">
+      <Load q={q}>
+        {(p) => (
+          <>
+            <div className="panel-head">
+              <Avatar person={p} size={64} />
+              <div><h2>{p.full_name}</h2><p className="mute">{p.login_id}, {isStudent(p) ? `${p.program.code}${p.section ? ` section ${p.section.name}` : ''}` : (p.program?.code ?? 'all programs')}</p>{!p.is_active && <Tag kind="bad">Account is off</Tag>}</div>
+              <IconButton icon="x" label="Close details" onClick={onClose} />
+            </div>
+            {render(p, tools(p))}
+            {edit && <PersonForm kind={kind} person={p} programs={programs} onClose={() => setEdit(false)} />}
+          </>
+        )}
+      </Load>
+      {q.error && <Button onClick={onClose}>Close</Button>}
+    </aside>
+  )
+}
+
+// ---------- add and edit ----------
+type Created = CreatedStudentOut | CreatedTeacherOut
+function PersonForm({ kind, person, programs, program, section, onClose, onSaved }: { kind: Kind; person: PersonOut | null; programs: ProgramOut[]; program?: string; section?: string; onClose: () => void; onSaved?: (r: Created) => void }) {
+  const s = person && isStudent(person) ? person : null
+  const t = person && !isStudent(person) ? person : null
+  const student = kind === 'students'
+  const [chosen, setChosen] = useState(String(person?.program?.id ?? program ?? ''))
+  const { data: sections = [] } = useGet<SectionOut[]>(student && chosen ? `/admin/programs/${chosen}/sections` : null)
+  const usable = programs.filter((p) => p.is_active || p.id === person?.program?.id)
+  const save = useSave((v: Values) => {
+    const json = student
+      ? { student_no: v.no, full_name: v.name, program_id: Number(chosen), section_id: numOrNull(v.section), batch_year: numOrNull(v.batch), email: orNull(v.email), phone: orNull(v.phone), date_of_birth: orNull(v.birth), guardian_name: orNull(v.guardian), guardian_phone: orNull(v.guardian_phone), address: orNull(v.address) }
+      : { employee_no: v.no, full_name: v.name, program_id: numOrNull(chosen), designation: orNull(v.position), email: orNull(v.email), phone: orNull(v.phone) }
+    return api<Created>(person ? `/admin/${kind}/${person.id}` : `/admin/${kind}`, { method: person ? 'PUT' : 'POST', json })
+  }, { again: [`/admin/${kind}`, '/students'], quiet: true, done: person ? 'Saved' : undefined })
+  const fields: FieldSpec[] = [
+    { name: 'no', label: student ? 'Student ID' : 'Staff ID', required: true, maxLength: 50, value: s?.student_no ?? t?.employee_no, half: true, hint: 'This is also the login ID' },
+    { name: 'name', label: 'Full name', required: true, maxLength: 150, value: person?.full_name, half: true },
+    ...(student ? [
+      { name: 'section', label: 'Section', type: 'select', value: s?.section?.id ?? section, half: true, options: [['', chosen ? 'No section yet' : 'Choose the program first'], ...sections.filter((x) => x.is_active || x.id === s?.section?.id).map((x) => [x.id, `${x.name}${x.batch_year ? ` (${x.batch_year})` : ''}`])] },
+      { name: 'batch', label: 'Batch year', type: 'number', value: s?.batch_year, half: true, step: 1, min: 1990, max: 2100 },
+    ] as FieldSpec[] : [{ name: 'position', label: 'Position', value: t?.designation, maxLength: 100, half: true, hint: 'For example: Lecturer' } as FieldSpec]),
+    { name: 'phone', label: 'Phone', type: 'tel', value: person?.phone, maxLength: 30, half: true },
+    { name: 'email', label: 'Email', type: 'email', value: person?.email, half: true },
+    ...(student ? [
+      { name: 'birth', label: 'Date of birth', type: 'date', value: s?.date_of_birth, half: true },
+      { name: 'guardian', label: 'Guardian', value: s?.guardian_name, maxLength: 150, half: true },
+      { name: 'guardian_phone', label: 'Guardian phone', type: 'tel', value: s?.guardian_phone, maxLength: 30, half: true },
+      { name: 'address', label: 'Address', value: s?.address, maxLength: 255, half: true },
+    ] as FieldSpec[] : []),
+  ]
+  return (
+    <FormDialog title={person ? `Edit ${person.full_name}` : `Add ${ONE[kind]}`} save={person ? 'Save' : 'Add'} fields={fields} onClose={onClose}
+      onSave={async (v) => { const r = await save.mutateAsync(v); onSaved?.(r) }}
+      before={
+        <div className="field">
+          <label htmlFor="program">Program</label>
+          <select id="program" required={student} value={chosen} onChange={(e) => setChosen(e.target.value)}>
+            <option value="">{student ? 'Choose a program' : 'No single program'}</option>
+            {usable.map((p) => <option key={p.id} value={p.id}>{p.code}, {p.name}</option>)}
+          </select>
+        </div>
+      } />
+  )
+}
+
+// ---------- import ----------
+function ImportPeople({ kind, onClose }: { kind: Kind; onClose: () => void }) {
+  const student = kind === 'students'
+  const done = useSave(async () => {}, { again: [`/admin/${kind}`] })
+  const accounts = (people: ImportedUser[]) => people.map((p) => ({ name: p.full_name, login: p.login_id, password: p.temporary_password ?? '', until: p.temporary_password_expires_at! }))
+  return (
+    <ImportDialog<ImportResult> title={`Import ${kind}`} path={`/admin/${kind}/import`} onClose={onClose} onDone={() => done.mutate()}
+      columns={student ? 'student_no, full_name, email, phone, program_code, section_name, batch_year' : 'employee_no, full_name, email, phone, program_code, designation'}
+      example={student ? '115472, Asha Rai, , , BIT, N, 2026' : 'T001, Sita Sharma, , , BIT, Lecturer'}
+      help={<p>One row per {ONE[kind]}, up to 1000 rows. The ID, name and program are needed, the rest can be empty. Names like “Roll No” or “Student Name” work too. If one row is wrong, nobody is added and you see every problem.</p>}
+      preview={(r) => <><p><b>{many(r.created.length, ONE[kind])} will be added</b></p><People list={r.created} /></>}
+      result={(r) => (
+        <>
+          <p><b>{many(r.created.length, ONE[kind])} added.</b></p>
+          <Note kind="warn">Save the Excel file now: it has each person’s temporary password, and the passwords can’t be shown again.</Note>
+          <Button kind="main" icon="save" onClick={() => saveAccounts(accounts(r.created), kind)}>Save the Excel file</Button>
+          <People list={r.created} />
+        </>
+      )} />
+  )
+}
+const People = ({ list }: { list: ImportedUser[] }) => (
+  <div className="scroll short"><table className="table"><tbody>{list.map((p) => <tr key={p.login_id}><td>{p.full_name}</td><td className="mute">{p.login_id}</td>{p.temporary_password && <td><code>{p.temporary_password}</code></td>}</tr>)}</tbody></table></div>
+)

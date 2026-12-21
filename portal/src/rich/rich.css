@@ -1,0 +1,58 @@
+/* The fonts of Word's families. Microsoft's own files may not be put on a website; if this computer has them they
+   are used, otherwise these free ones with the same letter widths (licences in mobile/assets/answer_fonts). */
+@font-face { font-family: 'Times New Roman'; font-weight: 400; font-style: normal; font-display: swap; src: local('Times New Roman'), url('../../../mobile/assets/answer_fonts/Tinos-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Times New Roman'; font-weight: 700; font-style: normal; font-display: swap; src: local('Times New Roman Bold'), url('../../../mobile/assets/answer_fonts/Tinos-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Times New Roman'; font-weight: 400; font-style: italic; font-display: swap; src: local('Times New Roman Italic'), url('../../../mobile/assets/answer_fonts/Tinos-Italic.ttf') format('truetype'); }
+@font-face { font-family: 'Times New Roman'; font-weight: 700; font-style: italic; font-display: swap; src: local('Times New Roman Bold Italic'), url('../../../mobile/assets/answer_fonts/Tinos-BoldItalic.ttf') format('truetype'); }
+@font-face { font-family: 'Arial'; font-weight: 400; font-style: normal; font-display: swap; src: local('Arial'), url('../../../mobile/assets/answer_fonts/Arimo-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Arial'; font-weight: 700; font-style: normal; font-display: swap; src: local('Arial Bold'), url('../../../mobile/assets/answer_fonts/Arimo-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Arial'; font-weight: 400; font-style: italic; font-display: swap; src: local('Arial Italic'), url('../../../mobile/assets/answer_fonts/Arimo-Italic.ttf') format('truetype'); }
+@font-face { font-family: 'Arial'; font-weight: 700; font-style: italic; font-display: swap; src: local('Arial Bold Italic'), url('../../../mobile/assets/answer_fonts/Arimo-BoldItalic.ttf') format('truetype'); }
+@font-face { font-family: 'Calibri'; font-weight: 400; font-style: normal; font-display: swap; src: local('Calibri'), url('../../../mobile/assets/answer_fonts/Carlito-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Calibri'; font-weight: 700; font-style: normal; font-display: swap; src: local('Calibri Bold'), url('../../../mobile/assets/answer_fonts/Carlito-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Calibri'; font-weight: 400; font-style: italic; font-display: swap; src: local('Calibri Italic'), url('../../../mobile/assets/answer_fonts/Carlito-Italic.ttf') format('truetype'); }
+@font-face { font-family: 'Calibri'; font-weight: 700; font-style: italic; font-display: swap; src: local('Calibri Bold Italic'), url('../../../mobile/assets/answer_fonts/Carlito-BoldItalic.ttf') format('truetype'); }
+@font-face { font-family: 'Cambria'; font-weight: 400; font-style: normal; font-display: swap; src: local('Cambria'), url('../../../mobile/assets/answer_fonts/Caladea-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Cambria'; font-weight: 700; font-style: normal; font-display: swap; src: local('Cambria Bold'), url('../../../mobile/assets/answer_fonts/Caladea-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Cambria'; font-weight: 400; font-style: italic; font-display: swap; src: local('Cambria Italic'), url('../../../mobile/assets/answer_fonts/Caladea-Italic.ttf') format('truetype'); }
+@font-face { font-family: 'Cambria'; font-weight: 700; font-style: italic; font-display: swap; src: local('Cambria Bold Italic'), url('../../../mobile/assets/answer_fonts/Caladea-BoldItalic.ttf') format('truetype'); }
+@font-face { font-family: 'Georgia'; font-weight: 400; font-style: normal; font-display: swap; src: local('Georgia'), url('../../../mobile/assets/answer_fonts/Gelasio-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Georgia'; font-weight: 700; font-style: normal; font-display: swap; src: local('Georgia Bold'), url('../../../mobile/assets/answer_fonts/Gelasio-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Georgia'; font-weight: 400; font-style: italic; font-display: swap; src: local('Georgia Italic'), url('../../../mobile/assets/answer_fonts/Gelasio-Italic.ttf') format('truetype'); }
+@font-face { font-family: 'Georgia'; font-weight: 700; font-style: italic; font-display: swap; src: local('Georgia Bold Italic'), url('../../../mobile/assets/answer_fonts/Gelasio-BoldItalic.ttf') format('truetype'); }
+@font-face { font-family: 'Courier New'; font-weight: 400; font-style: normal; font-display: swap; src: local('Courier New'), url('../../../mobile/assets/answer_fonts/Cousine-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Courier New'; font-weight: 700; font-style: normal; font-display: swap; src: local('Courier New Bold'), url('../../../mobile/assets/answer_fonts/Cousine-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Courier New'; font-weight: 400; font-style: italic; font-display: swap; src: local('Courier New Italic'), url('../../../mobile/assets/answer_fonts/Cousine-Italic.ttf') format('truetype'); }
+@font-face { font-family: 'Courier New'; font-weight: 700; font-style: italic; font-display: swap; src: local('Courier New Bold Italic'), url('../../../mobile/assets/answer_fonts/Cousine-BoldItalic.ttf') format('truetype'); }
+
+.answer { font-size: 12pt; line-height: 1.45; overflow-wrap: anywhere; }
+.answer.plain { white-space: pre-wrap; }
+.answer p { margin: 0; white-space: pre-wrap; }
+.answer .h1, .ql-editor h1 { font-size: 18pt; font-weight: 700; line-height: 1.3; }
+.answer .h2, .ql-editor h2 { font-size: 15pt; font-weight: 700; line-height: 1.3; }
+.answer .h3, .ql-editor h3 { font-size: 13pt; font-weight: 700; line-height: 1.3; }
+.answer .marker { display: inline-block; width: 26px; margin-left: -32px; margin-right: 6px; text-align: right; text-indent: 0; }
+
+.rich { border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; }
+.rich:focus-within { border-color: var(--c); box-shadow: 0 0 0 3px var(--tint-strong); }
+.rich-bar { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); background: var(--soft); border-radius: 6px 6px 0 0; position: sticky; top: var(--top); z-index: 3; }
+.rich-bar select { height: 34px; border: 1px solid var(--line); border-radius: 5px; background: #fff; padding: 0 6px; font-size: 14.5px; max-width: 160px; }
+.rich-bar > button { min-width: 34px; height: 34px; padding: 0 8px; border: 1px solid transparent; border-radius: 5px; background: none; font-size: 15px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.rich-bar > button:hover { background: #fff; border-color: var(--line); }
+.rich-bar > button.on { background: var(--c); color: #fff; }
+.rich-bar .gap { width: 1px; margin: 4px 4px; background: var(--line); }
+.rich-bar label.color { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 34px; padding: 0 6px; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.rich-bar label.color input { width: 22px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; }
+.rich .ql-container { font: inherit; height: auto; }
+.rich .ql-editor { min-height: 340px; max-width: 816px; margin: 0 auto; padding: 32px 40px; font-size: 12pt; line-height: 1.45; overflow: visible; }
+.rich .ql-editor p[data-first-line] { text-indent: 48px; }
+.rich .ql-editor p[data-hanging] { padding-left: 48px; text-indent: -48px; }
+.rich .ql-editor .ql-indent-1:not(li) { padding-left: 48px; } .rich .ql-editor p[data-hanging].ql-indent-1 { padding-left: 96px; }
+.rich .ql-editor .ql-indent-2:not(li) { padding-left: 96px; } .rich .ql-editor p[data-hanging].ql-indent-2 { padding-left: 144px; }
+.rich .ql-editor .ql-indent-3:not(li) { padding-left: 144px; } .rich .ql-editor p[data-hanging].ql-indent-3 { padding-left: 192px; }
+.rich .ql-editor .ql-indent-4:not(li) { padding-left: 192px; } .rich .ql-editor p[data-hanging].ql-indent-4 { padding-left: 240px; }
+.rich .ql-editor .ql-indent-5:not(li) { padding-left: 240px; } .rich .ql-editor p[data-hanging].ql-indent-5 { padding-left: 288px; }
+.rich .ql-editor .ql-indent-6:not(li) { padding-left: 288px; } .rich .ql-editor p[data-hanging].ql-indent-6 { padding-left: 336px; }
+.rich .ql-editor .ql-indent-7:not(li) { padding-left: 336px; } .rich .ql-editor p[data-hanging].ql-indent-7 { padding-left: 384px; }
+.rich .ql-editor .ql-indent-8:not(li) { padding-left: 384px; } .rich .ql-editor p[data-hanging].ql-indent-8 { padding-left: 432px; }
+@media (max-width: 700px) { .rich .ql-editor { padding: 18px 16px; min-height: 260px; } }
