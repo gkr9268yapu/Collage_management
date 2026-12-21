@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/push.dart';
+import '../../core/theme.dart' show ThemeButton;
 import '../../data/notification_models.dart';
 import '../../data/notification_repository.dart';
 import '../admin/admin_common.dart' show showError;
@@ -106,7 +107,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       if (here && !_loading && (now.value ?? 0) > (before?.value ?? 0)) _load();
     });
     return Scaffold(
-      appBar: AppBar(title: const Text('Notifications')),
+      appBar: AppBar(title: const Text('Notifications'), actions: const [ThemeButton(), SizedBox(width: 8)]),
       body: RefreshIndicator(onRefresh: _load, child: _body(context)),
       bottomNavigationBar: const HomeNavBar(current: NavTab.bell),
     );

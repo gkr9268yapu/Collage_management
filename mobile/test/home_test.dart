@@ -43,8 +43,6 @@ FakeServer serverFor(Role role, Map<String, dynamic> card) => FakeServer()
 
 Finder text(String t) => find.text(t);
 
-Finder menuList() => find.descendant(of: find.byKey(const Key('home_menu')), matching: find.byType(Scrollable)).first;
-
 void main() {
   group('student card', () {
     testWidgets('DQs and Assignments pages with SUBMIT; due within 24 hours is red', (tester) async {
@@ -157,31 +155,69 @@ void main() {
   });
 
   group('menu and bottom bar', () {
-    testWidgets('☰ lists every feature, switches dark mode and opens pages', (tester) async {
+    testWidgets('☰ lists every feature, with Settings always at the bottom left', (tester) async {
       await pumpApp(tester, saved: sessionFor(Role.student), server: serverFor(Role.student, {}));
       await tap(tester, 'menu_button');
-      expect(find.byKey(const Key('home_menu')), findsOneWidget);
       expect(text('Asha Rai'), findsOneWidget);
       for (final key in ['attendances', 'assignments', 'grade', 'course', 'announcement', 'teachers']) {
         expect(find.byKey(Key('menu_$key')), findsOneWidget, reason: key);
       }
-      await tap(tester, 'menu_dark_mode');
-      expect(Theme.of(tester.element(find.byKey(const Key('home_menu')))).brightness, Brightness.dark);
-
-      await tester.scrollUntilVisible(find.byKey(const Key('menu_profile')), 100, scrollable: menuList());
-      await tap(tester, 'menu_profile');
+      final menu = tester.getRect(find.byKey(const Key('home_menu')));
+      final settings = tester.getRect(find.byKey(const Key('menu_settings')));
+      expect(settings.bottom, menu.bottom);
+      expect(settings.left, menu.left);
+      await tap(tester, 'menu_settings');
       expect(find.byKey(const Key('home_menu')), findsNothing); // the menu closed
+      await tap(tester, 'settings_profile');
       expect(find.byKey(const Key('role_chip')), findsOneWidget); // the profile page
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('settings_list')), findsOneWidget); // Back returns to Settings
     });
 
-    testWidgets('log out from the menu asks first', (tester) async {
+    testWidgets('settings: light, dark or the same as the phone, remembered', (tester) async {
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      final app = await pumpApp(tester, saved: sessionFor(Role.student), server: serverFor(Role.student, {}));
+      await tap(tester, 'menu_button');
+      await tap(tester, 'menu_settings');
+      Brightness look() => Theme.of(tester.element(find.byKey(const Key('settings_list')))).brightness;
+      Future<void> choose(String name) async {
+        await tester.tap(text(name));
+        await tester.pumpAndSettle();
+      }
+
+      await choose('Dark');
+      expect(look(), Brightness.dark);
+      expect(app.prefs.getString('theme_mode'), 'dark');
+      await choose('Phone');
+      expect(look(), Brightness.light);
+      expect(app.prefs.getString('theme_mode'), 'system');
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark; // the phone turns dark
+      await tester.pumpAndSettle();
+      expect(look(), Brightness.dark);
+      expect(find.byKey(const Key('settings_attendance')), findsNothing); // the college's rules: admin only
+    });
+
+    testWidgets('settings: the admin also finds the college rules', (tester) async {
+      await pumpApp(tester, saved: sessionFor(Role.admin), server: serverFor(Role.admin, {}));
+      await tap(tester, 'menu_button');
+      await tap(tester, 'menu_settings');
+      final list = find.descendant(of: find.byKey(const Key('settings_list')), matching: find.byType(Scrollable)).first;
+      for (final key in ['settings_attendance', 'settings_grades']) {
+        await tester.scrollUntilVisible(find.byKey(Key(key)), 100, scrollable: list);
+      }
+    });
+
+    testWidgets('log out from Settings asks first', (tester) async {
       final server = serverFor(Role.student, {})..on('POST', '/auth/logout', (_) => (204, null));
       final app = await pumpApp(tester, saved: sessionFor(Role.student), server: server);
       await tap(tester, 'menu_button');
-      await tester.scrollUntilVisible(find.byKey(const Key('menu_logout')), 100, scrollable: menuList());
-      await tester.ensureVisible(find.byKey(const Key('menu_logout'))); // fully on screen, not just its top edge
+      await tap(tester, 'menu_settings');
+      final list = find.descendant(of: find.byKey(const Key('settings_list')), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.byKey(const Key('settings_logout')), 100, scrollable: list);
+      await tester.ensureVisible(find.byKey(const Key('settings_logout'))); // fully on screen, not just its top edge
       await tester.pumpAndSettle();
-      await tap(tester, 'menu_logout');
+      await tap(tester, 'settings_logout');
       await tap(tester, 'confirm_logout');
       expect(find.byKey(const Key('login_button')), findsOneWidget);
       expect(app.store.session, isNull);
@@ -198,6 +234,8 @@ void main() {
       await tester.pumpAndSettle();
       await tap(tester, 'nav_bell');
       expect(text('Notifications'), findsOneWidget);
+      await tap(tester, 'theme_toggle'); // light and dark, also on the bell's page
+      expect(Theme.of(tester.element(text('Notifications'))).brightness, Brightness.dark);
       expect(find.byKey(const Key('no_notifications')), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();

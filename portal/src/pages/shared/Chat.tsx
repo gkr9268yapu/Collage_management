@@ -22,7 +22,7 @@ export function ChatPage() {
   const title = me.role === 'student' ? 'Class chats' : 'Announcements'
   return (
     <div className={id ? 'chat-page open' : 'chat-page'}>
-      <PageHead title={title}>{me.role === 'student' && <SessionPicker />}</PageHead>
+      <PageHead title={title}><SessionPicker /></PageHead>
       <Load q={chats}>
         {(all) => {
           const list = all.filter((c) => `${c.offering.subject.name} ${c.offering.subject.code} ${c.offering.section.name}`.toLowerCase().includes(find.toLowerCase()))

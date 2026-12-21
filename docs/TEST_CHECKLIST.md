@@ -87,6 +87,10 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Post it: a classmate (after posting) and the teacher see the format; an old answer still shows.
 - [ ] Change the answer: the box opens with the format.
 
+## Settings and dark mode (app)
+- [ ] ☰: Settings is always at the bottom left; Light, Dark and Phone work and are remembered
+- [ ] The moon/sun is at the top of Home and of Notifications
+
 ## Files inside the app
 - [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.
@@ -99,6 +103,9 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Teacher: take attendance, edit a day, publish an assignment, mark an answer, publish grades, send a file in the chat
 - [ ] Admin: find a student, add one, import an Excel file, reset a password, add a class, change a setting
 - [ ] A student who types the address of an admin page gets "not for your account"
+- [ ] The moon/sun beside the bell: every page is readable in dark, also after a reload; a student's answer stays a white page
+- [ ] Settings in the bottom-left corner (on a phone: tap your picture): look, profile, password, pop-ups, log out; admin: College settings
+- [ ] Teacher and admin: choose another session at the top of Attendance, Assignments, Grades, Courses and Announcements
 - [ ] On a phone: the menu opens, tables scroll sideways, nothing is cut off
 
 ## A new college (before handing it over)

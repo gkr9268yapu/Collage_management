@@ -33,17 +33,17 @@
 .answer .h3, .ql-editor h3 { font-size: 13pt; font-weight: 700; line-height: 1.3; }
 .answer .marker { display: inline-block; width: 26px; margin-left: -32px; margin-right: 6px; text-align: right; text-indent: 0; }
 
-.rich { border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; }
-.rich:focus-within { border-color: var(--c); box-shadow: 0 0 0 3px var(--tint-strong); }
+.rich { border: 1px solid var(--line-strong); border-radius: 6px; background: var(--page); }
+.rich:focus-within { border-color: var(--link); box-shadow: 0 0 0 3px var(--tint-strong); }
 .rich-bar { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); background: var(--soft); border-radius: 6px 6px 0 0; position: sticky; top: var(--top); z-index: 3; }
-.rich-bar select { height: 34px; border: 1px solid var(--line); border-radius: 5px; background: #fff; padding: 0 6px; font-size: 14.5px; max-width: 160px; }
+.rich-bar select { height: 34px; border: 1px solid var(--line); border-radius: 5px; background: var(--page); padding: 0 6px; font-size: 14.5px; max-width: 160px; }
 .rich-bar > button { min-width: 34px; height: 34px; padding: 0 8px; border: 1px solid transparent; border-radius: 5px; background: none; font-size: 15px; font-weight: 600; color: var(--ink); cursor: pointer; }
-.rich-bar > button:hover { background: #fff; border-color: var(--line); }
-.rich-bar > button.on { background: var(--c); color: #fff; }
+.rich-bar > button:hover { background: var(--page); border-color: var(--line); }
+.rich-bar > button.on { background: var(--fill); color: #fff; }
 .rich-bar .gap { width: 1px; margin: 4px 4px; background: var(--line); }
 .rich-bar label.color { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 34px; padding: 0 6px; font-size: 14.5px; font-weight: 600; cursor: pointer; }
 .rich-bar label.color input { width: 22px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; }
-.rich .ql-container { font: inherit; height: auto; }
+.rich .ql-container { background: var(--page); font: inherit; height: auto; }
 .rich .ql-editor { min-height: 340px; max-width: 816px; margin: 0 auto; padding: 32px 40px; font-size: 12pt; line-height: 1.45; overflow: visible; }
 .rich .ql-editor p[data-first-line] { text-indent: 48px; }
 .rich .ql-editor p[data-hanging] { padding-left: 48px; text-indent: -48px; }

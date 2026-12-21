@@ -100,7 +100,7 @@ function Answer({ a, row, again, onNext, onBack }: { a: AssignmentOut; row: Rost
   const inPortal = row.submission_id !== null && !r.outside_app
   const sub = useGet<SubmissionOut>(inPortal ? `/submissions/${row.submission_id}` : null)
   useEffect(() => top.current?.scrollIntoView?.({ block: 'nearest' }), [])
-  const state = !inPortal ? (r.outside_app ? 'Marked for work outside the app' : 'Nothing handed in') : `Handed in ${ago(r.submitted_at!)}${r.late_days ? `, ${many(r.late_days, 'day')} late` : ''}`
+  const state = !inPortal ? (r.outside_app ? 'Marked for work outside the app' : 'Nothing handed in') : `Handed in ${whenIn(r.submitted_at!)}${r.late_days ? `, ${many(r.late_days, 'day')} late` : ''}`
   return (
     <div ref={top}>
       <div className="answer-head">

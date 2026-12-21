@@ -65,17 +65,40 @@ final sharedPreferencesProvider = Provider<SharedPreferences>(
   (ref) => throw UnimplementedError('sharedPreferencesProvider must be overridden in main()'),
 );
 
-/// Light or dark mode, remembered between app starts.
+/// Light, dark or the same as the phone; remembered between app starts. Light until the person chooses.
 class ThemeModeController extends Notifier<ThemeMode> {
   static const _key = 'theme_mode';
 
   @override
-  ThemeMode build() => ref.read(sharedPreferencesProvider).getString(_key) == 'dark' ? ThemeMode.dark : ThemeMode.light;
+  ThemeMode build() {
+    final saved = ref.read(sharedPreferencesProvider).getString(_key);
+    return ThemeMode.values.firstWhere((m) => m.name == saved, orElse: () => ThemeMode.light);
+  }
 
-  void toggle() {
-    state = state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-    ref.read(sharedPreferencesProvider).setString(_key, state == ThemeMode.dark ? 'dark' : 'light');
+  void set(ThemeMode mode) {
+    state = mode;
+    ref.read(sharedPreferencesProvider).setString(_key, mode.name);
   }
 }
 
 final themeModeProvider = NotifierProvider<ThemeModeController, ThemeMode>(ThemeModeController.new);
+
+/// Sun or moon: one tap changes between light and dark (Home's top bar and the bell's page).
+class ThemeButton extends ConsumerWidget {
+  const ThemeButton({super.key, this.color, this.size});
+
+  final Color? color;
+  final double? size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final dark = Theme.of(context).brightness == Brightness.dark; // what is on screen, also for "same as the phone"
+    return IconButton(
+      key: const Key('theme_toggle'),
+      tooltip: dark ? 'Switch to light mode' : 'Switch to dark mode',
+      iconSize: size,
+      icon: Icon(dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, color: color),
+      onPressed: () => ref.read(themeModeProvider.notifier).set(dark ? ThemeMode.light : ThemeMode.dark),
+    );
+  }
+}

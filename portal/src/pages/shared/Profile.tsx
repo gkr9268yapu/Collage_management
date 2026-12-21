@@ -9,7 +9,6 @@ import { useConfirm, useToast } from '../../ui/feedback'
 import { FormDialog, orNull } from '../../ui/form'
 import { Avatar, Back, Button, FileButton, PageHead } from '../../ui/kit'
 import { PasswordForm } from '../Login'
-import { PhoneNotices } from './Notifications'
 
 export function Facts({ rows }: { rows: [string, string | number | null | undefined][] }) {
   return (
@@ -79,7 +78,6 @@ export function ProfilePage() {
             <p className="mute">Something wrong here? The college office can correct it.</p>
           </section>
         )}
-        {me.role !== 'admin' && <PhoneNotices />}
       </div>
       {edit && (
         <FormDialog title="Edit contact" onClose={() => setEdit(false)}

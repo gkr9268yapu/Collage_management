@@ -5,6 +5,7 @@ import { SessionsProvider } from './lib/sessions'
 import { FirstPasswordPage, LoginPage } from './pages/Login'
 import { NotificationsPage } from './pages/shared/Notifications'
 import { PasswordPage, ProfilePage } from './pages/shared/Profile'
+import { CollegeSettingsPage, SettingsPage } from './pages/shared/Settings'
 import { SearchPage } from './pages/shared/Search'
 import { Shell } from './shell/Shell'
 import { Button, Empty, LinkButton } from './ui/kit'
@@ -31,6 +32,8 @@ export function App() {
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="profile/password" element={<PasswordPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="settings/college" element={<Suspense fallback={null}><CollegeSettingsPage /></Suspense>} />
           <Route path="*" element={<Suspense fallback={<div className="loading"><i /><i /><i /></div>}><Pages /></Suspense>} />
         </Route>
       </Routes>

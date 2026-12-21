@@ -34,6 +34,7 @@ import '../features/home/coming_soon_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/notifications/notification_settings_screen.dart';
 import '../features/profile/edit_profile_screen.dart';
+import '../features/profile/settings_screen.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/search/my_teachers_screen.dart';
 import '../features/search/search_screen.dart';
@@ -173,6 +174,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/my-teachers', builder: (_, _) => const MyTeachersScreen()),
       GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
+      GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(path: '/settings/notifications', builder: (_, _) => const NotificationSettingsScreen()),
       GoRoute(path: '/profile/password', builder: (_, _) => const ChangePasswordScreen()),
       GoRoute(path: '/profile/edit', builder: (_, _) => const EditProfileScreen()),

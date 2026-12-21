@@ -5,7 +5,7 @@ import { useBrand } from '../lib/brand'
 import { api, query, type ApiError } from '../lib/api'
 import { keyOf, useGet } from '../lib/data'
 import { useAuth, useMe } from '../lib/session'
-import { SessionPicker } from '../lib/sessions'
+import { setLook, useDark } from '../lib/theme'
 import type { ChatOut, NotificationsOut, SearchOut, UnreadOut } from '../lib/types'
 import { useToast } from '../ui/feedback'
 import { Icon, type IconName } from '../ui/icons'
@@ -42,15 +42,15 @@ export const MENUS: Record<string, Item[]> = {
     { to: '/work', icon: 'doc', label: 'Assignments', on: /\/work/ },
     { to: '/grades', icon: 'chart', label: 'Grades', on: /\/grades/ },
     { to: '/chats', icon: 'chat', label: 'Announcements', on: CHAT },
-    { to: '/settings', icon: 'gear', label: 'College settings' },
   ],
 }
 export const ROLE: Record<string, string> = { student: 'Student', teacher: 'Teacher', admin: 'Admin' }
 
-export function Logo({ height = 34, light }: { height?: number; light?: boolean }) {
+export function Logo({ height = 34, light, paper }: { height?: number; light?: boolean; paper?: boolean }) {
   const b = useBrand()
-  const src = light ? b.logo_light : b.logo
-  return src ? <img className="logo" src={src} alt={b.short_name} style={{ height }} /> : <b className="logo-text" style={{ fontSize: height * 0.8 }}>{b.short_name}</b>
+  const dark = useDark() && !paper
+  const src = light || dark ? (b.logo_light ?? (light ? null : b.logo)) : b.logo
+  return src ? <img className={dark && !b.logo_light ? 'logo on-white' : 'logo'} src={src} alt={b.short_name} style={{ height }} /> : <b className="logo-text" style={{ fontSize: height * 0.8 }}>{b.short_name}</b>
 }
 
 /** Students: a narrow bar of icons (at the bottom on phones). Teachers and admins: the side menu. */
@@ -79,6 +79,13 @@ export function Shell() {
     )
   })
 
+  const inSettings = pathname.startsWith('/settings')
+  const settings = (
+    <Link to="/settings" className={inSettings ? 'corner on' : 'corner'} aria-current={inSettings ? 'page' : undefined}>
+      <Icon name="gear" size={student ? 23 : 21} /><span>Settings</span>
+    </Link>
+  )
+
   return (
     <div className={student ? 'shell student' : 'shell'}>
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); main.current?.focus() }}>Skip to the page</a>
@@ -86,12 +93,13 @@ export function Shell() {
         <nav className="rail" aria-label="Main menu">
           <Link to="/" className="rail-logo"><Logo height={27} /></Link>
           {links}
+          {settings}
         </nav>
       ) : (
         <>
           <nav className={menu ? 'side open' : 'side'} aria-label="Main menu">
             <div className="side-links">{links}</div>
-            <SessionPicker dark />
+            <div className="side-links end">{settings}</div>
           </nav>
           {menu && <div className="shade" onClick={() => setMenu(false)} />}
         </>
@@ -103,6 +111,7 @@ export function Shell() {
           {!student && <span>Portal</span>}
         </Link>
         <TopSearch />
+        <LookButton />
         <Bell />
         <Account />
       </div>
@@ -171,6 +180,12 @@ function TopSearch() {
   )
 }
 
+/** Sun or moon, next to the bell: one click changes between light and dark. */
+function LookButton() {
+  const dark = useDark()
+  return <IconButton icon={dark ? 'sun' : 'moon'} className="look-btn" label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setLook(dark ? 'light' : 'dark')} />
+}
+
 function Bell() {
   const [open, setOpen] = useState(false)
   const cache = useQueryClient()
@@ -219,6 +234,7 @@ function Account() {
         <div className="pop menu" onClick={() => setOpen(false)}>
           <Link to="/profile"><Icon name="user" />My profile</Link>
           <Link to="/profile/password"><Icon name="lock" />Change password</Link>
+          <Link to="/settings"><Icon name="gear" />Settings</Link>
           <button type="button" onClick={() => logout().catch((e: ApiError) => toast(e.message, 'bad'))}><Icon name="logout" />Log out</button>
         </div>
       )}

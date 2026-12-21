@@ -246,9 +246,8 @@ void main() {
         ..on('PUT', '/me/notification-settings', (r) => (200, {'messages': false, 'work': true, 'grades': true}));
       await pumpApp(tester, saved: sessionFor(role), server: server);
       await tap(tester, 'menu_button');
-      final menu = find.descendant(of: find.byKey(const Key('home_menu')), matching: find.byType(Scrollable)).first;
-      await tester.scrollUntilVisible(find.byKey(const Key('menu_notification_settings')), 100, scrollable: menu);
-      await tap(tester, 'menu_notification_settings');
+      await tap(tester, 'menu_settings');
+      await tap(tester, 'settings_notifications');
       return server;
     }
 

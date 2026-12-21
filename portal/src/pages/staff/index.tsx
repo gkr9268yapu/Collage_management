@@ -15,7 +15,6 @@ const StudentsPage = lazy(() => import('../admin/Students'))
 const TeachersPage = lazy(() => import('../admin/Teachers'))
 const CoursesPage = lazy(() => import('../admin/Courses'))
 const ProgramPage = lazy(() => import('../admin/Program'))
-const SettingsPage = lazy(() => import('../admin/Settings'))
 
 export default function StaffPages() {
   const admin = useMe().role === 'admin'
@@ -43,7 +42,6 @@ export default function StaffPages() {
           <Route path="teachers" element={<TeachersPage />} />
           <Route path="courses" element={<CoursesPage />} />
           <Route path="courses/programs/:id" element={<ProgramPage />} />
-          <Route path="settings" element={<SettingsPage />} />
         </>
       ) : (
         <Route path="courses" element={<ClassListPage title="My courses" part="" />} />

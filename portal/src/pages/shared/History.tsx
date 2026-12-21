@@ -11,7 +11,7 @@ export function History({ h, brief }: { h: HistoryOut; brief?: boolean }) {
       <div className="gpa">
         <p className="big">{h.gpa === null ? 'No GPA yet' : `${h.gpa.toFixed(2)} GPA`}{h.letter && <span className="tag">{h.letter}</span>}</p>
         <p className="mute">{num(h.credits)}{h.program.total_credits !== null && ` of ${num(h.program.total_credits)}`} credits, {h.program.name}{h.program.started && !brief && `. Started ${fullDate(h.program.started)}`}</p>
-        {h.program.total_credits !== null && <Bar percent={(h.credits / h.program.total_credits) * 100} color="var(--c)" />}
+        {h.program.total_credits !== null && <Bar percent={(h.credits / h.program.total_credits) * 100} color="var(--link)" />}
       </div>
       {h.credits_missing && <Note>Courses without credits are not in the GPA. The college office can add the credits.</Note>}
       {h.sessions.length === 0 && <Empty>No sessions yet.</Empty>}

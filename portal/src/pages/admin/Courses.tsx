@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, query } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
 import { fullDate, many, num } from '../../lib/format'
-import { useSessions } from '../../lib/sessions'
+import { SessionPicker, useSessions } from '../../lib/sessions'
 import type { AcademicSessionOut, OfferingOut, ProgramOut, SectionOut, SubjectOut, TimetableResultOut } from '../../lib/types'
 import { useConfirm } from '../../ui/feedback'
 import { FormDialog, numOrNull, orNull } from '../../ui/form'
@@ -20,6 +20,7 @@ export default function CoursesPage() {
   return (
     <>
       <PageHead title="Courses">
+        {tab === 'classes' && <SessionPicker />}
         {tab === 'classes' && <Button icon="up" onClick={() => setOpen('import')}>Import timetable</Button>}
         <Button kind="main" icon="plus" onClick={() => setOpen('add')}>{{ classes: 'Add class', programs: 'Add program', sessions: 'Add session' }[tab]}</Button>
       </PageHead>

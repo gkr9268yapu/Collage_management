@@ -27,11 +27,11 @@ export function weekOf(s: { start_date: string; end_date: string; weeks: number 
   return week < 1 || now.getTime() > toDay(s.end_date).getTime() + 86_400_000 ? null : Math.min(week, s.weeks)
 }
 
-export function SessionPicker({ dark }: { dark?: boolean }) {
+export function SessionPicker() {
   const { sessions, chosen, choose } = useSessions()
   if (!sessions.length) return null
   return (
-    <label className={dark ? 'session dark' : 'session'}>
+    <label className="session">
       <span>Session</span>
       <select value={chosen?.id ?? ''} onChange={(e) => choose(Number(e.target.value))}>
         {!chosen && <option value="">No current session</option>}

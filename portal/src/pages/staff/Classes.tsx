@@ -4,7 +4,7 @@ import { query } from '../../lib/api'
 import { useGet } from '../../lib/data'
 import { many, num, sectionName } from '../../lib/format'
 import { useMe } from '../../lib/session'
-import { useSessions } from '../../lib/sessions'
+import { SessionPicker, useSessions } from '../../lib/sessions'
 import type { HomeOut, OfferingOut, SummaryOut } from '../../lib/types'
 import { Back, Empty, Filter, LinkButton, Load, PageHead, Person, SearchBox, Tag } from '../../ui/kit'
 import { ManageClass } from '../admin/ManageClass'
@@ -14,12 +14,12 @@ type Part = 'attendance' | 'work' | 'grades' | ''
 
 /** Step one of Attendance, Assignments and Grades: which class? */
 export function ClassListPage({ title, part }: { title: string; part: Part }) {
-  const { param, chosen } = useSessions()
+  const { param } = useSessions()
   const me = useMe()
   const q = useGet<OfferingOut[]>(`/offerings/mine${query({ academic_session: param })}`)
   return (
     <>
-      <PageHead title={title} sub={chosen?.name} />
+      <PageHead title={title}><SessionPicker /></PageHead>
       <Load q={q}>{(list) => list.length ? <ClassTable list={list} part={part} /> : <Empty>{me.role === 'admin' ? 'This session has no classes yet. Add them under Courses.' : 'You have no classes in this session.'}</Empty>}</Load>
     </>
   )

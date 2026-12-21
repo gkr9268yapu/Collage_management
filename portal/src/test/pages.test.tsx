@@ -51,8 +51,32 @@ describe('student', () => {
   })
   it('has no way to the teacher’s or admin’s pages', async () => {
     serve(base(me))
-    open('/settings')
+    open('/settings/college')
     expect(await screen.findByText(/does not exist, or it is not for your account/, {}, { timeout: 5000 })).toBeVisible()
+  })
+})
+
+describe('settings and the look', () => {
+  const html = document.documentElement
+  it('the button by the bell changes light and dark, and the browser remembers it', async () => {
+    serve({ ...base(person('student')), 'GET /offerings/mine': [] })
+    open('/')
+    await userEvent.click(await find('button', 'Switch to dark mode'))
+    expect(html.dataset.theme).toBe('dark')
+    expect(localStorage.getItem('theme')).toBe('dark')
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to light mode' }))
+    expect(html.dataset.theme).toBeUndefined()
+  })
+  it('Settings has the look and the account; only the admin has the college’s rules', async () => {
+    serve({ ...base(person('admin')), 'GET /admin/settings': [], 'GET /admin/grade-scale': [] })
+    open('/')
+    await userEvent.click(await find('link', 'Settings'))
+    await userEvent.click(await find('radio', /^Dark/))
+    expect(html.dataset.theme).toBe('dark')
+    await userEvent.click(screen.getByRole('radio', { name: /^Light/ }))
+    expect(html.dataset.theme).toBeUndefined()
+    expect(screen.getByRole('link', { name: /Change password/ })).toHaveAttribute('href', '/profile/password')
+    expect(screen.getByRole('link', { name: 'College settings' })).toHaveAttribute('href', '/settings/college')
   })
 })
 

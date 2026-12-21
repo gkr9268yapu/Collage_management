@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { api } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
 import { num } from '../../lib/format'
@@ -28,12 +28,13 @@ const RULES: [string, Rule[]][] = [
   ]],
 ]
 
-export default function SettingsPage() {
+export default function CollegeRules({ tabs }: { tabs: ReactNode }) {
   const q = useGet<SettingOut[]>('/admin/settings')
   const scale = useGet<ScaleOut[]>('/grade-scale')
   return (
     <>
-      <PageHead title="College settings" sub="The rules for the whole college" />
+      <PageHead title="Settings" sub="The rules for the whole college" />
+      {tabs}
       <div className="split">
         <Load q={q}>{(s) => <Rules key={JSON.stringify(s)} saved={Object.fromEntries(s.map((x) => [x.key, x.value]))} />}</Load>
         <aside className="wide-aside"><h2>Letter grades</h2><Load q={scale}>{(rows) => <Scale key={JSON.stringify(rows)} saved={rows} />}</Load></aside>

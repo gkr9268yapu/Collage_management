@@ -53,7 +53,7 @@
 .card-head p { margin-top: auto; font-size: 17px; }
 .card-head:hover h2 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .art { position: absolute; top: 8px; right: -8px; width: 160px; }
-.card-body { flex: 1; padding: 22px 23px 18px; border-radius: 14px; background: #fff; }
+.card-body { flex: 1; padding: 22px 23px 18px; border-radius: 14px; background: var(--page); }
 .card-body h3 { margin-bottom: 14px; }
 .due, .nothing { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 .due > b { display: block; margin-bottom: 7px; font-weight: 600; }
@@ -64,7 +64,7 @@
 .last a { text-decoration: none; }
 .card-chat { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .card-chat p { margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.due-soon { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; padding: 14px 18px; border-radius: 12px; background: #fdf0e4; color: #7c3205; text-decoration: none; }
+.due-soon { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; padding: 14px 18px; border-radius: 12px; background: var(--due-bg); color: var(--due-ink); text-decoration: none; }
 .due-soon > div { flex: 1; }
 .due-soon b, .due-soon span { display: block; }
 .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 24px 32px; }
@@ -79,7 +79,7 @@
 .calendar td { height: 62px; padding: 5px; border-radius: 7px; background: var(--soft); text-align: center; vertical-align: top; }
 .calendar td:empty { background: none; }
 .calendar td small { display: block; font-size: 13px; }
-.calendar .today { box-shadow: inset 0 0 0 2px var(--c); }
+.calendar .today { box-shadow: inset 0 0 0 2px var(--link); }
 .holiday { display: block; font-size: 13px; line-height: 1.2; color: var(--mute); overflow-wrap: anywhere; }
 .week-grid { width: 100%; border-collapse: collapse; }
 .week-grid th, .week-grid td { min-width: 98px; padding: 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; font-size: 15px; }
@@ -98,7 +98,7 @@
 .mine > .btn { margin-top: 14px; }
 .marks { margin-bottom: 14px; }
 .marks h3 { margin-top: 10px; }
-.paper { margin: 12px 0; padding: 26px 32px; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; }
+.paper { background: var(--page); margin: 12px 0; padding: 26px 32px; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; }
 .attach { margin-top: 14px; padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: 8px; }
 .attach .spread small { margin-left: 6px; }
 
@@ -120,7 +120,7 @@
 .chat-list > a.on { background: var(--tint); }
 .chat-list p { flex: 1; min-width: 0; overflow: hidden; color: var(--mute); text-overflow: ellipsis; white-space: nowrap; }
 .chat-list small { white-space: nowrap; }
-.chat-list .count { background: var(--c); }
+.chat-list .count { background: var(--fill); }
 .chat-none { display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--mute); }
 .room { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .room > header { display: flex; align-items: center; gap: 10px; padding: 11px 18px; border-bottom: 1px solid var(--line); }
@@ -142,24 +142,24 @@
 .chat-photo { display: block; max-width: min(100%, 380px); max-height: 320px; margin-top: 6px; border-radius: 8px; }
 .composer { padding: 10px 14px; border-top: 1px solid var(--line); }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }
-.composer textarea { flex: 1; min-width: 0; min-height: 42px; max-height: 160px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r); resize: none; }
+.composer textarea { background: var(--page); flex: 1; min-width: 0; min-height: 42px; max-height: 160px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r); resize: none; }
 .composer .btn.quiet { padding: 0 11px; }
 .chosen { display: flex; align-items: center; gap: 9px; padding-bottom: 8px; }
 .poll { max-width: 460px; margin: 6px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; }
 .poll > b, .poll > small { display: block; }
 .poll-option { display: flex; align-items: center; gap: 11px; padding: 8px 0; }
 .poll-option > div { flex: 1; }
-.poll-option input { width: 19px; height: 19px; accent-color: var(--c); }
+.poll-option input { width: 19px; height: 19px; accent-color: var(--link); }
 .poll-option .bar { margin-top: 4px; }
 
 /* ---------- teacher ---------- */
 .pick-date { position: relative; }
 .pick-date input { position: absolute; inset: 0; width: 100%; opacity: 0; pointer-events: none; }
-.day-bar { position: sticky; top: var(--top); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 8px; padding: 8px 0; background: #fff; }
+.day-bar { position: sticky; top: var(--top); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 8px; padding: 8px 0; background: var(--page); }
 .day-bar .counts { margin-left: auto; align-items: baseline; }
-.btn.all-present { border-color: var(--ok); color: var(--ok); }
+.btn.all-present { border-color: var(--ok); color: var(--ok-ink); }
 .table.attendance td { padding-top: 9px; padding-bottom: 9px; }
-.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 7px; overflow: hidden; background: #fff; }
+.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 7px; overflow: hidden; background: var(--page); }
 .seg button { min-width: 54px; height: 37px; padding: 0 10px; border: 0; border-left: 1px solid var(--line); background: none; color: var(--mute); font-weight: 600; }
 .seg button:first-child { border-left: 0; }
 .seg button:hover { background: var(--soft); }
@@ -167,8 +167,8 @@
 .seg .on.P { background: var(--ok); color: #fff; }
 .seg .on.LP { background: var(--amber); color: #2b1a00; }
 .seg .on.A { background: var(--bad); color: #fff; }
-.seg.text button.on { background: var(--tint-strong); color: var(--c); }
-.unsaved { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: #b84503; font-weight: 600; }
+.seg.text button.on { background: var(--tint-strong); color: var(--link); }
+.unsaved { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: var(--act-ink); font-weight: 600; }
 .desk { display: grid; grid-template-columns: 390px minmax(0, 1fr); gap: 32px; align-items: start; }
 .roster { margin-top: 12px; border-top: 1px solid var(--line); }
 .roster button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
@@ -190,7 +190,7 @@
 .panel { position: sticky; top: calc(var(--top) + 26px); align-self: start; max-height: calc(100vh - var(--top) - 40px); overflow-y: auto; padding: 4px 2px 4px 32px; border-left: 1px solid var(--line); }
 .panel-head { display: flex; align-items: flex-start; gap: 15px; margin-bottom: 16px; }
 .panel-head > div { flex: 1; min-width: 0; padding-top: 4px; }
-.panel-head .avatar { background: var(--c); color: #fff; }
+.panel-head .avatar { background: var(--fill); color: #fff; }
 .panel h3 { margin: 20px 0 12px; }
 .panel .att { margin-bottom: 18px; }
 .panel .big { font-size: 24px; }
@@ -204,7 +204,7 @@
   .split, .split:has(> .wide-aside) { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .desk { grid-template-columns: 320px minmax(0, 1fr); gap: 24px; }
   .with-panel.open { display: block; }
-  .panel { position: fixed; z-index: 25; top: 0; right: 0; bottom: 0; width: min(420px, 100vw); max-height: none; padding: 24px; background: #fff; box-shadow: -14px 0 40px rgb(15 23 42 / .2); }
+  .panel { position: fixed; z-index: 25; top: 0; right: 0; bottom: 0; width: min(420px, 100vw); max-height: none; padding: 24px; background: var(--page); box-shadow: -14px 0 40px rgb(15 23 42 / .2); }
 }
 @media (max-width: 1100px) {
   .student > .top { position: static; height: auto; margin-left: 90px; padding: 14px 24px 0; }
@@ -257,6 +257,8 @@
   .filters .search-box { flex: 1 1 100%; }
   .filters .total { margin-left: 0; }
 
+  .looks { grid-template-columns: 1fr; }
+  .rail .corner { display: none; } /* on phones: the picture at the top, then Settings */
   .student .rail { top: auto; bottom: 0; right: 0; width: auto; flex-direction: row; gap: 0; padding: 4px 4px max(4px, env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); overflow-x: auto; }
   .rail .rail-logo { display: none; }
   .rail a { flex: 1 0 50px; gap: 3px; padding: 7px 0 5px; font-size: 11.5px; }

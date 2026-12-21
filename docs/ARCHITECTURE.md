@@ -758,6 +758,13 @@ React + TypeScript, built with Vite).
   A server test fails when it is out of date.
 - Not in the portal: push notifications (the bell shows the same list and is read again every minute).
 
+## 8w. Settings in the corner, light and dark
+- Portal: **Settings** is in the bottom-left corner (`pages/shared/Settings.tsx`): look, account, phone pop-ups, privacy, log out. The admin's college rules moved to its second tab, `/settings/college` (the server still checks the role). On a phone, students open Settings from their picture.
+- The **session choice** left that corner and is now at the top of the pages that use it.
+- Light, dark or same as the device is saved in this browser only (`lib/theme.ts`). `public/theme.js` runs before the page is drawn, so a dark page never flashes white; it is a file because the security rules (CSP) forbid scripts inside the page.
+- All colours are variables in `styles.css`. The login page, students' answers and printing stay light: an answer may use text colours chosen for white paper.
+- App: ☰ has Settings fixed at the bottom left (`features/profile/settings_screen.dart`); the light/dark button is on Home and on the bell's page. "Phone" follows the phone's own mode.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

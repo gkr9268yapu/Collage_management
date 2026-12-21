@@ -10,7 +10,7 @@ import { Button, Note } from '../ui/kit'
 export function LoginFrame({ children }: { children: ReactNode }) {
   const b = useBrand()
   return (
-    <div className="login">
+    <div className="login on-paper">
       <section className="campus" style={b.photo ? { backgroundImage: `url(${b.photo})` } : undefined}>
         <div className="campus-shade" />
         <svg className="wave" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
@@ -83,7 +83,7 @@ export function LoginPage() {
   return (
     <LoginFrame>
       <form onSubmit={submit}>
-        <Logo height={70} />
+        <Logo height={70} paper />
         <h2>Log In</h2>
         {(error ?? problem) ? <Note kind="bad">{error ?? problem}</Note> : ended && <Note>Your login has ended. Please log in again.</Note>}
         <label className="login-field">
@@ -140,7 +140,7 @@ export function FirstPasswordPage() {
   const { logout } = useAuth()
   return (
     <LoginFrame>
-      <Logo height={70} />
+      <Logo height={70} paper />
       <h2>Choose your password</h2>
       <p className="mute">You logged in with a temporary password. Choose your own to continue.</p>
       <PasswordForm first />
