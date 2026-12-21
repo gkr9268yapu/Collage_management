@@ -277,6 +277,7 @@ class Submission {
     required this.assignmentId,
     required this.student,
     required this.answerText,
+    this.answerFormat,
     required this.files,
     required this.result,
     this.replies = const [],
@@ -286,7 +287,8 @@ class Submission {
   final int id;
   final int assignmentId;
   final Author student;
-  final String? answerText;
+  final String? answerText; // the plain words
+  final List<Map<String, dynamic>>? answerFormat; // the same with bold, lists...; null = plain
   final List<FileInfo> files;
   final Result result;
   final List<Reply> replies; // DQ: replies under this answer
@@ -297,6 +299,7 @@ class Submission {
     assignmentId: j['assignment_id'] as int,
     student: Author.fromJson(j['student'] as Map<String, dynamic>),
     answerText: j['answer_text'] as String?,
+    answerFormat: (j['answer_format'] as List?)?.cast<Map<String, dynamic>>(),
     files: [for (final f in j['files'] as List) FileInfo.fromJson(f as Map<String, dynamic>)],
     result: Result.fromJson(j['result'] as Map<String, dynamic>),
     replies: _replies(j['replies']),

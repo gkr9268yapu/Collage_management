@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/assignment_models.dart';
 import '../../data/assignment_repository.dart';
 import '../admin/admin_common.dart';
+import '../rich_text/rich_controller.dart';
+import '../rich_text/rich_editor.dart';
 import 'assignment_providers.dart';
 import 'assignment_widgets.dart';
 
@@ -21,7 +23,7 @@ class HandInScreen extends ConsumerStatefulWidget {
 }
 
 class _HandInScreenState extends ConsumerState<HandInScreen> {
-  final _text = TextEditingController();
+  RichController _text = RichController();
   List<FileInfo> _kept = []; // files already on the server
   final List<PickedFile> _new = [];
   bool _ready = false;
@@ -37,7 +39,8 @@ class _HandInScreenState extends ConsumerState<HandInScreen> {
     final sub = await ref.read(mySubmissionProvider(widget.assignmentId).future).catchError((_) => null);
     if (!mounted) return;
     setState(() {
-      _text.text = sub?.answerText ?? '';
+      _text.dispose();
+      _text = RichController(text: sub?.answerText ?? '', pieces: sub?.answerFormat);
       _kept = [...?sub?.files];
       _ready = true;
     });
@@ -64,7 +67,7 @@ class _HandInScreenState extends ConsumerState<HandInScreen> {
   }
 
   Future<void> _send(Assignment a) async {
-    final text = _text.text.trim();
+    final text = _text.text;
     if (a.isDq && text.isEmpty) {
       showMessage(context, 'A DQ needs a written answer');
       return;
@@ -92,7 +95,7 @@ class _HandInScreenState extends ConsumerState<HandInScreen> {
       context,
       () => ref
           .read(assignmentRepositoryProvider)
-          .handIn(a.id, text: text, keepFileIds: [for (final f in _kept) f.id], files: _new),
+          .handIn(a.id, text: text, format: _text.pieces, keepFileIds: [for (final f in _kept) f.id], files: _new),
     );
     if (!mounted) return;
     setState(() => _sending = false);
@@ -120,15 +123,10 @@ class _HandInScreenState extends ConsumerState<HandInScreen> {
                   const SizedBox(height: 12),
                   AssignmentBody(a),
                   const SizedBox(height: 12),
-                  TextField(
+                  RichEditor(
                     key: const Key('answer_text'),
                     controller: _text,
-                    minLines: 6,
-                    maxLines: 20,
-                    decoration: InputDecoration(
-                      labelText: a.isDq ? 'Your answer (classmates will see it)' : 'Your answer',
-                      alignLabelWithHint: true,
-                    ),
+                    label: a.isDq ? 'Your answer (classmates will see it)' : 'Your answer',
                   ),
                   const SizedBox(height: 12),
                   Row(

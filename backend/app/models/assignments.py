@@ -71,7 +71,8 @@ class Submission(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     assignment_id: Mapped[int] = mapped_column(ForeignKey("assignments.id"))
     student_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    answer_text: Mapped[str | None] = mapped_column(Text)
+    answer_text: Mapped[str | None] = mapped_column(Text)  # the plain words
+    answer_format: Mapped[str | None] = mapped_column(Text)  # the same with bold, lists... (services/rich_text.py)
     outside_app: Mapped[bool] = mapped_column(server_default=FetchedValue())  # mark typed for work sent elsewhere
     submitted_at: Mapped[datetime]
     status: Mapped[str] = mapped_column(String(10))  # submitted / late / graded

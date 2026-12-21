@@ -150,6 +150,7 @@ def clear_outside_mark(assignment_id: int, student_id: int, user: User = Depends
 def hand_in(
     assignment_id: int,
     answer_text: str | None = Form(None),
+    answer_format: str | None = Form(None, description="The answer with formatting (JSON); replaces answer_text"),
     keep_file_ids: str = Form("", description="When changing an answer: ids of files to keep, comma separated"),
     files: list[UploadFile] = File(default=[]),
     user: User = Depends(student_only),
@@ -159,7 +160,7 @@ def hand_in(
     a, offering = svc.get_assignment(db, user, assignment_id)
     keep = [int(x) for x in keep_file_ids.split(",") if x.strip().isdigit()]
     first = svc._mine(db, a, user) is None
-    sub = svc.hand_in(db, user, a, offering, answer_text, files, keep)
+    sub = svc.hand_in(db, user, a, offering, answer_text, files, keep, answer_format)
     if first:  # the teachers' bell (changing an answer later doesn't ring again)
         notify.on_submitted(db, a, offering, user, late=sub.status == "late")
     return svc.submission_out(db, user, sub, a)

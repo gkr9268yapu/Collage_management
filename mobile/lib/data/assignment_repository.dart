@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../core/api_client.dart';
@@ -105,11 +107,13 @@ class AssignmentRepository {
   Future<Submission> handIn(
     int assignmentId, {
     String? text,
+    List<Map<String, dynamic>>? format,
     List<int> keepFileIds = const [],
     List<PickedFile> files = const [],
   }) => _call(() async {
     final form = FormData.fromMap({
       'answer_text': text ?? '',
+      if (format != null) 'answer_format': jsonEncode(format),
       'keep_file_ids': keepFileIds.join(','),
       'files': [for (final f in files) MultipartFile.fromBytes(f.bytes, filename: f.name)],
     });

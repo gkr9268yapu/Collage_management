@@ -7,6 +7,7 @@ import '../../data/models.dart';
 import '../admin/admin_common.dart';
 import '../auth/auth_controller.dart';
 import '../profile/person_avatar.dart';
+import '../rich_text/rich_answer.dart';
 import 'assignment_providers.dart';
 import 'assignment_widgets.dart';
 
@@ -125,7 +126,7 @@ class _Post extends ConsumerWidget {
             ),
             if (r.submittedAt != null) Text(niceDateTime(r.submittedAt!), style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 8),
-            SelectableText(post.answerText ?? ''),
+            AnswerText(text: post.answerText ?? '', pieces: post.answerFormat),
             FileList(post.files),
             for (final reply in post.replies)
               ReplyTile(reply, onRemove: reply.author.id == myId || staff ? () => _remove(context, ref, reply) : null),

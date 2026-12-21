@@ -21,6 +21,7 @@ Work sent outside the app (e.g. WhatsApp)
   a submission with outside_app = true: no late penalty, and it is NOT a DQ post (it does not open
   classmates' answers for that student).
 """
+import json
 import math
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -56,6 +57,7 @@ from app.schemas.assignments import (
     RulesOut,
     SubmissionOut,
 )
+from app.services import rich_text
 from app.services.attendance import roster
 from app.services.settings import get_float, get_int
 
@@ -229,6 +231,7 @@ def assignment_out(db: Session, user: User, a: Assignment, offering: ClassOfferi
 def submission_out(db: Session, user: User, sub: Submission, a: Assignment) -> SubmissionOut:
     out = SubmissionOut(
         id=sub.id, assignment_id=a.id, student=person(sub.student), answer_text=sub.answer_text,
+        answer_format=json.loads(sub.answer_format) if sub.answer_format else None,
         files=[file_out(f) for f in sub.files], result=result_of(db, a, sub),
     )
     if a.kind == "discussion":
@@ -415,7 +418,7 @@ def save_file(user: User, upload: UploadFile) -> StoredFile:
 
 
 def hand_in(db: Session, student: User, a: Assignment, offering: ClassOffering, answer_text: str | None,
-            uploads: list[UploadFile], keep_file_ids: list[int]) -> Submission:
+            uploads: list[UploadFile], keep_file_ids: list[int], answer_format: str | None = None) -> Submission:
     if offering.academic_session.status != "current":
         raise _error(status.HTTP_403_FORBIDDEN, "This session has finished")
     moment = now()
@@ -428,7 +431,13 @@ def hand_in(db: Session, student: User, a: Assignment, offering: ClassOffering, 
         if a.due_at is not None and moment > a.due_at:
             raise _error(status.HTTP_409_CONFLICT, "You can change your answer only until the due date")
 
-    text = (answer_text or "").strip() or None
+    text, formatted = (answer_text or "").strip() or None, None
+    if answer_format:
+        try:
+            words, formatted = rich_text.clean(answer_format)
+        except rich_text.BadFormat as e:
+            raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
+        text = words or None  # always the words of the formatted answer, so the two can't differ
     kept = [f for f in (sub.files if sub else []) if f.id in set(keep_file_ids)]
     if len(kept) + len(uploads) > MAX_FILES:
         raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, f"At most {MAX_FILES} files")
@@ -444,6 +453,7 @@ def hand_in(db: Session, student: User, a: Assignment, offering: ClassOffering, 
         sub = Submission(assignment_id=a.id, student_id=student.id)
         db.add(sub)
     sub.answer_text = text
+    sub.answer_format = formatted
     sub.submitted_at = moment
     sub.status = "late" if late_days(a, moment) > 0 else "submitted"
     sub.files = kept + new_files

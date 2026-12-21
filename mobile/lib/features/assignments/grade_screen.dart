@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/assignment_models.dart';
 import '../admin/admin_common.dart';
+import '../rich_text/rich_answer.dart';
 import 'assignment_providers.dart';
 import 'assignment_widgets.dart';
 import 'discussion_screen.dart' show ReplyTile;
@@ -115,7 +116,10 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if ((s.answerText ?? '').isEmpty) const Text('(no text)') else SelectableText(s.answerText!),
+              if ((s.answerText ?? '').isEmpty)
+                const Text('(no text)')
+              else
+                AnswerText(text: s.answerText!, pieces: s.answerFormat),
               FileList(s.files),
             ],
           ),

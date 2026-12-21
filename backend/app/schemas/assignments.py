@@ -125,6 +125,7 @@ class SubmissionOut(OutModel):
     assignment_id: int
     student: PersonOut
     answer_text: str | None
+    answer_format: list[dict] | None = None  # the same text with its formatting; None = plain
     files: list[FileOut]
     result: Result
     replies: list[ReplyOut] = []  # replies under this answer (DQ)

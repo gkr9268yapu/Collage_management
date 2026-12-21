@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mit_college/features/rich_text/rich_answer.dart';
+import 'package:mit_college/features/rich_text/rich_editor.dart';
 import 'package:mit_college/core/router.dart';
 import 'package:mit_college/data/assignment_models.dart';
 import 'package:mit_college/data/assignment_repository.dart';
@@ -10,6 +14,13 @@ import 'package:mit_college/features/auth/auth_controller.dart';
 
 import 'admin_test.dart' show offering, session, tap;
 import 'support.dart';
+
+/// Types into the answer editor (it is not a normal text field).
+Future<void> writeAnswer(WidgetTester tester, String text) async {
+  final c = tester.widget<RichEditor>(find.byKey(const Key('answer_text'))).controller;
+  c.quill.replaceText(0, 0, text, TextSelection.collapsed(offset: text.length));
+  await tester.pumpAndSettle();
+}
 
 Finder byKey(String k) => find.byKey(Key(k));
 
@@ -77,6 +88,7 @@ Map<String, dynamic> person(int id, String login, String name, [String role = 's
 Map<String, dynamic> submissionJson({
   int id = 70,
   String text = 'My essay',
+  List<Map<String, dynamic>>? format,
   Map<String, dynamic>? result,
   List<Map<String, dynamic>> replies = const [],
   List<Map<String, dynamic>> written = const [],
@@ -85,6 +97,7 @@ Map<String, dynamic> submissionJson({
   'assignment_id': 5,
   'student': person(31, '115472', 'Asha Rai'),
   'answer_text': text,
+  'answer_format': format,
   'files': [
     {'id': 9, 'name': 'essay.pdf', 'mime_type': 'application/pdf', 'size_bytes': 2048},
   ],
@@ -323,7 +336,7 @@ void main() {
       await tap(tester, byKey('as_5'));
       expect(find.text('You have not handed in yet.'), findsOneWidget);
       await tap(tester, byKey('hand_in'));
-      await tester.enterText(byKey('answer_text'), 'A network links computers.');
+      await writeAnswer(tester, 'A network links computers.');
       await tap(tester, byKey('attach'));
       expect(byKey('new_answer.pdf'), findsOneWidget);
       await tap(tester, byKey('send_answer'));
@@ -334,12 +347,35 @@ void main() {
       expect(find.text('Handed in'), findsOneWidget);
     });
 
+    testWidgets('a formatted answer is sent with its format, and shown formatted', (tester) async {
+      const format = [
+        {
+          'insert': 'Point',
+          'attributes': {'bold': true},
+        },
+        {
+          'insert': '\n',
+          'attributes': {'list': 'bullet'},
+        },
+      ];
+      final server = await open(tester, Role.student, studentServer());
+      await tap(tester, byKey('as_5'));
+      await tap(tester, byKey('hand_in'));
+      tester.widget<RichEditor>(byKey('answer_text')).controller.pasteHtml('<ul><li><b>Point</b></li></ul>');
+      await tester.pumpAndSettle();
+      server.on('GET', '/assignments/5/submission/mine', (_) => (200, submissionJson(text: 'Point', format: format)));
+      await tap(tester, byKey('send_answer'));
+      final form = server.calls('POST', '/assignments/5/submission').single.data as FormData;
+      expect(jsonDecode(Map.fromEntries(form.fields)['answer_format']!), format);
+      expect(find.byType(RichAnswer), findsOneWidget);
+    });
+
     testWidgets('is warned before handing in late', (tester) async {
       final server = await open(tester, Role.student, studentServer(a: assignmentJson(staff: false)));
       await tap(tester, byKey('as_5'));
       expect(tester.widget<Text>(byKey('late_warning')).data, contains('2 days late (−20% of your marks)'));
       await tap(tester, byKey('hand_in'));
-      await tester.enterText(byKey('answer_text'), 'Sorry, late');
+      await writeAnswer(tester, 'Sorry, late');
       await tap(tester, byKey('send_answer'));
       expect(find.text('Hand in late?'), findsOneWidget);
       await tap(tester, find.text('Cancel'));

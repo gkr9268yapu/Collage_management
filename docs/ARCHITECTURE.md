@@ -212,7 +212,7 @@ All tables: MySQL 8, InnoDB, utf8mb4, `id BIGINT` primary key, `created_at` / `u
 | `component_marks` | component_id, class_offering_id, student_id, marks, entered_by | exam/other marks |
 | `assignments` | class_offering_id, component_id, week_no, kind (assignment/discussion), title, description, max_marks, due_at, published_at | `published_at` NULL = draft |
 | `assignment_questions` | assignment_id, order_no, question_text | |
-| `submissions` | assignment_id, student_id, answer_text, status, marks, feedback, graded_by | one per student per assignment |
+| `submissions` | assignment_id, student_id, answer_text, answer_format (8t), status, marks, feedback, graded_by | one per student per assignment |
 | `files` | uploaded_by, storage_path, original_name, mime_type, size_bytes | shared by avatars, submissions, chat |
 | `submission_files` | submission_id, file_id | |
 
@@ -681,6 +681,26 @@ Design: the user's mockups (student home with DQs and Assignments pages). Previe
 - `pdfrx` was tried first but its engine needs `archive` 4 while `excel` needs `archive` 3.
 - No server change: `GET /files/{id}` already checks who may open a file. Error answers of a download
   arrive as bytes; `ApiException` now reads them, so the server's reason is shown.
+
+## 8t. Added after Stage 10d: answers with formatting, like Word
+- Assignment and DQ answers are written in `RichEditor` (`mobile/lib/features/rich_text/`, package
+  `flutter_quill`): font, size, bold/italic/underline, bullets and numbers, indent, **hanging indent**,
+  alignment, line spacing, links, undo. The bar under the box makes it taller; there is also a full screen.
+- **How it is saved**: `answer_text` keeps the plain words, the new column `answer_format` (migration 0015)
+  keeps the same text with its format as a list of pieces, e.g. `{"insert": "Hi", "attributes": {"bold": true}}`.
+  Old answers have no format and show as before. The API sends and receives `answer_format`; without it an
+  answer is plain.
+- **The server doesn't trust the format** (`backend/app/services/rich_text.py`): only known settings are kept,
+  links must be http(s) or mailto, nothing but text can be inserted, and the plain words are always made from
+  the formatted text so the two can't differ. The limit stays 50 000 letters.
+- **Pasting** (`word_paste.dart`) reads the HTML that Word / Google Docs put on the clipboard. Kept: the
+  settings above and headings. Dropped: colours, pictures, page layout; a table becomes lines of text. Fonts become
+  one of three (Normal, Serif, Typewriter), because phones don't have Word's fonts.
+- In a browser the text comes from the page's own "paste" event (`paste_listener_web.dart`), because asking the
+  clipboard directly only works on https pages.
+- **Hanging indent**: Flutter can't indent only the later lines. Where an answer is *read*, the first line is
+  measured and drawn separately. In the *editor* the whole paragraph is moved in; the eye button shows the real look.
+- `flutter_quill` is pinned to one version: we use parts it marks as experimental. DQ replies stay plain text.
 
 ## 9. Checking the schema
 

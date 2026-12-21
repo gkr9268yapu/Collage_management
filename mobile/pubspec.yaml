@@ -46,6 +46,10 @@ dependencies:
   url_launcher: ^6.3.3
   excel: ^4.0.6
   pdfx: ^2.11.1
+  flutter_quill: 11.6.0 # pinned: we use parts marked experimental
+  html: ^0.15.8
+  web: ^1.1.2
+  quill_native_bridge: ^11.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -66,6 +70,21 @@ flutter:
   # the college's header logo (copied in by build_college.ps1; see assets/college/README.txt)
   assets:
     - assets/college/
+  # fonts for formatted answers (Droid fonts, Apache License 2.0)
+  fonts:
+    - family: Serif
+      fonts:
+        - asset: assets/fonts/DroidSerif-Regular.ttf
+        - asset: assets/fonts/DroidSerif-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/DroidSerif-Italic.ttf
+          style: italic
+        - asset: assets/fonts/DroidSerif-BoldItalic.ttf
+          weight: 700
+          style: italic
+    - family: Mono
+      fonts:
+        - asset: assets/fonts/DroidSansMono.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

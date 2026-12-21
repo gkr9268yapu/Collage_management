@@ -6,6 +6,7 @@ import '../students/student_detail_screen.dart' show openStudent;
 import '../../data/assignment_models.dart';
 import '../../data/models.dart';
 import '../admin/admin_common.dart';
+import '../rich_text/rich_answer.dart';
 import 'assignment_providers.dart';
 import 'assignment_widgets.dart';
 import 'class_assignments_screen.dart' show roleOf;
@@ -229,7 +230,7 @@ class _StudentPart extends ConsumerWidget {
                     ),
                     if ((sub.answerText ?? '').isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      SelectableText(sub.answerText!, key: const Key('my_answer')),
+                      AnswerText(key: const Key('my_answer'), text: sub.answerText!, pieces: sub.answerFormat),
                     ],
                     FileList(sub.files),
                   ],

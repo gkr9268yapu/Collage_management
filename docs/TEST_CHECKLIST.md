@@ -71,6 +71,14 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Tapping a notification opens that chat / assignment.
 - [ ] After logout the phone gets nothing more.
 
+## Answers like Word
+- [ ] Copy a page from Word (title in the centre, bullets, numbers, double spacing, a reference with a hanging
+      indent) and paste it with Ctrl+V in the web app, then on a phone: the format stays.
+- [ ] The eye shows how others will see it; the hanging reference has its first line at the edge.
+- [ ] Pull the bar under the box: it gets taller. Full screen → write → Done: the text is still there.
+- [ ] Post it: a classmate (after posting) and the teacher see the format; an old answer still shows.
+- [ ] Change the answer: the box opens with the format.
+
 ## Files inside the app
 - [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.

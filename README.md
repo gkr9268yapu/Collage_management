@@ -14,7 +14,7 @@ from one config file.
 ## What each role can do
 
 **Students**
-- See upcoming assignments and DQs (discussion questions) on the home card, hand in work with text, files and photos
+- See upcoming assignments and DQs (discussion questions) on the home card, hand in work with files, photos and Word-style text (paste from Word keeps the format)
 - Attendance per subject with a live percentage and the marks it is worth
 - Grades per subject (each DQ, each assignment, attendance, total and letter grade) once published
 - Class chat: read, reply, vote in polls; a list of their teachers with email
