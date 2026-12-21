@@ -26,8 +26,6 @@ class NotificationRepository {
   Future<int> unread() =>
       _call(() async => (await _dio.get<Map<String, dynamic>>('/me/notifications/unread')).data!['unread'] as int);
 
-  Future<void> markRead(int id) => _call(() => _dio.post<void>('/me/notifications/$id/read'));
-
   Future<void> markAllRead() => _call(() => _dio.post<void>('/me/notifications/read-all'));
 
   Future<NotificationSwitches> switches() => _call(

@@ -49,7 +49,7 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Home (admin): "Attendance today · X of Y classes taken" and "Work due this week".
 - [ ] Nothing upcoming: the card is one line and the tiles move up. Dark mode looks right.
 - [ ] ☰ menu: every feature opens; Dark mode switch; Log out asks first. Bottom bar: Search, 🔔, Profile open.
-- [ ] 🔔 (no Firebase needed): a teacher publishes work → the student's bell shows a red 1; the list shows it bold with a dot; tapping opens the work and the number goes away. "Mark all as read" works.
+- [ ] 🔔 (no Firebase needed): a teacher publishes work → the student's bell shows a red 1; the list shows it bold with a dot; opening the bell makes the number go away by itself; tapping opens the work; on the next visit nothing is bold.
 - [ ] 🔔 teacher: a student hands in → "<name> submitted <title>" in the bell (no phone pop-up); changing the answer adds nothing.
 - [ ] 🔔 admin: class messages appear in the bell.
 - [ ] 🔔 student: a teacher marks your work → "Your work was marked: …" (no mark in the text); tapping opens it. Changing the mark tells you again.

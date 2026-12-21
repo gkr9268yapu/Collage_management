@@ -1,12 +1,14 @@
 /// Stage 10b: the bell (red number, list, read, mark all) and the notification switches.
 library;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mit_college/core/push.dart';
 import 'package:mit_college/data/models.dart';
 import 'package:mit_college/data/notification_models.dart';
+import 'package:mit_college/features/notifications/notification_providers.dart';
 import 'package:mit_college/features/rich_text/rich_fonts.dart';
 import 'package:mit_college/features/rich_text/rich_model.dart' show fonts;
 
@@ -37,8 +39,7 @@ FakeServer bellServer(Role role, List<Map<String, dynamic>> items, {int? unread,
     ..on('GET', '/me/home', (_) => (200, <String, dynamic>{}))
     ..on('GET', '/me/notifications/unread', (_) => (200, {'unread': count}))
     ..on('GET', '/me/notifications', (_) => (200, {'items': items, 'unread': count, 'more': more}))
-    ..on('POST', '/me/notifications/read-all', (_) => (204, null))
-    ..on('POST', '/me/notifications/5/read', (_) => (204, null));
+    ..on('POST', '/me/notifications/read-all', (_) => (204, null));
 }
 
 void main() {
@@ -64,26 +65,68 @@ void main() {
       expect(title.style?.fontWeight, FontWeight.w700);
     });
 
-    testWidgets('tapping one marks it read and opens its screen', (tester) async {
-      final server = bellServer(Role.student, [note(5, 'New assignment in IT101')]);
+    testWidgets('tapping one opens its screen; its dot goes away', (tester) async {
+      final server = bellServer(Role.student, [note(5, 'New assignment in IT101'), note(4, 'Another')]);
       await pumpApp(tester, saved: sessionFor(Role.student), server: server);
       await tap(tester, 'nav_bell');
       await tap(tester, 'notification_5');
-      expect(server.calls('POST', '/me/notifications/5/read'), hasLength(1));
       expect(server.calls('GET', '/assignments/9'), isNotEmpty); // the assignment page opened
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('unread_dot_5')), findsNothing);
+      expect(find.byKey(const Key('unread_dot_4')), findsOneWidget);
     });
 
-    testWidgets('mark all as read', (tester) async {
-      final server = bellServer(Role.teacher, [
-        note(5, 'Asha Rai submitted DQ 1.1', kind: 'submitted', data: {'type': 'submitted', 'assignment_id': '9'}),
+    testWidgets('opening the bell takes the number away; a new one shows while it is open', (tester) async {
+      final items = [
         note(3, 'IT101 · N', kind: 'messages', data: {'type': 'chat', 'offering_id': '21'}),
-      ]);
+      ];
+      final server = bellServer(Role.teacher, items);
+      int unread() => items.where((n) => n['read'] != true).length;
+      server
+        ..on('GET', '/me/notifications/unread', (_) => (200, {'unread': unread()}))
+        ..on(
+          'GET',
+          '/me/notifications',
+          (_) => (
+            200,
+            {
+              'items': [
+                for (final n in items) {...n},
+              ],
+              'unread': unread(),
+              'more': false,
+            },
+          ),
+        )
+        ..on('POST', '/me/notifications/read-all', (_) {
+          for (final n in items) {
+            n['read'] = true;
+          }
+          return (204, null);
+        });
       await pumpApp(tester, saved: sessionFor(Role.teacher), server: server);
-      await tap(tester, 'nav_bell');
-      await tap(tester, 'mark_all_read');
+      final badge = find.byKey(const Key('nav_bell_badge'));
+      expect(badge, findsOneWidget);
+      await tester.tap(find.byKey(const Key('nav_bell')));
+      await tester.pumpAndSettle();
+      expect(badge, findsNothing);
+      expect(find.byKey(const Key('unread_dot_3')), findsOneWidget); // still shown as new on this visit
       expect(server.calls('POST', '/me/notifications/read-all'), hasLength(1));
-      expect(find.byKey(const Key('unread_dot_5')), findsNothing);
-      expect(find.byKey(const Key('mark_all_read')), findsNothing);
+
+      items.insert(0, note(5, 'Asha Rai submitted DQ 1.1', kind: 'submitted'));
+      final screen = tester.element(find.byKey(const Key('notification_list')));
+      ProviderScope.containerOf(screen).invalidate(unreadCountProvider); // what an arriving push does
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('unread_dot_5')), findsOneWidget);
+      expect(find.byKey(const Key('unread_dot_3')), findsOneWidget);
+      expect(server.calls('POST', '/me/notifications/read-all'), hasLength(2));
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(badge, findsNothing); // on Home too
+      await tap(tester, 'nav_bell');
+      expect(find.byKey(const Key('unread_dot_5')), findsNothing); // the next visit: not new any more
     });
 
     testWidgets('nothing yet', (tester) async {

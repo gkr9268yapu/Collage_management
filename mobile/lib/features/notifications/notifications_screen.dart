@@ -4,13 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/push.dart';
 import '../../data/notification_models.dart';
+import '../../data/notification_repository.dart';
 import '../admin/admin_common.dart' show showError;
 import '../auth/auth_controller.dart';
 import '../home/home_screen.dart' show HomeNavBar, NavTab;
 import 'notification_providers.dart';
 
-/// The bell: my notifications of the last 30 days, newest first. Unread ones are bold with a dot.
-/// Tap one: it is marked read and its screen opens (the same as tapping the phone notification).
+/// The bell: my notifications of the last 30 days, newest first. Opening it marks all as
+/// read, so the red number goes away; the new ones stay bold with a dot during this visit.
+/// Tap one: its screen opens (the same as tapping the phone notification).
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key, this.clock = DateTime.now});
 
@@ -22,6 +24,7 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   List<AppNotification> _items = [];
+  final _new = <int>{}; // unread when this page showed them, and not tapped yet
   bool _more = false;
   bool _loading = true;
   bool _loadingMore = false;
@@ -39,16 +42,31 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       _error = null;
     });
     try {
-      final page = await ref.read(notificationRepositoryProvider).page();
+      final repo = ref.read(notificationRepositoryProvider);
+      final page = await repo.page();
+      if (page.unread > 0) _markRead(repo);
       if (!mounted) return;
       setState(() {
         _items = page.items;
+        _new.addAll([
+          for (final n in page.items)
+            if (!n.read) n.id,
+        ]);
         _more = page.more;
       });
     } catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _markRead(NotificationRepository repo) async {
+    try {
+      await repo.markAllRead();
+      if (mounted) ref.invalidate(unreadCountProvider);
+    } catch (_) {
+      // they stay unread on the server; the next visit tries again
     }
   }
 
@@ -60,6 +78,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       if (!mounted) return;
       setState(() {
         _items = [..._items, ...page.items];
+        _new.addAll([
+          for (final n in page.items)
+            if (!n.read) n.id,
+        ]);
         _more = page.more;
       });
     } catch (e) {
@@ -71,42 +93,20 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   Future<void> _open(AppNotification n) async {
     final auth = ref.read(authControllerProvider);
-    if (!n.read) {
-      setState(() => _items = [for (final x in _items) x.id == n.id ? x.copyWith(read: true) : x]);
-      ref
-          .read(notificationRepositoryProvider)
-          .markRead(n.id)
-          .then(
-            (_) => ref.invalidate(unreadCountProvider),
-            onError: (_) {}, // it stays unread on the server; the next visit shows that
-          );
-    }
+    setState(() => _new.remove(n.id));
     final route = auth is LoggedIn ? routeForPush(n.data, auth.user.role) : null;
     if (route != null && mounted) await context.push(route);
   }
 
-  Future<void> _readAll() async {
-    try {
-      await ref.read(notificationRepositoryProvider).markAllRead();
-    } catch (e) {
-      if (mounted) await showError(context, e);
-      return;
-    }
-    ref.invalidate(unreadCountProvider);
-    if (mounted) setState(() => _items = [for (final x in _items) x.copyWith(read: true)]);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final anyUnread = _items.any((n) => !n.read);
+    // one arrived while this page is open: show it (which also reads it)
+    ref.listen(unreadCountProvider, (before, now) {
+      final here = ModalRoute.of(context)?.isCurrent ?? false;
+      if (here && !_loading && (now.value ?? 0) > (before?.value ?? 0)) _load();
+    });
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Notifications'),
-        actions: [
-          if (anyUnread)
-            TextButton(key: const Key('mark_all_read'), onPressed: _readAll, child: const Text('Mark all as read')),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Notifications')),
       body: RefreshIndicator(onRefresh: _load, child: _body(context)),
       bottomNavigationBar: const HomeNavBar(current: NavTab.bell),
     );
@@ -168,17 +168,18 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           );
         }
         final n = _items[i];
+        final isNew = _new.contains(n.id);
         return ListTile(
           key: Key('notification_${n.id}'),
-          tileColor: n.read ? null : theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
+          tileColor: isNew ? theme.colorScheme.primaryContainer.withValues(alpha: 0.35) : null,
           leading: CircleAvatar(
             backgroundColor: theme.colorScheme.primaryContainer,
             child: Icon(_icon(n.kind), color: theme.colorScheme.onPrimaryContainer),
           ),
-          title: Text(n.title, style: TextStyle(fontWeight: n.read ? FontWeight.normal : FontWeight.w700)),
+          title: Text(n.title, style: TextStyle(fontWeight: isNew ? FontWeight.w700 : FontWeight.normal)),
           subtitle: Text('${n.body}\n${agoText(n.createdAt, now)}', maxLines: 3, overflow: TextOverflow.ellipsis),
           isThreeLine: true,
-          trailing: n.read
+          trailing: !isNew
               ? null
               : Container(
                   key: Key('unread_dot_${n.id}'),

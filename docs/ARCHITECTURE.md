@@ -632,9 +632,10 @@ Design: the user's mockups (student home with DQs and Assignments pages). Previe
   only**; the bell keeps everything. Saved on the server, so the same on every phone of that person.
   The app shows students all three, teachers only "Class messages" (they get nothing else as a pop-up),
   admins none (they get no pop-ups).
+- **Opening the bell page marks everything read** (read-all), so the number goes away; new ones stay bold on that visit.
 - **App:** the bell in the bottom bar shows the unread number (loaded on start, on coming back to the app,
-  after the bell screen closes, and when a notification arrives while the app is open). Tapping a row marks
-  it read and opens the same screen as the phone notification (a hand-in opens the assignment).
+  after the bell screen closes, and when a notification arrives while the app is open). Tapping a row
+  opens the same screen as the phone notification (a hand-in opens the assignment).
   ☰ → Notification settings opens the switches.
 
 ## 8p. Decisions made while building (Stage 10c: search and My teachers)

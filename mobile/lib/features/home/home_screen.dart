@@ -350,7 +350,8 @@ class HomeNavBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final unread = ref.watch(unreadCountProvider).value ?? 0;
+    final count = ref.watch(unreadCountProvider).value ?? 0;
+    final unread = current == NavTab.bell ? 0 : count; // open: you are looking at them
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? Colors.white : Colors.black;
 
