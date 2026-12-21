@@ -45,8 +45,7 @@ Future<TestApp> openEdit(WidgetTester tester, FakeServer s, {FakeAttachments? fi
     overrides: [if (files != null) attachmentAccessProvider.overrideWithValue(files)],
   );
   await tap(tester, 'menu_button');
-  await tap(tester, 'menu_settings');
-  await tap(tester, 'settings_edit_profile');
+  await tap(tester, 'menu_edit_profile');
   expect(find.text('Edit profile'), findsOneWidget);
   return app;
 }
@@ -94,7 +93,7 @@ void main() {
     await tap(tester, 'save_profile');
     expect(bodyOf(s.calls('PUT', '/me/contact').single), {'email': 'asha.rai@example.com', 'phone': '9800000001'});
     expect(app.store.session!.user.email, 'asha.rai@example.com');
-    expect(find.byKey(const Key('settings_list')), findsOneWidget); // back on Settings
+    expect(find.text('Edit profile'), findsNothing); // back on the home screen
   });
 
   testWidgets('clearing a field sends null; nothing changed sends nothing', (tester) async {
@@ -103,7 +102,8 @@ void main() {
     await tap(tester, 'save_profile');
     expect(s.calls('PUT', '/me/contact'), isEmpty);
 
-    await tap(tester, 'settings_edit_profile');
+    await tap(tester, 'menu_button');
+    await tap(tester, 'menu_edit_profile');
     await tester.enterText(find.byKey(const Key('edit_email')), '');
     await tap(tester, 'save_profile');
     expect(bodyOf(s.calls('PUT', '/me/contact').single), {'email': null});
@@ -144,8 +144,7 @@ void main() {
       server: s..on('GET', '/me', (_) => (200, me(photo: 5))),
     );
     await tap(tester, 'menu_button');
-    await tap(tester, 'menu_settings');
-    await tap(tester, 'settings_edit_profile');
+    await tap(tester, 'menu_edit_profile');
     await tap(tester, 'remove_photo');
     await tap(tester, 'confirm_remove_photo');
     expect(s.calls('DELETE', '/me/photo'), hasLength(1));

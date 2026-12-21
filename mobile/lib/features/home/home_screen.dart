@@ -139,7 +139,13 @@ class MitHeader extends ConsumerWidget {
                   child: CollegeLogo(color: ink),
                 ),
               ),
-              ThemeButton(color: ink, size: 30),
+              IconButton(
+                key: const Key('theme_toggle'),
+                tooltip: dark ? 'Switch to light mode' : 'Switch to dark mode',
+                iconSize: 30,
+                icon: Icon(dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, color: ink),
+                onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+              ),
               const SizedBox(width: 6),
               Semantics(
                 button: true,

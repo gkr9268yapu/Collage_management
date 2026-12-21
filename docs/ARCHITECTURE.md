@@ -763,7 +763,7 @@ React + TypeScript, built with Vite).
 - The **session choice** left that corner and is now at the top of the pages that use it.
 - Light, dark or same as the device is saved in this browser only (`lib/theme.ts`). `public/theme.js` runs before the page is drawn, so a dark page never flashes white; it is a file because the security rules (CSP) forbid scripts inside the page.
 - All colours are variables in `styles.css`. The login page, students' answers and printing stay light: an answer may use text colours chosen for white paper.
-- App: ☰ has Settings fixed at the bottom left (`features/profile/settings_screen.dart`); the light/dark button is on Home and on the bell's page. "Phone" follows the phone's own mode.
+- App: not changed. It keeps its tiles, its ☰ menu with the settings in it, and its light/dark button on Home.
 
 ## 9. Checking the schema
 
