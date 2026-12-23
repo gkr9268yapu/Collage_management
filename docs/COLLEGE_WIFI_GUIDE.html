@@ -1,0 +1,80 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Showing the MIT College App on a college Wi-Fi</title>
+<!-- Source of COLLEGE_WIFI_GUIDE.pdf. After a change: open this page in Chrome, Print, Save as PDF (A4). -->
+<style>
+@page{size:A4;margin:17mm 17mm 16mm}
+*{box-sizing:border-box}body{font:11pt/1.5 "Segoe UI",Arial,sans-serif;color:#1b2333;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1{font-size:23pt;line-height:1.2;color:#1f3a6e;margin:0 0 6pt}h2{font-size:14.5pt;color:#1f3a6e;margin:18pt 0 5pt;break-after:avoid}
+p{margin:0 0 7pt}ol,ul{margin:0 0 8pt;padding-left:18pt}li{margin:0 0 3.5pt}
+table{border-collapse:collapse;width:calc(100% - 2px);margin:5pt 0 9pt;font-size:10.3pt}th,td{border:1px solid #cdd5e3;padding:5pt 7pt;text-align:left;vertical-align:top}th{background:#eaeff8}tr{break-inside:avoid}
+code{font:10pt Consolas,monospace;background:#eef1f7;padding:1pt 4pt;border-radius:3pt}
+pre{font:11pt Consolas,monospace;background:#1f2a40;color:#fff;padding:8pt 11pt;border-radius:5pt;margin:4pt 0 9pt;break-inside:avoid}
+.note{background:#fff4e5;border:1px solid #f0c78a;border-radius:5pt;padding:8pt 11pt;margin:8pt 0;break-inside:avoid}
+.keep{break-inside:avoid}.check{list-style:none;padding-left:0}.check li::before{content:"";display:inline-block;width:9pt;height:9pt;border:1.2px solid #1f3a6e;border-radius:2pt;margin-right:7pt;vertical-align:-1pt}
+svg{display:block;width:100%;margin:6pt 0 4pt}
+</style></head><body>
+<h1>Showing the MIT College App on a college Wi-Fi</h1>
+<p>Your laptop is the server. Phones only show the app, and all data comes from your laptop. This guide connects the phones to it, step by step.</p>
+<svg viewBox="0 0 700 124" role="img" aria-label="Phones reach the laptop through one Wi-Fi" font-family="Segoe UI, Arial" font-size="13">
+<g fill="none" stroke="#1f3a6e" stroke-width="1.6"><rect x="6" y="22" width="170" height="80" rx="9"/><rect x="265" y="22" width="170" height="80" rx="9"/><rect x="524" y="22" width="170" height="80" rx="9" fill="#eaeff8"/><path d="M176 62H258M435 62H517"/></g><path d="M265 62l-9-5v10zM524 62l-9-5v10z" fill="#1f3a6e"/>
+<g text-anchor="middle" fill="#1b2333"><text x="91" y="56" font-weight="600">Phones</text><text x="91" y="78">app or browser</text><text x="350" y="56" font-weight="600">One Wi-Fi</text><text x="350" y="78">college or hotspot</text><text x="609" y="56" font-weight="600">Your laptop</text><text x="609" y="78">server and database</text></g></svg>
+<p>A phone finds your laptop by its <b>IP address</b>, a number like <code>192.168.1.76</code>. It is like a house address on the Wi-Fi. <b>It usually changes when you change Wi-Fi.</b></p>
+
+<h2>Choose your way</h2>
+<table><tr><th style="width:27%"></th><th>Way A: college Wi-Fi</th><th>Way B: your laptop's hotspot</th></tr>
+<tr><td>What phones join</td><td>The college Wi-Fi</td><td>A Wi-Fi your laptop makes</td></tr>
+<tr><td>Your address</td><td>New at each place</td><td>Normally <code>192.168.137.1</code></td></tr>
+<tr><td>Android app file</td><td>Build a new one at college</td><td>Ready: <code>mit-TEST-192-168-137-1.apk</code></td></tr>
+<tr><td>How many phones</td><td>Many</td><td>Up to 8</td></tr>
+<tr><td>Can the college block it?</td><td>Yes, many colleges do</td><td>Much less likely</td></tr></table>
+<p><b>For a presentation, prepare Way B</b> and try Way A as an extra. The website needs no app file, so it works both ways.</p>
+<div class="note"><b>Safety:</b> this test setup does not encrypt passwords on the Wi-Fi. Use only made-up people, and passwords you use nowhere else. Ask the college before you use its Wi-Fi for this. Stop the server when you finish.</div>
+
+<div class="keep"><h2>Step 1. Connect the laptop</h2>
+<p><b>Way A:</b> join the college Wi-Fi. If a login page opens in the browser, log in first.</p>
+<p><b>Way B:</b> join any Wi-Fi first, because Windows needs a connection to share. Then open <b>Settings, Network &amp; internet, Mobile hotspot</b> and turn it on. The Wi-Fi name and password for the phones are shown there.</p></div>
+
+<div class="keep"><h2>Step 2. Open a terminal in the project folder</h2>
+<p>Press the Windows key, type <b>PowerShell</b> and open it. Then type this and press Enter:</p>
+<pre>cd C:\Users\ASUS\Desktop\mit-college-app</pre></div>
+
+<div class="keep"><h2>Step 3. Check the database</h2>
+<pre>Get-Service MySQL84</pre>
+<p>It should say <b>Running</b>. If not, open the Windows <b>Services</b> app, find <b>MySQL84</b> and click <b>Start</b>.</p></div>
+
+<div class="keep"><h2>Step 4. Start the server</h2>
+<pre>.\test_web.ps1 -NoBuild</pre>
+<p>The window prints the addresses for the phones. <b>Keep this window open</b>, because closing it stops the server. If it says that port 8000 is already in use, the server is already running in another window.</p></div>
+
+<div class="keep"><h2>Step 5. Find the address for the phones</h2>
+<table><tr><th style="width:15%">Way</th><th>Open this on the phone</th></tr>
+<tr><td>A</td><td>The portal address printed in the server window, like <code>http://192.168.1.76:8000/portal/</code></td></tr>
+<tr><td>B</td><td><code>http://192.168.137.1:8000/portal/</code> (the window may print a different one; use this)</td></tr></table>
+<p>Open the address in the laptop's own browser first. The login page must appear there.</p></div>
+
+<div class="keep"><h2>Step 6. Test with one phone</h2>
+<ol><li>Turn off mobile data on the phone.</li><li>Join the college Wi-Fi (Way A) or your laptop's hotspot (Way B).</li><li>Open the address from Step 5 in the phone's browser. Type <code>http://</code> too.</li></ol>
+<p><b>If it opens on the laptop but not on the phone,</b> the college Wi-Fi probably stops devices from reaching each other. This is called <b>client isolation</b>. You can't change it from your laptop. Use Way B, or ask the college's IT person.</p></div>
+
+<div class="keep"><h2>Step 7. Install the Android app</h2>
+<p>The address is written inside the app file, so each address needs its own file. The files are in <code>releases\mit\test</code>.</p>
+<ul><li><b>Way B:</b> use <code>mit-TEST-192-168-137-1.apk</code>. It is ready.</li>
+<li><b>Way A:</b> build a new file while you are on the college Wi-Fi. Open a second PowerShell window, repeat Step 2, then run the command below. It takes a few minutes.</li></ul>
+<pre>.\build_test_apk.ps1</pre>
+<p>Send the file to the phone by USB cable, Google Drive, or WhatsApp as a <i>document</i>. Tap it, and allow "Install unknown apps" when Android asks. iPhones can't install it; they use the website.</p></div>
+
+<h2>If something goes wrong</h2>
+<table><tr><th style="width:37%">What you see</th><th>What to do</th></tr>
+<tr><td>The page does not open on the laptop</td><td>Check that the server window is still open. If not, do Step 4 again.</td></tr>
+<tr><td>The laptop opens it, the phone does not</td><td>Check that both are on the same Wi-Fi and mobile data is off. Then use Way B.</td></tr>
+<tr><td>Windows asks about Python and the network</td><td>Allow it only for the network you are using. Never turn the whole firewall off.</td></tr>
+<tr><td>It worked yesterday, but not today</td><td>The address changed. Close the server with Ctrl + C and do Step 4 again.</td></tr>
+<tr><td>The website works, the app does not</td><td>The app file has another address inside. See Step 7.</td></tr>
+<tr><td>The hotspot will not turn on</td><td>Join any Wi-Fi first. Windows needs a connection to share.</td></tr>
+<tr><td>Everything stops after some minutes</td><td>The laptop went to sleep. Plug it in and set sleep to "Never" for the day.</td></tr>
+<tr><td>No phone notifications</td><td>The phone and the laptop both need internet for these. Chat and the bell still work.</td></tr></table>
+
+<div class="keep"><h2>Checklist</h2>
+<p><b>The day before, at home</b></p><ul class="check"><li>Try Way B with one phone from start to end</li><li>Install the hotspot app file on the phones you will show</li><li>Log in once as student, teacher and admin with made-up accounts</li></ul>
+<p><b>At college</b></p><ul class="check"><li>Laptop plugged in, sleep set to "Never"</li><li>Hotspot on and server started</li><li>One phone tested before people arrive</li></ul>
+<p><b>Afterwards</b></p><ul class="check"><li>Press Ctrl + C in the server window</li><li>Turn the hotspot off, and set sleep back to normal</li></ul></div>
+</body></html>
