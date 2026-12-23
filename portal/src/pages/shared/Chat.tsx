@@ -17,7 +17,7 @@ export function ChatPage() {
   const me = useMe()
   const { id } = useParams()
   const { param } = useSessions()
-  const chats = useGet<ChatOut[]>(`/announcements${query({ academic_session: param })}`, { every: 15_000 })
+  const chats = useGet<ChatOut[]>(`/announcements${query({ academic_session: param })}`, { every: 5_000 })
   const [find, setFind] = useState('')
   const title = me.role === 'student' ? 'Class chats' : 'Announcements'
   return (
@@ -53,7 +53,9 @@ function Room({ id, title }: { id: number; title?: ChatOut['offering'] }) {
   const cache = useQueryClient()
   const toast = useToast()
   const base = `/offerings/${id}/messages`
-  const newest = useGet<MessagesPage>(`${base}?limit=50`, { every: 5_000 })
+  // an open chat asks for the last few messages every 2 seconds, and for the whole page (votes, removed messages) every 10
+  const newest = useGet<MessagesPage>(`${base}?limit=50`, { every: 10_000 })
+  const latest = useGet<MessagesPage>(newest.data ? `${base}?limit=10` : null, { every: 2_000 })
   const [older, setOlder] = useState<MessageOut[]>([])
   const [more, setMore] = useState<boolean | null>(null)
   const [loading, setLoading] = useState(false)
@@ -65,6 +67,7 @@ function Room({ id, title }: { id: number; title?: ChatOut['offering'] }) {
   // the newest page moves on when messages arrive: what falls out of it stays in "older"
   const seen = useRef(new Map<number, MessageOut>())
   newest.data?.messages.forEach((m) => seen.current.set(m.id, m))
+  latest.data?.messages.forEach((m) => seen.current.set(m.id, m))
   older.forEach((m) => seen.current.has(m.id) || seen.current.set(m.id, m))
   const messages = [...seen.current.values()].sort((a, b) => a.id - b.id)
   const last = messages.at(-1)?.id

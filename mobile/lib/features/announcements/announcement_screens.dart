@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/push.dart';
 import '../../data/announcement_models.dart';
 import '../../data/announcement_repository.dart';
 import '../../data/assignment_models.dart' show FileInfo, niceDateTime;
@@ -31,8 +32,11 @@ final photoProvider = FutureProvider.autoDispose.family<Uint8List, int>(
   (ref, fileId) async => Uint8List.fromList(await ref.read(assignmentRepositoryProvider).download(fileId)),
 );
 
-/// How often an open chat asks the server for new messages.
-const chatRefreshEvery = Duration(seconds: 10);
+/// How often an open chat asks the server for its newest messages. A small question (the last 10); every
+/// fifth time the whole page, for votes and removed messages further up. A phone that gets notifications
+/// doesn't even wait for this: the notification of a new message loads it at once.
+const chatRefreshEvery = Duration(seconds: 2);
+const _quickLimit = 10;
 
 String _chatPath(int offeringId) => '/announcements/chat/$offeringId';
 
@@ -202,6 +206,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _fileIsPhoto = false;
   int _readUpTo = 0;
   Timer? _timer;
+  int _ticks = 0;
+  bool _asking = false; // a slow connection: never ask twice at the same time
+  final _lastAnswer = <int?, String>{}; // so nothing is drawn again when nothing changed
+  StreamSubscription<PushMessage>? _push;
+  late final AppLifecycleListener _lifecycle;
 
   AnnouncementRepository get _repo => ref.read(announcementRepositoryProvider);
   int? get _myId {
@@ -213,21 +222,39 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void initState() {
     super.initState();
     _refresh(first: true);
-    _timer = Timer.periodic(chatRefreshEvery, (_) => _refresh());
+    _timer = Timer.periodic(chatRefreshEvery, (_) => _tick());
+    _push = ref.read(pushPlatformProvider).foreground.listen((m) {
+      if (m.data['type'] == 'chat' && '${m.data['offering_id']}' == '${widget.offeringId}') _refresh();
+    });
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _push?.cancel();
+    _lifecycle.dispose();
     _text.dispose();
     super.dispose();
   }
 
+  Future<void> _tick() async {
+    // not while the app is in the background (saves battery and data)
+    const away = {AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.detached};
+    if (_asking || away.contains(WidgetsBinding.instance.lifecycleState)) return;
+    _asking = true;
+    _ticks++;
+    await _refresh(limit: _page == null || _ticks % 5 == 0 ? null : _quickLimit);
+    _asking = false;
+  }
+
   /// Load the newest messages and merge them with what is shown (votes and removals update too).
-  Future<void> _refresh({bool first = false}) async {
+  Future<void> _refresh({bool first = false, int? limit}) async {
     try {
-      final page = await _repo.messages(widget.offeringId);
+      final page = await _repo.messages(widget.offeringId, limit: limit);
       if (!mounted) return;
+      if (_page != null && _lastAnswer[limit] == page.raw) return;
+      _lastAnswer[limit] = page.raw;
       setState(() {
         _page = page;
         _error = null;

@@ -29,10 +29,11 @@ class AnnouncementRepository {
     return [for (final c in r.data!) Chat.fromJson(c as Map<String, dynamic>)];
   });
 
-  Future<MessagesPage> messages(int offeringId, {int? before}) => _call(() async {
+  /// [limit]: only the newest few (the quick check for new messages); null = a full page.
+  Future<MessagesPage> messages(int offeringId, {int? before, int? limit}) => _call(() async {
     final r = await _dio.get<Map<String, dynamic>>(
       '/offerings/$offeringId/messages',
-      queryParameters: {'before': ?before},
+      queryParameters: {'before': ?before, 'limit': ?limit},
     );
     return MessagesPage.fromJson(r.data!);
   });

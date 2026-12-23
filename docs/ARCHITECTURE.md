@@ -525,7 +525,7 @@ App flow: teachers and admin pick a subject → its sections → the chat; stude
   and the admin. Nothing is deleted from the database.
 - **Unread badge:** `chat_reads` keeps the last message each person has seen; the app marks a chat
   read when it shows it. My own messages never count as new.
-- **New messages:** an open chat asks the server every 10 seconds (and pull-to-refresh). Phone
+- **New messages:** an open chat asks the server every 2 seconds (see 8zb) (and pull-to-refresh). Phone
   push notifications are not built (they need Google Firebase); a Stage 8 option.
 - **Files:** the same types and 10 MB limit as assignments; photos show as a preview.
 
@@ -794,6 +794,12 @@ React + TypeScript, built with Vite).
 ## 8za. Student website: dashboard and header
 - Home (`pages/student/Home.tsx`) = **Dashboard** with the blue card **Upcoming activities** (the same data as the app's card, `GET /me/home`: published work not handed in and still open; DQs and Assignments side by side, four of each, then "See all"), and below it **My courses**. It replaces the small "within 24 hours" line; such work now has an orange Submit button.
 - Students have the same fixed **header bar** as teachers and admins (logo, search, light/dark, bell, account); the icon bar starts below it.
+
+## 8zb. Faster chat (app and website)
+- An open chat asks for new messages every **2 seconds** (before: app 10, website 5). It is a small question, `GET /offerings/{id}/messages?limit=10`; the whole page comes every 10 seconds, for votes and removed messages further up. No server change.
+- **App:** a chat notification that arrives while its chat is open loads the message at once. Nothing is asked while the app is in the background, never two questions at the same time, and nothing is drawn again when the answer is the same (`MessagesPage.raw`).
+- **Website:** nothing is asked while the browser tab is hidden. The list of chats refreshes every 5 seconds.
+- Measured on the PC (website, 8 messages): 0.1 to 1.5 seconds. For thousands of students at once the next step would be a live connection (WebSocket).
 
 ## 9. Checking the schema
 

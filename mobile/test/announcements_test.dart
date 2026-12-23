@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mit_college/core/push.dart';
 import 'package:mit_college/data/announcement_models.dart';
 import 'package:mit_college/data/assignment_repository.dart' show PickedFile;
 import 'package:mit_college/data/models.dart';
@@ -9,6 +10,7 @@ import 'package:mit_college/features/assignments/assignment_providers.dart';
 import 'admin_test.dart' show offering, tap;
 import 'assignments_test.dart' show FakeAttachments, person;
 import 'grades_test.dart' show go;
+import 'push_test.dart' show FakePush, chatTap;
 import 'support.dart';
 
 /// it_n = offering 21 (IT101, section N). In the sample data the teacher is user 2 (Sita Sharma)
@@ -150,6 +152,45 @@ void main() {
   });
 
   group('chat', () {
+    testWidgets('a new message shows by itself within 2 seconds, with a small question', (tester) async {
+      final all = [msg(1, body: 'Exam on Friday')];
+      final server = chatServer(Role.student)..on('GET', '/offerings/21/messages', (_) => (200, pageJson(all)));
+      await openChat(tester, Role.student, server: server);
+      all.add(msg(2, body: 'In room 4'));
+      expect(find.text('In room 4'), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(find.text('In room 4'), findsOneWidget);
+      expect(server.calls('GET', '/offerings/21/messages').last.queryParameters, {'limit': 10});
+      // every fifth time the whole page: a removed message further up
+      await tester.pump(const Duration(seconds: 8));
+      expect(server.calls('GET', '/offerings/21/messages').where((r) => r.queryParameters.isEmpty), hasLength(2));
+    });
+
+    testWidgets('a notification of this chat loads the message at once', (tester) async {
+      final all = [msg(1, body: 'Exam on Friday')];
+      final server = chatServer(Role.student)
+        ..on('GET', '/offerings/21/messages', (_) => (200, pageJson(all)))
+        ..on('GET', '/me/notifications/unread', (_) => (200, {'unread': 0}));
+      final push = FakePush();
+      await pumpApp(
+        tester,
+        server: server,
+        saved: sessionFor(Role.student),
+        overrides: [pushPlatformProvider.overrideWithValue(push)],
+      );
+      await go(tester, '/announcements/chat/21');
+      all.add(msg(2, body: 'In room 4'));
+      push.arrive(const PushMessage(title: 'IT101', body: 'x', data: {'type': 'chat', 'offering_id': '99'}));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('In room 4'), findsNothing); // another class
+      push.arrive(chatTap);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(find.text('In room 4'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 1)); // the banner of the other class goes away
+    });
+
     testWidgets('send a message', (tester) async {
       final server = await openChat(tester, Role.student);
       server.on(

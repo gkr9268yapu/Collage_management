@@ -56,6 +56,15 @@ describe('student', () => {
     expect(card.getByRole('link', { name: 'See all 5' })).toHaveAttribute('href', '/work')
     expect(screen.getAllByRole('heading').map((h) => h.textContent).slice(0, 5)).toEqual(['Dashboard', 'Upcoming activities', 'DQs', 'Assignments', 'My courses'])
   })
+  it('shows a new chat message by itself, within about 2 seconds', async () => {
+    const message = (id: number, body: string) => ({ id, offering_id: 7, sender: { id: 9, login_id: 'T1', full_name: 'Hari Thapa', role: 'teacher', photo_id: null }, type: 'text', body, file: null, poll: null, created_at: `2026-12-23T05:0${id}:00`, removed: false, removed_by: null, can_delete: false })
+    const all = [message(1, 'Exam on Friday')]
+    serve({ ...base(me), 'GET /announcements': [{ offering: CLASS, unread: 0, last_message: null, can_post: true }], 'POST /offerings/7/messages/read': {}, 'GET /offerings/7/messages': () => ({ messages: [...all], has_more: false, can_post: true, can_poll: false, read_only_reason: null }) })
+    open('/classes/7/chat')
+    expect(await screen.findByText('Exam on Friday', {}, { timeout: 4000 })).toBeVisible()
+    all.push(message(2, 'In room 4'))
+    expect(await screen.findByText('In room 4', {}, { timeout: 3000 })).toBeVisible()
+  }, 10_000)
   it('says so when there is nothing to hand in', async () => {
     serve({ ...base(me), 'GET /offerings/mine': [] })
     open('/')

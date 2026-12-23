@@ -22,6 +22,8 @@ class FakePush implements PushPlatform {
   final _opened = StreamController<PushMessage>.broadcast();
   final _foreground = StreamController<PushMessage>.broadcast();
 
+  void arrive(PushMessage m) => _foreground.add(m);
+
   @override
   Future<bool> start() async {
     starts++;

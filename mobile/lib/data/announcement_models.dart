@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'admin_models.dart' show Offering;
 import 'assignment_models.dart' show Author, FileInfo;
 import 'models.dart' show parseUtc;
@@ -145,18 +147,21 @@ class MessagesPage {
     required this.canPost,
     required this.canPoll,
     this.readOnlyReason,
+    this.raw = '',
   });
   final List<ChatMessage> messages; // oldest first
   final bool hasMore;
   final bool canPost;
   final bool canPoll;
   final String? readOnlyReason;
+  final String raw; // the server's answer as text: the same text = nothing changed
   factory MessagesPage.fromJson(Map<String, dynamic> j) => MessagesPage(
     messages: [for (final m in j['messages'] as List) ChatMessage.fromJson(m as Map<String, dynamic>)],
     hasMore: j['has_more'] as bool,
     canPost: j['can_post'] as bool,
     canPoll: j['can_poll'] as bool,
     readOnlyReason: j['read_only_reason'] as String?,
+    raw: jsonEncode(j),
   );
 }
 
