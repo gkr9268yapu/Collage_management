@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { query } from '../../lib/api'
 import { useGet } from '../../lib/data'
-import { fullDate, kindName, num } from '../../lib/format'
+import { dayMonth, fullDate, kindName, num } from '../../lib/format'
 import { useMe } from '../../lib/session'
 import type { StudentDetail, StudentPrivate } from '../../lib/types'
 import { Avatar, Button, Empty, Filter, Load, Mark, Status, Tag } from '../../ui/kit'
@@ -64,7 +64,9 @@ export function StudentPage() {
                 <aside>
                   <AttendanceBar score={c.attendance.score} />
                   {c.attendance.days.length > 0 && (
-                    <div className="last-days" aria-label="Last days">{[...c.attendance.days].sort((a, b) => a.date.localeCompare(b.date)).slice(-10).map((x) => <Mark key={x.date} value={x.status} />)}</div>
+                    <ul className="taken-days" aria-label="Days taken">
+                      {[...c.attendance.days].sort((a, b) => a.date.localeCompare(b.date)).map((x) => <li key={x.date}><small>{dayMonth(x.date)}</small><Mark value={x.status} /></li>)}
+                    </ul>
                   )}
                   <PartsTable parts={c.parts} soFar={c.so_far} grade={c.grade} />
                 </aside>

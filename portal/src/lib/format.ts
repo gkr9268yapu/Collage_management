@@ -9,11 +9,14 @@ const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', 
 const DAY = fmt({ weekday: 'short', day: 'numeric', month: 'short' })
 const LONG = fmt({ weekday: 'long', day: 'numeric', month: 'long' })
 const FULL = fmt({ day: 'numeric', month: 'short', year: 'numeric' })
+const DAY_MONTH = fmt({ day: 'numeric', month: 'short' })
 const TIME = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' })
 const plain = (s: string) => s.replace(',', '')
 
 export const day = (s: string) => plain(DAY.format(toDay(s)))
 export const longDay = (s: string) => plain(LONG.format(toDay(s)))
+/** "7 Dec" */
+export const dayMonth = (s: string) => plain(DAY_MONTH.format(toDay(s)))
 export const fullDate = (s: string) => FULL.format(toDay(s))
 export const clock = (d: Date) => TIME.format(d).toLowerCase()
 export const isoDay = (d: Date) =>

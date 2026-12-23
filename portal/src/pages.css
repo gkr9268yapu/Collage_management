@@ -183,7 +183,8 @@
 .replies-written summary { cursor: pointer; font-weight: 600; }
 .replies-written p { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .replies-written small { display: block; }
-.last-days { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 18px; }
+.taken-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 8px 4px; margin: 12px 0 18px; padding: 0; list-style: none; text-align: center; }
+.taken-days small { display: block; margin-bottom: 2px; }
 
 /* ---------- admin: the panel next to a table ---------- */
 .with-panel.open { display: grid; grid-template-columns: minmax(0, 1fr) 356px; gap: 32px; }

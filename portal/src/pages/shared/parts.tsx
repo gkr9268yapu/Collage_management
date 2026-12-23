@@ -21,7 +21,7 @@ export function AttendanceBar({ title, score, color }: { title?: string; score: 
       <div className="spread"><b>{title ?? 'Attendance'}</b><b>{num(score.percent)}%</b></div>
       <Bar percent={score.percent} color={color ?? goodness(soFar(score))} />
       <small>
-        {score.days === 0 ? `No attendance taken yet, ${many(score.class_days, 'class day')} in this session` : `Present ${num(score.points)} of ${many(score.class_days, 'class day')}`}
+        {score.days === 0 ? `No attendance taken yet, ${many(score.class_days, 'class day')} in this session` : `Present ${num(score.points)} of ${many(score.days, 'day')} taken so far. The session has ${many(score.class_days, 'class day')}.`}
       </small>
     </div>
   )

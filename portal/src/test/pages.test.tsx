@@ -40,7 +40,7 @@ describe('student', () => {
     serve({ ...base(me), 'GET /offerings/mine': [CLASS], 'GET /offerings/7/assignments': [work(), work({ id: 31, title: 'Joins', kind: 'assignment', open: false, mine: { ...RESULT, status: 'graded', marks: 9, final_marks: 9 } })], 'GET /me/attendance': [{ offering: CLASS, score: SCORE }] })
     open('/')
     expect(await screen.findByText('Normal forms', {}, { timeout: 5000 })).toBeVisible()
-    expect(await screen.findByText('Present 19 of 40 class days')).toBeVisible()
+    expect(await screen.findByText('Present 19 of 20 days taken so far. The session has 40 class days.')).toBeVisible()
     expect(await find('link', 'Assignment 7, 9/10')).toHaveAttribute('href', '/work/31')
   })
   it('must post an answer before reading the class discussion', async () => {
@@ -188,6 +188,15 @@ describe('admin', () => {
     expect(sent.filter((s) => s.method === 'POST' && s.path.includes('import')).every((s) => s.path.endsWith('preview=true'))).toBe(true)
   })
   const item = (id: number, kind: 'discussion' | 'assignment', week_no: number, marks: number | null, more: object = {}) => ({ assignment_id: id, kind, label: `W${week_no}`, week_no, title: `Work ${id}`, max_marks: kind === 'assignment' ? 20 : 10, marks, status: marks === null ? 'missing' : 'graded', outside_app: false, counted: marks !== null, ...more })
+  it('shows every day taken on the page of a student, not only the last ten', async () => {
+    const days = Array.from({ length: 13 }, (_, i) => ({ date: `2026-12-${String(i + 7).padStart(2, '0')}`, status: i < 10 ? 'P' : 'A' }))
+    const cls = { offering: CLASS, enrolled: true, attendance: { score: { ...SCORE, days: 13, points: 10, percent: 25 }, days }, work: [], parts: [], so_far: { total: 17, max_total: 68 }, grade: null }
+    serve({ ...routes, 'GET /students/11': { student: { ...student, student_no: '1', section: null, private: null }, sessions: [], academic_session_id: null, classes: [cls] } })
+    open('/students/11')
+    const list = await screen.findByRole('list', { name: 'Days taken' })
+    expect(within(list).getAllByRole('listitem').map((x) => x.textContent)).toEqual(days.map((d, i) => `${i + 7} Dec${d.status}`))
+    expect(screen.getByText('Present 10 of 13 days taken so far. The session has 40 class days.')).toBeVisible()
+  })
   it('shows a student’s marks week by week, a dash without a mark, and the total so far', async () => {
     const parts = [{ component_id: null, name: 'Attendance', type: 'attendance', max_marks: 50, earned: null, note: null }, { component_id: null, name: 'DQs', type: 'discussion', max_marks: 20, earned: 9, note: '1 of 2 marked' }]
     serve({ ...routes, 'GET /offerings/7/grades/students/11': { offering: CLASS, student: { id: 11, student_no: '115472', full_name: 'Asha Rai' }, dqs: [item(1, 'discussion', 1, 9), item(2, 'discussion', 1, null)], assignments: [item(3, 'assignment', 1, null, { counted: true }), item(4, 'assignment', 2, null, { counted: true, status: 'submitted' })], parts, attendance: SCORE, so_far: { total: 9, max_total: 110 }, grade: null, session_ended: false, published: false } })
