@@ -21,6 +21,7 @@ from app.schemas.people import (
     TeacherOut,
 )
 from app.services import settings as settings_service
+from app.services.notify import forget_all_devices
 from app.services.table_import import read_table
 
 
@@ -112,6 +113,49 @@ def temp_password_expired(user: User) -> bool:
     """True if the user still has a temporary password and its time is over."""
     return (user.must_change_password and user.temp_password_expires_at is not None
             and utcnow() >= user.temp_password_expires_at)
+
+
+def waiting_users(db: Session, role: str, program_id: int | None, section_id: int | None) -> list[User]:
+    """Active people who still have a temporary password."""
+    profile = TeacherProfile if role == "teacher" else StudentProfile
+    stmt = (select(User).join(profile, profile.user_id == User.id)
+            .where(User.role == role, User.is_active.is_(True), User.must_change_password.is_(True))
+            .order_by(User.login_id))
+    if program_id is not None:
+        stmt = stmt.where(profile.program_id == program_id)
+    if section_id is not None and role == "student":
+        stmt = stmt.where(StudentProfile.section_id == section_id)
+    return list(db.scalars(stmt))
+
+
+def give_temp_password(db: Session, user: User) -> str:
+    """A new temporary password; the old one stops working and the user is logged out everywhere.
+    The caller commits."""
+    temp = generate_temporary_password()
+    user.password_hash = hash_password(temp)
+    user.must_change_password = True
+    user.temp_password_expires_at = temp_password_expiry(db)
+    user.failed_logins, user.locked_until = 0, None  # a reset also unlocks a locked login
+    revoke_all_refresh_tokens(db, user.id)
+    forget_all_devices(db, user.id)  # and stops notifications on their phones
+    return temp
+
+
+def new_passwords(db: Session, user_ids: list[int]) -> list[ImportedUser]:
+    """New temporary passwords for people who have not chosen their own yet (the old ones can't be
+    read back: only a scrambled form is stored). Whoever chose their own is never touched."""
+    ids = set(user_ids)
+    users = list(db.scalars(
+        select(User).where(User.id.in_(ids), User.role.in_(("teacher", "student")), User.is_active.is_(True),
+                           User.must_change_password.is_(True)).order_by(User.login_id).with_for_update()))
+    if len(users) != len(ids):
+        raise _http(status.HTTP_409_CONFLICT,
+                    "Someone in this list has chosen their own password meanwhile. Open the list again.")
+    out = [ImportedUser(id=u.id, login_id=u.login_id, full_name=u.full_name,
+                        temporary_password=give_temp_password(db, u),
+                        temporary_password_expires_at=u.temp_password_expires_at) for u in users]
+    db.commit()
+    return out
 
 
 # ---------- create ----------

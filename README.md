@@ -102,4 +102,4 @@ flutter run --dart-define-from-file=college/defines.json
 
 ## Not in this repository
 Secrets and private data are never committed: `.env` files, the Firebase service key and app files, signing keys,
-uploaded files, database backups and app builds. Sample students and teachers in `samples/` are made up.
+uploaded files, database backups and app builds. Sample students and teachers in `docs/samples/` are made up.

@@ -125,6 +125,18 @@ class TemporaryPasswordOut(OutModel):
     temporary_password_expires_at: datetime
 
 
+class WaitingUser(OutModel):
+    """Someone who still has a temporary password (never chose their own)."""
+    id: int
+    login_id: str
+    full_name: str
+    temporary_password_expires_at: datetime | None
+
+
+class NewPasswordsIn(InModel):
+    user_ids: list[int] = Field(min_length=1, max_length=1000)
+
+
 class DeleteResult(OutModel):
     result: str  # "deleted" or "deactivated" (when the user already has records)
 

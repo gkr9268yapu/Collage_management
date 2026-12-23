@@ -31,6 +31,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.csv_safe import safe_cell
+from app.core.database import local_day
 from app.models import (
     Assignment,
     AttendanceRecord,
@@ -219,7 +220,7 @@ def load_for_student(db: Session, offering: ClassOffering, student_id: int, tabl
     ).all()
     enrolled = db.scalar(select(Enrollment.created_at).where(
         Enrollment.class_offering_id == offering.id, Enrollment.student_id == student_id))
-    joined = min([d for d in (enrolled.date() if enrolled else None, days[0][0] if days else None) if d], default=None)
+    joined = min([d for d in (local_day(enrolled) if enrolled else None, days[0][0] if days else None) if d], default=None)
     return ClassData(
         offering=offering, parts=components(db, offering.subject_id), items=items, labels=_labels(items), subs=subs,
         typed=typed, statuses={student_id: [s for _, s in days]},

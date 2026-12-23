@@ -96,6 +96,20 @@ describe('teacher', () => {
     await userEvent.click(save)
     await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ date: '2026-12-21', records: [{ student_id: 11, status: 'P' }, { student_id: 12, status: 'LP' }] }))
   })
+  it('shows days instead of a percent, who joined late, and warns before the session has started', async () => {
+    const who = (id: number, more: object) => ({ student_id: id, student_no: String(id), full_name: `Student ${id}`, enrolled: true, photo_id: null, present: 1, late: 0, absent: 0, late_as_absent: 0, points: 1, percent: 2.5, marks: null, days: 1, ...more })
+    const summary = { offering_id: 7, total_days: 1, session_start: '2026-12-07', session_days: 40, rule: { lp_weight: 1, max_marks: 68, late_streak: 3 }, students: [who(11, { joined_on: '2026-12-07', class_days: 40 }), who(12, { joined_on: '2026-12-21', class_days: 28 })] }
+    const planned = { ...CLASS, academic_session: { ...CLASS.academic_session, name: 'Dec-Jan', status: 'planned' } }
+    serve({ ...base(person('admin')), 'GET /offerings/7': planned, 'GET /offerings/7/attendance/day': day, 'GET /offerings/7/attendance': [], 'GET /offerings/7/attendance/summary': summary })
+    open('/classes/7/attendance')
+    expect(await screen.findByText('Dec-Jan has not started yet.', {}, { timeout: 5000 })).toBeVisible()
+    expect(await screen.findAllByText('1 of 1')).toHaveLength(2)
+    expect(screen.getAllByText(/^Joined/)).toHaveLength(1) // only the one who came late
+    await userEvent.click(screen.getByRole('link', { name: 'Summary' }))
+    expect(await screen.findByText('Mon 7 Dec')).toBeVisible()
+    expect(screen.getByText('40 class days')).toBeVisible()
+    expect(screen.getByText('28 class days')).toBeVisible()
+  })
   it('marks an answer, and must give a reason to remove the late cut', async () => {
     const student = { id: 11, login_id: '1', full_name: 'Asha Rai', role: 'student', photo_id: null }
     const result = { ...RESULT, status: 'late' as const, submitted_at: '2026-12-20T00:00:00', late_days: 2, penalty_percent: 20 }
@@ -143,5 +157,39 @@ describe('admin', () => {
     await upload()
     expect(await screen.findByText('1 student will be added')).toBeVisible()
     expect(sent.filter((s) => s.method === 'POST' && s.path.includes('import')).every((s) => s.path.endsWith('preview=true'))).toBe(true)
+  })
+  it('makes new passwords only for the people who are ticked, and downloads the file', async () => {
+    const save = vi.fn(() => 'blob:x')
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: save, revokeObjectURL: vi.fn() }))
+    const waiting = [11, 12].map((id) => ({ id, login_id: `S${id}`, full_name: `Student ${id}`, temporary_password_expires_at: '2026-12-30T00:00:00' }))
+    const sent = serve({ ...routes, 'GET /admin/users/temporary-passwords': waiting, 'POST /admin/users/temporary-passwords': [{ ...waiting[0], temporary_password: 'Kite-42' }] })
+    open('/students')
+    await userEvent.click(await find('button', 'Passwords'))
+    await userEvent.click(await screen.findByLabelText('Student 12'))
+    await userEvent.click(screen.getByRole('button', { name: 'Make new and download' }))
+    expect(await screen.findByText(/1 new password made/)).toBeVisible()
+    expect(sent.find((s) => s.method === 'POST' && s.path.includes('temporary'))!.body).toEqual({ user_ids: [11] })
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+  it('imports sessions, and shows the dates before saving', async () => {
+    const row = { name: 'Dec-Jan', start_date: '2026-12-07', end_date: '2027-01-29', weeks: 8, class_weekdays: [1, 2, 3, 4, 5], holidays: [{ date: '2026-12-25', name: 'Christmas' }], class_days: 39 }
+    const sent = serve({ ...routes, 'GET /admin/academic-sessions': [], 'POST /admin/academic-sessions/import': { created: [row], preview: true, columns: { session: 'session' } } })
+    open('/courses?tab=sessions')
+    await userEvent.click(await find('button', 'Import sessions'))
+    await userEvent.upload(document.querySelector<HTMLInputElement>('dialog input[type=file]')!, new File(['x'], 's.csv', { type: 'text/csv' }))
+    expect(await screen.findByText('Mon, Tue, Wed, Thu, Fri')).toBeVisible()
+    expect(screen.getByText('Christmas, Fri 25 Dec')).toBeVisible()
+    expect(sent.some((s) => s.path.endsWith('preview=false'))).toBe(false)
+    await userEvent.click(await find('button', 'Import'))
+    expect(await screen.findByText('1 session added as “Planned”.')).toBeVisible()
+  })
+  it('imports the subjects of a program', async () => {
+    const sent = serve({ ...routes, 'GET /admin/programs/1': { ...CLASS.program, total_credits: null, is_active: true }, 'GET /admin/programs/1/subjects': [], 'POST /admin/programs/1/subjects/import': { created: [{ code: 'CSE101', name: 'Python', credits: 3 }], preview: true, columns: { subject_code: 'Code' } } })
+    open('/courses/programs/1')
+    await userEvent.click(await find('button', 'Import subjects'))
+    await userEvent.upload(document.querySelector<HTMLInputElement>('dialog input[type=file]')!, new File(['x'], 's.csv', { type: 'text/csv' }))
+    await userEvent.click(await find('button', 'Import'))
+    expect(await screen.findByText(/^1 subject added/)).toBeVisible()
+    expect(sent.filter((s) => s.path.includes('import')).map((s) => s.path.split('=')[1])).toEqual(['true', 'false'])
   })
 })

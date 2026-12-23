@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
-import { num } from '../../lib/format'
-import type { ComponentIn, PartsOut, ProgramOut, SectionOut, SubjectOut } from '../../lib/types'
+import { many, num } from '../../lib/format'
+import type { ComponentIn, PartsOut, ProgramOut, SectionOut, SubjectImportResult, SubjectOut } from '../../lib/types'
 import { useConfirm } from '../../ui/feedback'
 import { FormDialog, numOrNull, orNull } from '../../ui/form'
 import { Back, Button, Dialog, Empty, IconButton, Load, PageHead, Tag } from '../../ui/kit'
+import { ImportDialog } from './common'
 import { ProgramForm } from './Courses'
 
 /** One program: its subjects (with how each is marked) and its sections. */
@@ -18,6 +19,7 @@ export default function ProgramPage() {
   const subjects = useGet<SubjectOut[]>(`/admin/programs/${id}/subjects`)
   const sections = useGet<SectionOut[]>(`/admin/programs/${id}/sections`)
   const [edit, setEdit] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [subject, setSubject] = useState<SubjectOut | 'new' | null>(null)
   const [section, setSection] = useState<SectionOut | 'new' | null>(null)
   const [parts, setParts] = useState<SubjectOut | null>(null)
@@ -36,7 +38,7 @@ export default function ProgramPage() {
           </PageHead>
           <div className="split">
             <section>
-              <div className="block-head"><h2>Subjects</h2><Button small icon="plus" onClick={() => setSubject('new')}>Add subject</Button></div>
+              <div className="block-head"><h2>Subjects</h2><div className="actions"><Button small icon="up" onClick={() => setImporting(true)}>Import subjects</Button><Button small icon="plus" onClick={() => setSubject('new')}>Add subject</Button></div></div>
               <Load q={subjects}>
                 {(list) => list.length === 0 ? <Empty>No subjects yet.</Empty> : (
                   <div className="scroll">
@@ -71,6 +73,7 @@ export default function ProgramPage() {
           {edit && <ProgramForm program={p} onClose={() => setEdit(false)} />}
           {subject && <SubjectForm program={p.id} subject={subject === 'new' ? null : subject} onClose={() => setSubject(null)} />}
           {section && <SectionForm program={p.id} section={section === 'new' ? null : section} onClose={() => setSection(null)} />}
+          {importing && <ImportSubjects p={p} onClose={() => setImporting(false)} />}
           {parts && <PartsDialog subject={parts} onClose={() => setParts(null)} />}
         </>
       )}
@@ -145,5 +148,18 @@ function Parts({ data, onClose }: { data: PartsOut; onClose: () => void }) {
       {rows.length < 20 && <Button small icon="plus" onClick={() => setRows([...rows, { id: null, name: '', type: 'exam', max: '' }])}>Add a part</Button>}
       <div className="dialog-actions"><Button onClick={onClose}>Cancel</Button><Button type="submit" kind="main" busy={save.isPending}>Save</Button></div>
     </form>
+  )
+}
+
+function ImportSubjects({ p, onClose }: { p: ProgramOut; onClose: () => void }) {
+  const done = useSave(async () => {}, { again: ['/admin/programs'] })
+  const list = (r: SubjectImportResult) => (
+    <div className="scroll short"><table className="table"><tbody>{r.created.map((s) => <tr key={s.code}><td>{s.name}</td><td className="mute">{s.code}</td><td className="n">{s.credits === null ? <span className="soon">No credits</span> : many(Number(s.credits), 'credit')}</td></tr>)}</tbody></table></div>
+  )
+  return (
+    <ImportDialog<SubjectImportResult> title={`Import subjects of ${p.code}`} path={`/admin/programs/${p.id}/subjects/import`} columns="subject_code, subject_name, credits" example="CSE101, Programming in Python, 3"
+      help={<p>One row per subject, all for {p.name}. The code and name are needed. Credits can be empty, but the GPA needs them. If one row is wrong, nothing is added and you see every problem.</p>}
+      preview={(r) => <><p><b>{many(r.created.length, 'subject')} will be added to {p.code}</b></p>{list(r)}</>}
+      result={(r) => <><p><b>{many(r.created.length, 'subject')} added to {p.code}.</b></p>{list(r)}</>} onDone={() => done.mutate()} onClose={onClose} />
   )
 }

@@ -1,6 +1,6 @@
 """Database connection. Every request gets its own session via `get_db`."""
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -30,6 +30,11 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 def get_db() -> Iterator[Session]:
     with SessionLocal() as session:
         yield session
+
+
+def local_day(utc: datetime) -> date:
+    """The college's date of a stored UTC time (just after midnight here it is still yesterday in UTC)."""
+    return utc.replace(tzinfo=UTC).astimezone().date()
 
 
 def utcnow() -> datetime:

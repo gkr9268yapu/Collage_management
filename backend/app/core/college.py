@@ -25,8 +25,15 @@ IMPORT_FIELDS: dict[str, list[str]] = {
     "section_name": ["section name", "section", "group", "class section"],
     "batch_year": ["batch year", "batch", "intake", "intake year", "year"],
     "designation": ["designation", "position", "title", "post"],
-    "session": ["session", "academic session", "term", "semester"],
-    "subject_code": ["subject code", "subject", "course code", "module code"],
+    "subject_name": ["subject name", "course name", "module name", "subject title", "course title", "name", "title"],
+    "credits": ["credits", "credit", "credit hours", "credit hour", "cr"],
+    "start_date": ["start date", "start", "first day", "starts", "from"],
+    "end_date": ["end date", "end", "last day", "ends", "to"],
+    "weeks": ["weeks", "week", "number of weeks", "no of weeks"],
+    "class_days": ["class days", "class weekdays", "weekdays", "days"],
+    "holidays": ["holidays", "holiday"],
+    "session": ["session", "session name", "academic session", "term", "semester"],
+    "subject_code": ["subject code", "subject", "course code", "module code", "code"],
 }
 
 

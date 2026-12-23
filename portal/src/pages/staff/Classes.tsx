@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { query } from '../../lib/api'
 import { useGet } from '../../lib/data'
-import { many, num, sectionName } from '../../lib/format'
+import { day, many, num, sectionName } from '../../lib/format'
 import { useMe } from '../../lib/session'
 import { SessionPicker, useSessions } from '../../lib/sessions'
 import type { HomeOut, OfferingOut, SummaryOut } from '../../lib/types'
@@ -110,12 +110,13 @@ export function ClassStudents({ o }: { o: OfferingOut }) {
               <div className="filters"><SearchBox value={find} onChange={setFind} placeholder="Find a student" /><span className="mute total">{many(rows.length, 'student')}</span></div>
               <div className="scroll">
                 <table className="table">
-                  <thead><tr><th>ID</th><th>Student</th><th className="n">Present so far</th></tr></thead>
+                  <thead><tr><th>ID</th><th>Student</th><th>Joined</th><th className="n">Present so far</th></tr></thead>
                   <tbody>
                     {rows.map((x) => (
                       <tr key={x.student_id}>
                         <td className="mute">{x.student_no}</td>
                         <td><Person person={{ id: x.student_id, full_name: x.full_name, photo_id: x.photo_id }} to={`/students/${x.student_id}`} /></td>
+                        <td><Joined s={x} start={s.session_start} /></td>
                         <td className="n"><SoFar s={x} /></td>
                       </tr>
                     ))}
@@ -129,7 +130,12 @@ export function ClassStudents({ o }: { o: OfferingOut }) {
     </section>
   )
 }
+/** "3 of 4": present on 3 of the 4 days taken for this student. Not a percent: that would look like the final result. */
 export function SoFar({ s }: { s: { points: number; days: number } }) {
   const n = soFar(s)
-  return n === null ? <span className="mute">–</span> : <span className={n < 75 ? 'bad-text' : undefined}>{num(n)}%</span>
+  return n === null ? <span className="mute">–</span> : <span className={n < 75 ? 'nowrap bad-text' : 'nowrap'}>{num(s.points)} of {s.days}</span>
+}
+/** When a student joined the class (bold: after the session began), and out of how many class days they are counted. */
+export function Joined({ s, start }: { s: { joined_on: string; class_days: number }; start: string }) {
+  return <span className="nowrap">{s.joined_on > start ? <b>{day(s.joined_on)}</b> : day(s.joined_on)}<small>{many(s.class_days, 'class day')}</small></span>
 }

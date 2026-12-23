@@ -4,11 +4,11 @@ import { useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, query, request, type ApiError } from '../../lib/api'
 import { keyOf, useGet, useSave } from '../../lib/data'
-import { many } from '../../lib/format'
-import type { CreatedStudentOut, CreatedTeacherOut, DeleteResult, ImportedUser, ImportResult, ProgramOut, SectionOut, StudentOut, TeacherOut, TemporaryPasswordOut } from '../../lib/types'
+import { many, whenIn } from '../../lib/format'
+import type { CreatedStudentOut, CreatedTeacherOut, DeleteResult, ImportedUser, ImportResult, ProgramOut, SectionOut, StudentOut, TeacherOut, TemporaryPasswordOut, WaitingUser } from '../../lib/types'
 import { useConfirm } from '../../ui/feedback'
 import { FormDialog, numOrNull, orNull, type FieldSpec, type Values } from '../../ui/form'
-import { Avatar, Button, Empty, Filter, IconButton, Load, Note, PageHead, SearchBox, Tag, useSettled } from '../../ui/kit'
+import { Avatar, Button, Check, Dialog, Empty, Filter, IconButton, Load, Note, PageHead, SearchBox, Tag, useSettled } from '../../ui/kit'
 import { ImportDialog, PasswordDialog, saveAccounts, type Account } from './common'
 
 export type Kind = 'students' | 'teachers'
@@ -48,6 +48,7 @@ export function PeoplePage({ kind, bulk, panel }: Props) {
   const [picked, setPicked] = useState<number[]>([])
   const [adding, setAdding] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [passwords, setPasswords] = useState(false)
   const [account, setAccount] = useState<Account | null>(null)
   const programs = useGet<ProgramOut[]>('/admin/programs').data ?? []
   const sections = useGet<SectionOut[]>(kind === 'students' && program ? `/admin/programs/${program}/sections` : null).data ?? []
@@ -64,6 +65,7 @@ export function PeoplePage({ kind, bulk, panel }: Props) {
     <div className={open ? 'with-panel open' : 'with-panel'}>
       <div>
         <PageHead title={Title}>
+          <Button icon="lock" onClick={() => setPasswords(true)}>Passwords</Button>
           <Button icon="up" onClick={() => setImporting(true)}>Import Excel</Button>
           <Button kind="main" icon="plus" onClick={() => setAdding(true)}>Add {ONE[kind]}</Button>
         </PageHead>
@@ -129,6 +131,7 @@ export function PeoplePage({ kind, bulk, panel }: Props) {
           }} />
       )}
       {account && <PasswordDialog account={account} onClose={() => setAccount(null)} />}
+      {passwords && <PasswordsDialog kind={kind} program={program} section={section} onClose={() => setPasswords(false)} />}
       {importing && <ImportPeople kind={kind} onClose={() => setImporting(false)} />}
     </div>
   )
@@ -239,7 +242,7 @@ function ImportPeople({ kind, onClose }: { kind: Kind; onClose: () => void }) {
       result={(r) => (
         <>
           <p><b>{many(r.created.length, ONE[kind])} added.</b></p>
-          <Note kind="warn">Save the Excel file now: it has each person’s temporary password, and the passwords can’t be shown again.</Note>
+          <Note kind="warn">Save the Excel file now: it has each person’s temporary password, and the passwords can’t be shown again. If you miss it, “Passwords” on the {kind} page makes new ones.</Note>
           <Button kind="main" icon="save" onClick={() => saveAccounts(accounts(r.created), kind)}>Save the Excel file</Button>
           <People list={r.created} />
         </>
@@ -249,3 +252,53 @@ function ImportPeople({ kind, onClose }: { kind: Kind; onClose: () => void }) {
 const People = ({ list }: { list: ImportedUser[] }) => (
   <div className="scroll short"><table className="table"><tbody>{list.map((p) => <tr key={p.login_id}><td>{p.full_name}</td><td className="mute">{p.login_id}</td>{p.temporary_password && <td><code>{p.temporary_password}</code></td>}</tr>)}</tbody></table></div>
 )
+
+// ---------- the password file was missed ----------
+/** New temporary passwords, in one Excel file, for whoever has not chosen their own yet. */
+function PasswordsDialog({ kind, program, section, onClose }: { kind: Kind; program: string; section: string; onClose: () => void }) {
+  const q = useGet<WaitingUser[]>(`/admin/users/temporary-passwords${query({ role: ONE[kind], program_id: program, section_id: section })}`)
+  const [off, setOff] = useState<number[]>([])
+  const [made, setMade] = useState<Account[] | null>(null)
+  const make = useSave((ids: number[]) => api<ImportedUser[]>('/admin/users/temporary-passwords', { json: { user_ids: ids } }), {
+    again: [`/admin/${kind}`, '/admin/users'], then: (r) => {
+      const list = r.map((p) => ({ name: p.full_name, login: p.login_id, password: p.temporary_password!, until: p.temporary_password_expires_at! }))
+      setMade(list)
+      saveAccounts(list, kind)
+    },
+  })
+  if (made) {
+    return (
+      <Dialog title="Temporary passwords" onClose={onClose}>
+        <p><b>{many(made.length, 'new password')} made, and the Excel file is downloaded.</b></p>
+        <Note kind="warn">Check that you have the file before you close this. The passwords can’t be shown again, only made new.</Note>
+        <div className="dialog-actions"><Button icon="save" onClick={() => saveAccounts(made, kind)}>Download again</Button><Button kind="main" onClick={onClose}>Done</Button></div>
+      </Dialog>
+    )
+  }
+  return (
+    <Dialog title="Temporary passwords" onClose={onClose}>
+      <Load q={q}>
+        {(list) => {
+          const ids = list.map((p) => p.id).filter((i) => !off.includes(i))
+          if (!list.length) return <Empty>Every {ONE[kind]} {program ? 'here ' : ''}has already chosen their own password.</Empty>
+          return (
+            <>
+              <p>These {kind} still have a temporary password. Old passwords can’t be read back, so this makes <b>new</b> ones and downloads them as an Excel file.</p>
+              <Note kind="warn">The old temporary password of everyone you tick stops working. Untick people who already have theirs.</Note>
+              <Check label={`Everyone (${list.length})`} checked={ids.length === list.length} onChange={(e) => setOff(e.target.checked ? [] : list.map((p) => p.id))} />
+              <div className="scroll short"><table className="table"><tbody>
+                {list.map((p) => (
+                  <tr key={p.id}>
+                    <td><Check label={p.full_name} checked={!off.includes(p.id)} onChange={(e) => setOff(e.target.checked ? off.filter((i) => i !== p.id) : [...off, p.id])} /></td>
+                    <td className="mute">{p.login_id}</td><td className="mute">{p.temporary_password_expires_at && `until ${whenIn(p.temporary_password_expires_at)}`}</td>
+                  </tr>
+                ))}
+              </tbody></table></div>
+              <div className="dialog-actions"><Button onClick={onClose}>Cancel</Button><Button kind="main" icon="save" busy={make.isPending} disabled={!ids.length || ids.length > 1000} onClick={() => make.mutate(ids)}>Make new and download</Button></div>
+            </>
+          )
+        }}
+      </Load>
+    </Dialog>
+  )
+}

@@ -1,18 +1,21 @@
 """Admin: teachers, students, and user accounts."""
+from typing import Literal
+
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import require_admin
-from app.core.security import generate_temporary_password, hash_password
 from app.models import StudentProfile, TeacherProfile, User
 from app.schemas.people import (
     ActiveIn,
     CreatedStudentOut,
     CreatedTeacherOut,
     DeleteResult,
+    ImportedUser,
     ImportResult,
+    NewPasswordsIn,
     StudentCreate,
     StudentOut,
     StudentUpdate,
@@ -20,6 +23,7 @@ from app.schemas.people import (
     TeacherOut,
     TeacherUpdate,
     TemporaryPasswordOut,
+    WaitingUser,
 )
 from app.services import people as svc
 from app.services.notify import forget_all_devices
@@ -155,17 +159,26 @@ def delete_student(user_id: int, db: Session = Depends(get_db)):
 
 
 # ---------- any user ----------
+@router.get("/users/temporary-passwords", response_model=list[WaitingUser], tags=["admin: users"])
+def who_has_a_temporary_password(role: Literal["teacher", "student"], program_id: int | None = None,
+                                 section_id: int | None = None, db: Session = Depends(get_db)):
+    """Who has not chosen their own password yet (the passwords themselves can't be read back)."""
+    return [WaitingUser(id=u.id, login_id=u.login_id, full_name=u.full_name,
+                        temporary_password_expires_at=u.temp_password_expires_at)
+            for u in svc.waiting_users(db, role, program_id, section_id)]
+
+
+@router.post("/users/temporary-passwords", response_model=list[ImportedUser], tags=["admin: users"])
+def make_new_temporary_passwords(body: NewPasswordsIn, db: Session = Depends(get_db)):
+    """New temporary passwords for these people; their old ones stop working."""
+    return svc.new_passwords(db, body.user_ids)
+
+
 @router.post("/users/{user_id}/reset-password", response_model=TemporaryPasswordOut, tags=["admin: users"])
 def reset_password(user_id: int, db: Session = Depends(get_db)):
     """Gives the user a new temporary password and logs them out everywhere."""
     user = _get_user(db, user_id)
-    temp = generate_temporary_password()
-    user.password_hash = hash_password(temp)
-    user.must_change_password = True
-    user.temp_password_expires_at = svc.temp_password_expiry(db)
-    user.failed_logins, user.locked_until = 0, None  # a reset also unlocks a locked login
-    svc.revoke_all_refresh_tokens(db, user.id)
-    forget_all_devices(db, user.id)  # and stops notifications on their phones
+    temp = svc.give_temp_password(db, user)
     db.commit()
     return TemporaryPasswordOut(temporary_password=temp, temporary_password_expires_at=user.temp_password_expires_at)
 

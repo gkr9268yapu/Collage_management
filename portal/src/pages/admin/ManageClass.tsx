@@ -7,7 +7,7 @@ import type { EnrollImportResult, EnrollResult, OfferingOut, SettingOut, Summary
 import { useConfirm } from '../../ui/feedback'
 import { FormDialog, numOrNull } from '../../ui/form'
 import { Button, Dialog, Empty, IconButton, Load, Person, SearchBox, useSettled } from '../../ui/kit'
-import { SoFar } from '../staff/Classes'
+import { Joined, SoFar } from '../staff/Classes'
 import { ImportDialog } from './common'
 import { usePeople, type Kind } from './People'
 
@@ -50,11 +50,11 @@ export function ManageClass({ o }: { o: OfferingOut }) {
               <div className="filters"><SearchBox value={find} onChange={setFind} placeholder="Find a student" /><span className="mute total">{many(enrolled.length, 'student')}</span></div>
               <div className="scroll">
                 <table className="table">
-                  <thead><tr><th>ID</th><th>Student</th><th className="n">Present so far</th><th /></tr></thead>
+                  <thead><tr><th>ID</th><th>Student</th><th>Joined</th><th className="n">Present so far</th><th /></tr></thead>
                   <tbody>
                     {enrolled.filter((s) => `${s.full_name} ${s.student_no}`.toLowerCase().includes(find.trim().toLowerCase())).map((s) => (
                       <tr key={s.student_id}>
-                        <td className="mute">{s.student_no}</td><td><Person person={{ id: s.student_id, full_name: s.full_name, photo_id: s.photo_id }} to={`/students/${s.student_id}`} /></td><td className="n"><SoFar s={s} /></td>
+                        <td className="mute">{s.student_no}</td><td><Person person={{ id: s.student_id, full_name: s.full_name, photo_id: s.photo_id }} to={`/students/${s.student_id}`} /></td><td><Joined s={s} start={roster.data!.session_start} /></td><td className="n"><SoFar s={s} /></td>
                         <td className="end"><IconButton icon="x" label={`Remove ${s.full_name} from the class`} onClick={async () => { if (await confirm({ title: `Remove ${s.full_name} from this class?`, text: 'Attendance, answers and marks are kept, and come back if you enrol the student again.', yes: 'Remove', danger: true })) dropStudent.mutate(s.student_id) }} /></td>
                       </tr>
                     ))}

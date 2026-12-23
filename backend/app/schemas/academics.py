@@ -68,6 +68,18 @@ class SubjectOut(OutModel):
     is_active: bool
 
 
+class SubjectImportRow(OutModel):
+    code: str
+    name: str
+    credits: Decimal | None
+
+
+class SubjectImportResult(OutModel):
+    created: list[SubjectImportRow]  # in a preview: what WOULD be added
+    preview: bool = False
+    columns: dict[str, str] = {}  # our column -> the file's column it was read from
+
+
 # ---------- sections ----------
 class SectionIn(InModel):
     program_id: int
@@ -156,6 +168,22 @@ class AcademicSessionOut(OutModel):
     class_weekdays: list[int]
     holidays: list[HolidayOut]
     class_days: int  # class days from start to end (weekdays with class, minus holidays)
+
+
+class SessionImportRow(OutModel):
+    name: str
+    start_date: date
+    end_date: date
+    weeks: int
+    class_weekdays: list[int]
+    holidays: list[HolidayOut]
+    class_days: int
+
+
+class SessionImportResult(OutModel):
+    created: list[SessionImportRow]  # in a preview: what WOULD be added
+    preview: bool = False
+    columns: dict[str, str] = {}  # our column -> the file's column it was read from
 
 
 def session_out(s) -> AcademicSessionOut:

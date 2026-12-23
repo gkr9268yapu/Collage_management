@@ -84,11 +84,14 @@ class SummaryStudent(ScoreOut):
     full_name: str
     enrolled: bool
     photo_id: int | None = None
+    joined_on: date  # counted from this day (the first day of the session for whoever was there from the start)
 
 
 class SummaryOut(OutModel):
     offering_id: int
     total_days: int
+    session_start: date
+    session_days: int  # class days of the whole session
     rule: RuleOut
     students: list[SummaryStudent]
 

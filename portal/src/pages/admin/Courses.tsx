@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, query } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
-import { fullDate, many, num } from '../../lib/format'
+import { day, fullDate, many, num } from '../../lib/format'
 import { SessionPicker, useSessions } from '../../lib/sessions'
-import type { AcademicSessionOut, OfferingOut, ProgramOut, SectionOut, SubjectOut, TimetableResultOut } from '../../lib/types'
+import type { AcademicSessionOut, OfferingOut, ProgramOut, SectionOut, SessionImportResult, SubjectOut, TimetableResultOut } from '../../lib/types'
 import { useConfirm } from '../../ui/feedback'
 import { FormDialog, numOrNull, orNull } from '../../ui/form'
 import { Button, Check, Dialog, Empty, IconButton, Input, Load, Note, PageHead, Select, TabButtons, Tag } from '../../ui/kit'
@@ -22,11 +22,12 @@ export default function CoursesPage() {
       <PageHead title="Courses">
         {tab === 'classes' && <SessionPicker />}
         {tab === 'classes' && <Button icon="up" onClick={() => setOpen('import')}>Import timetable</Button>}
+        {tab === 'sessions' && <Button icon="up" onClick={() => setOpen('import')}>Import sessions</Button>}
         <Button kind="main" icon="plus" onClick={() => setOpen('add')}>{{ classes: 'Add class', programs: 'Add program', sessions: 'Add session' }[tab]}</Button>
       </PageHead>
       <TabButtons value={tab} onChange={(t) => setParams({ tab: t }, { replace: true })} items={[['classes', 'Classes'], ['programs', 'Programs and subjects'], ['sessions', 'Sessions']]} />
       {tab === 'classes' ? <Classes /> : tab === 'programs' ? <Programs /> : <Sessions />}
-      {open === 'import' && <ImportTimetable onClose={close} />}
+      {open === 'import' && (tab === 'sessions' ? <ImportSessions onClose={close} /> : <ImportTimetable onClose={close} />)}
       {open === 'add' && (tab === 'classes' ? <AddClass onClose={close} /> : tab === 'programs' ? <ProgramForm onClose={close} /> : <SessionForm session={null} onClose={close} />)}
     </>
   )
@@ -131,7 +132,7 @@ function Sessions() {
   const remove = useSave((s: AcademicSessionOut) => api(`/admin/academic-sessions/${s.id}`, { method: 'DELETE' }), { again, done: 'Deleted' })
   return (
     <Load q={q}>
-      {(list) => list.length === 0 ? <Empty>No sessions yet.</Empty> : (
+      {(list) => list.length === 0 ? <Empty>No sessions yet. Add one, or import them from Excel.</Empty> : (
         <div className="scroll">
           <table className="table">
             <thead><tr><th>Session</th><th>Dates</th><th className="n">Weeks</th><th className="n">Class days</th><th>Status</th><th /></tr></thead>
@@ -162,6 +163,27 @@ function Sessions() {
 }
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+function ImportSessions({ onClose }: { onClose: () => void }) {
+  const done = useSave(async () => {}, { again: ['/admin/academic-sessions', '/academic-sessions', '/offerings', '/me/home'] })
+  const list = (r: SessionImportResult) => (
+    <div className="scroll short"><table className="table">
+      <thead><tr><th>Session</th><th>Dates</th><th>Class on</th><th className="n">Weeks</th><th className="n">Class days</th></tr></thead>
+      <tbody>{r.created.map((s) => (
+        <tr key={s.name}>
+          <td><b>{s.name}</b>{s.holidays.map((h) => <small key={h.date}>{h.name}, {day(h.date)}</small>)}</td>
+          <td>{fullDate(s.start_date)} to {fullDate(s.end_date)}</td><td>{s.class_weekdays.map((d) => DAYS[d - 1]).join(', ')}</td><td className="n">{s.weeks}</td><td className="n">{s.class_days}</td>
+        </tr>
+      ))}</tbody>
+    </table></div>
+  )
+  return (
+    <ImportDialog<SessionImportResult> title="Import sessions" path="/admin/academic-sessions/import" columns="session, start_date, end_date, weeks, class_days, holidays" example="Feb-Mar, 2027-02-01, 2027-03-26, 8, Mon-Fri, 2027-03-08 Women’s Day; 2027-03-22 Holi"
+      help={<><p>One row per session. Only the name and the two dates are needed. Empty weeks are worked out from the dates, and empty class days mean Monday to Friday.</p><p>Write dates like 2027-02-01 or 1 Feb 2027. Put a semicolon between holidays.</p></>}
+      preview={(r) => <><p><b>{many(r.created.length, 'session')} will be added.</b> Check the dates:</p>{list(r)}</>}
+      result={(r) => <><p><b>{many(r.created.length, 'session')} added as “Planned”.</b> Only the office sees them until you press Start session.</p>{list(r)}</>} onDone={() => done.mutate()} onClose={onClose} />
+  )
+}
+
 function SessionForm({ session: s, onClose }: { session: AcademicSessionOut | null; onClose: () => void }) {
   const { data: settings } = useGet<{ key: string; value: string }[]>('/admin/settings')
   const usual = settings?.find((x) => x.key === 'weeks_per_session')?.value ?? ''

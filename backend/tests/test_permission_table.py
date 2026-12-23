@@ -112,6 +112,7 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     # ---- admin ----
     **{(m, p): ("admin", None) for m, p in [
         ("GET", "/admin/academic-sessions"), ("POST", "/admin/academic-sessions"),
+        ("POST", "/admin/academic-sessions/import"),
         ("PUT", "/admin/academic-sessions/{session_id}"), ("DELETE", "/admin/academic-sessions/{session_id}"),
         ("PATCH", "/admin/academic-sessions/{session_id}/status"),
         ("PUT", "/admin/grade-scale"),
@@ -127,6 +128,7 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
         ("GET", "/admin/programs/{program_id}"), ("PUT", "/admin/programs/{program_id}"),
         ("DELETE", "/admin/programs/{program_id}"),
         ("GET", "/admin/programs/{program_id}/sections"), ("GET", "/admin/programs/{program_id}/subjects"),
+        ("POST", "/admin/programs/{program_id}/subjects/import"),
         ("POST", "/admin/sections"), ("PUT", "/admin/sections/{section_id}"), ("DELETE", "/admin/sections/{section_id}"),
         ("GET", "/admin/settings"), ("PUT", "/admin/settings"),
         ("GET", "/admin/students"), ("POST", "/admin/students"), ("POST", "/admin/students/import"),
@@ -141,6 +143,7 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
         ("DELETE", "/admin/teachers/{user_id}"),
         ("POST", "/admin/timetable/import"),
         ("PATCH", "/admin/users/{user_id}/active"), ("POST", "/admin/users/{user_id}/reset-password"),
+        ("GET", "/admin/users/temporary-passwords"), ("POST", "/admin/users/temporary-passwords"),
         ("DELETE", "/admin/users/{user_id}/photo"),
     ]},
 }

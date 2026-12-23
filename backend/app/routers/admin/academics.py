@@ -1,5 +1,5 @@
 """Admin: programs, subjects, sections and academic sessions."""
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -17,13 +17,18 @@ from app.schemas.academics import (
     SectionIn,
     SectionOut,
     SectionUpdate,
+    SessionImportResult,
     StatusIn,
+    SubjectImportResult,
     SubjectIn,
     SubjectOut,
     SubjectUpdate,
     session_out,
 )
 from app.services.calendar import not_a_class_day, weekdays_text
+from app.services.session_import import import_sessions
+from app.services.subjects import import_subjects
+from app.services.table_import import MAX_IMPORT_BYTES
 
 router = APIRouter()
 NO_CONTENT = status.HTTP_204_NO_CONTENT
@@ -88,6 +93,16 @@ def create_subject(body: SubjectIn, db: Session = Depends(get_db)):
     commit_or_409(db, f"Subject code {body.code} already exists in this program")
     db.refresh(subject)
     return subject
+
+
+@router.post("/programs/{program_id}/subjects/import", response_model=SubjectImportResult, status_code=201,
+             tags=["admin: subjects"])
+def import_program_subjects(program_id: int, file: UploadFile = File(...), preview: bool = Query(False),
+                            db: Session = Depends(get_db)):
+    """Columns: subject_code, subject_name (needed); credits. For this one program.
+    CSV, Excel (.xlsx/.xls), .ods or pasted rows. preview=true checks only and saves nothing."""
+    program = get_or_404(db, Program, program_id, "Program")
+    return import_subjects(db, program, file.file.read(MAX_IMPORT_BYTES + 1), preview)
 
 
 @router.put("/subjects/{subject_id}", response_model=SubjectOut, tags=["admin: subjects"])
@@ -213,6 +228,15 @@ def create_academic_session(body: AcademicSessionIn, db: Session = Depends(get_d
     commit_or_409(db, f"Academic session {body.name} already exists")
     db.refresh(session)
     return session_out(session)
+
+
+@router.post("/academic-sessions/import", response_model=SessionImportResult, status_code=201,
+             tags=["admin: academic sessions"])
+def import_academic_sessions(file: UploadFile = File(...), preview: bool = Query(False),
+                             db: Session = Depends(get_db)):
+    """Columns: session, start_date, end_date (needed); weeks, class_days, holidays. All start as planned.
+    CSV, Excel (.xlsx/.xls), .ods or pasted rows. preview=true checks only and saves nothing."""
+    return import_sessions(db, file.file.read(MAX_IMPORT_BYTES + 1), preview)
 
 
 @router.put("/academic-sessions/{session_id}", response_model=AcademicSessionOut,

@@ -4,11 +4,12 @@ and the student's own view.
 "Today" is fixed to Wed 20 Jan 2027, inside the world's current session (4 Jan - 26 Feb,
 Mon-Fri = 40 class days). Every % is out of those 40 days (from the day a student joined).
 """
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import select
 
+from app.core.database import local_day
 from app.models import AttendanceAudit, AttendanceRecord, Enrollment
 from app.services import attendance as attendance_service
 from tests.conftest import auth
@@ -214,16 +215,31 @@ def test_export_csv(client, db, two_students):
     fill_week(client, t1, w)
     during = client.get(f"{API}/offerings/{w.it_n.id}/attendance/export", headers=t1).text.lstrip("\ufeff").splitlines()
     assert during[0].endswith(",late_as_absent,class_days,percent")  # no marks column yet
-    assert during[1] == "S001,student S001,LP,LP,LP,P,1,3,0,1,40,7.5"
+    assert during[1] == "S001,student S001,2027-01-04,LP,LP,LP,P,1,3,0,1,40,7.5"
     end_session(db, w)
     r = client.get(f"{API}/offerings/{w.it_n.id}/attendance/export", headers=t1)
     assert r.status_code == 200
     assert "attachment" in r.headers["content-disposition"] and ".csv" in r.headers["content-disposition"]
     lines = r.text.lstrip("﻿").splitlines()
-    assert lines[0] == ("student_no,name,2027-01-14,2027-01-15,2027-01-18,2027-01-19,"
+    assert lines[0] == ("student_no,name,joined_on,2027-01-14,2027-01-15,2027-01-18,2027-01-19,"
                         "P,LP,A,late_as_absent,class_days,percent,marks_of_68")
-    assert lines[1] == "S001,student S001,LP,LP,LP,P,1,3,0,1,40,7.5,5.1"
-    assert lines[2] == "S003,student S003,,,P,A,1,0,1,0,30,3.3,2.27"
+    assert lines[1] == "S001,student S001,2027-01-04,LP,LP,LP,P,1,3,0,1,40,7.5,5.1"
+    assert lines[2] == "S003,student S003,2027-01-18,,,P,A,1,0,1,0,30,3.3,2.27"
+
+
+def test_summary_says_when_each_student_joined(client, two_students):
+    """So nobody wonders why one is counted out of 40 days and another out of 30."""
+    w = two_students
+    s = client.get(f"{API}/offerings/{w.it_n.id}/attendance/summary", headers=auth(client, "T001", "teacher")).json()
+    assert (s["session_start"], s["session_days"]) == ("2027-01-04", 40)
+    assert [(x["student_no"], x["joined_on"], x["class_days"]) for x in s["students"]] == [
+        ("S001", "2027-01-04", 40),  # enrolled before the session: counted from its first day
+        ("S003", "2027-01-18", 30)]
+
+
+def test_joining_date_is_the_colleges_date_not_utc():
+    utc = datetime(2027, 1, 17, 23, 30)
+    assert local_day(utc) == utc.replace(tzinfo=UTC).astimezone().date()
 
 
 # ---------- the student's own view ----------

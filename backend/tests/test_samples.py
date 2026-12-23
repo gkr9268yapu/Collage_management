@@ -1,9 +1,9 @@
-"""The made-up files in samples/ import without errors, in the order the admin does it."""
+"""The made-up files in docs/samples/ import without errors, in the order the admin does it."""
 from pathlib import Path
 
 from tests.conftest import auth, make_user
 
-SAMPLES = Path(__file__).parents[2] / "samples"
+SAMPLES = Path(__file__).parents[2] / "docs" / "samples"
 API = "/api/v1/admin"
 PROGRAMS = {
     "BIT": ("Bachelor of Information Technology", ["N", "M"],
@@ -30,9 +30,11 @@ def test_the_sample_files_import(client, db):
         pid = post("/programs", json={"code": code, "name": name})["id"]
         for s in sections:
             post("/sections", json={"program_id": pid, "name": s})
-        for c, n in subjects.items():
-            post("/subjects", json={"program_id": pid, "code": c, "name": n, "credits": 3})
-    sid = post("/academic-sessions", json={"name": "Dec-Jan", "start_date": "2026-12-07", "end_date": "2027-01-29", "weeks": 8})["id"]
+        added = upload(f"/programs/{pid}/subjects/import", f"subjects_{code.lower()}.csv")["created"]
+        assert {s["code"]: s["name"] for s in added} == subjects
+    assert [s["name"] for s in upload("/academic-sessions/import", "sessions.csv")["created"]] == ["Dec-Jan", "Feb-Mar"]
+    sessions = client.get(f"{API}/academic-sessions", headers=headers).json()
+    sid = next(s["id"] for s in sessions if s["name"] == "Dec-Jan")
     r = client.patch(f"{API}/academic-sessions/{sid}/status", headers=headers, json={"status": "current"})
     assert r.status_code == 200, r.text
 

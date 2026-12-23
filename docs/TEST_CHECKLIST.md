@@ -65,7 +65,7 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] A student in another class can't see the photo (initials only). Admin → the student's page → Remove photo works.
 - [ ] ☰ → Notification settings: student sees 3 switches, teacher 1, admin none. Turn "Class messages" off → no pop-up for a new message, but it is still in the bell.
 - [ ] Profile → Privacy policy opens the college's page in the browser.
-- [ ] Import samples\students.csv → "Save passwords as Excel" → the .xlsx opens on the phone with Name, Login ID, Temporary password, Valid until.
+- [ ] Import docs\samples\students.csv → "Save passwords as Excel" → the .xlsx opens on the phone with Name, Login ID, Temporary password, Valid until.
 - [ ] A temporary password older than 7 days is refused ("has expired"); Reset password gives a working one.
 
 ## Push notifications (needs the Firebase files, see DEPLOYMENT.md 5b)
@@ -102,6 +102,10 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] The moon/sun beside the bell: every page is readable in dark, also after a reload; a student's answer stays a white page
 - [ ] Settings in the bottom-left corner (on a phone: tap your picture): look, profile, password, pop-ups, log out; admin: College settings
 - [ ] Teacher and admin: choose another session at the top of Attendance, Assignments, Grades, Courses and Announcements
+- [ ] Import sessions: the check shows the right dates, class days and holidays; they arrive as Planned
+- [ ] Import subjects in a program: a wrong row adds nothing; the second try adds them all
+- [ ] Passwords (Students and Teachers): the Excel has new passwords, the old ones stop working, people with their own password are not listed
+- [ ] A class shows when each student joined and their class days; attendance before "Start session" shows a warning
 - [ ] On a phone: the menu opens, tables scroll sideways, nothing is cut off
 
 ## A new college (before handing it over)

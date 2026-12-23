@@ -408,6 +408,9 @@ export interface MyTeacherOut {
   subject_name: string
   section_name: string | null
 }
+export interface NewPasswordsIn {
+  user_ids: number[]
+}
 export interface NotificationOut {
   id: number
   kind: string
@@ -618,6 +621,20 @@ export interface SectionUpdate {
   batch_year?: number | null
   is_active?: boolean | null
 }
+export interface SessionImportResult {
+  created: SessionImportRow[]
+  preview: boolean
+  columns: Record<string, string>
+}
+export interface SessionImportRow {
+  name: string
+  start_date: string
+  end_date: string
+  weeks: number
+  class_weekdays: number[]
+  holidays: HolidayOut[]
+  class_days: number
+}
 export interface SettingOut {
   key: string
   value: string
@@ -749,6 +766,16 @@ export interface SubjectBrief {
   code: string
   name: string
 }
+export interface SubjectImportResult {
+  created: SubjectImportRow[]
+  preview: boolean
+  columns: Record<string, string>
+}
+export interface SubjectImportRow {
+  code: string
+  name: string
+  credits: string | null
+}
 export interface SubjectIn {
   program_id: number
   code: string
@@ -783,6 +810,8 @@ export interface SubmissionOut {
 export interface SummaryOut {
   offering_id: number
   total_days: number
+  session_start: string
+  session_days: number
   rule: RuleOut
   students: SummaryStudent[]
 }
@@ -801,6 +830,7 @@ export interface SummaryStudent {
   full_name: string
   enrolled: boolean
   photo_id: number | null
+  joined_on: string
 }
 export interface TeacherAssignIn {
   teacher_id: number
@@ -893,6 +923,12 @@ export interface VoterOut {
   option_id: number
   text: string
   students: PersonOut[]
+}
+export interface WaitingUser {
+  id: number
+  login_id: string
+  full_name: string
+  temporary_password_expires_at: string | null
 }
 export interface WebSessionOut {
   access_token: string

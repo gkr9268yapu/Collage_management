@@ -765,6 +765,16 @@ React + TypeScript, built with Vite).
 - All colours are variables in `styles.css`. The login page, students' answers and printing stay light: an answer may use text colours chosen for white paper.
 - App: not changed. It keeps its tiles, its ☰ menu with the settings in it, and its light/dark button on Home.
 
+## 8x. Subject import, missed passwords, joining dates
+- **Subjects from a file:** Courses → Programs → a program → Import subjects (`POST /admin/programs/{id}/subjects/import`, `services/subjects.py`). Columns subject_code, subject_name, credits. All or nothing, only that program.
+- **Sessions from a file:** Courses → Sessions → Import sessions (`POST /admin/academic-sessions/import`, `services/session_import.py`). Needed: session, start_date, end_date; optional: weeks, class_days (`Mon-Fri`), holidays (`2026-12-25 Christmas; ...`). All start as planned. A date like 7/12/2026, which could be two days, is refused unless another date in the file shows the order.
+- **The password file was missed:** Students / Teachers → Passwords. `GET /admin/users/temporary-passwords` lists who has not chosen their own password yet; `POST` gives the ticked people NEW temporary passwords and the page downloads them. Old ones can't be read back, because only a scrambled form (hash) is stored. Someone with their own password is never touched.
+- **Joining date:** class days count from the day a student joined the class (or their first marked day, never before the session starts). The class page, the attendance summary and the export now show that date and the number of class days. Joined 7 Dec: 40 days = 68 marks; joined 21 Dec: the days that are left = 68 marks.
+- The joining day is the college's date, not the UTC date (`core/database.local_day`).
+- **Present so far** shows "3 of 4" (days present, of the days taken), not a percent: after one day "100%" looked like a final result.
+- The admin may take attendance in a session that has not started; the page warns that nobody else sees it.
+- `docs/samples/` has files for a complete try-out; `tests/test_samples.py` imports them.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

@@ -8,7 +8,7 @@ import type { DayOut, HistoryDay, OfferingOut, SummaryOut } from '../../lib/type
 import { useUnsaved } from '../../lib/unsaved'
 import { Icon } from '../../ui/icons'
 import { Avatar, Back, Button, Empty, LinkButton, Load, Mark, Note, PageHead, Person } from '../../ui/kit'
-import { ClassCrumb, classTitle, SoFar } from './Classes'
+import { ClassCrumb, classTitle, Joined, SoFar } from './Classes'
 
 type P = 'P' | 'LP' | 'A'
 const CHOICES: [P, string][] = [['P', 'Present'], ['LP', 'Late'], ['A', 'Absent']]
@@ -29,12 +29,17 @@ export function AttendanceDayPage() {
             <LinkButton to={`/classes/${id}/attendance/summary`}>Summary</LinkButton>
             <Button busy={exported.isPending} onClick={() => exported.mutate()}>Export</Button>
           </PageHead>
-          <Load q={d}>{(x) => <DaySheet key={x.date} d={x} isToday={x.date === x.today} />}</Load>
+          <Load q={d}>{(x) => <>{c.academic_session.status === 'planned' && <NotStarted name={c.academic_session.name} />}<DaySheet key={x.date} d={x} isToday={x.date === x.today} /></>}</Load>
         </>
       )}
     </Load>
   )
 }
+
+/** Only the admin can open a class of a planned session. */
+const NotStarted = ({ name }: { name: string }) => (
+  <Note kind="warn"><b>{name} has not started yet.</b> You can take attendance, but students and teachers can’t see this class or its attendance. Start the session under <Link to="/courses?tab=sessions">Courses, Sessions</Link>.</Note>
+)
 
 function PickDate({ value, max, onPick }: { value: string; max?: string; onPick: (v: string) => void }) {
   const ref = useRef<HTMLInputElement>(null)
@@ -87,7 +92,7 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
             <tr>
               <th className="wide-only">ID</th><th>Student</th>
               {earlier.map((x) => <th key={x} className="c wide-only" title={longDay(x)}>{day(x).split(' ').slice(0, 2).join(' ')}</th>)}
-              <th className="wide-only">So far</th><th className="end">{isToday ? 'Today' : day(d.date)}</th>
+              <th className="wide-only" title="Days present, of the days taken">Present so far</th><th className="end">{isToday ? 'Today' : day(d.date)}</th>
             </tr>
           </thead>
           <tbody>
@@ -96,7 +101,7 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
               return (
                 <tr key={s.student_id}>
                   <td className="mute wide-only">{s.student_no}</td>
-                  <td><div className="person"><Avatar person={{ id: s.student_id, full_name: s.full_name, photo_id: total?.photo_id }} size={34} /><div>{s.full_name}{!s.enrolled && <small>Left the class</small>}<small className="phone-only">{s.student_no}</small></div></div></td>
+                  <td><div className="person"><Avatar person={{ id: s.student_id, full_name: s.full_name, photo_id: total?.photo_id }} size={34} /><div>{s.full_name}{!s.enrolled ? <small>Left the class</small> : total && total.joined_on > summary!.session_start && <small>Joined {day(total.joined_on)}</small>}<small className="phone-only">{s.student_no}</small></div></div></td>
                   {earlier.map((x, i) => <td key={x} className="c wide-only"><Mark value={days[i]?.data?.students.find((y) => y.student_id === s.student_id)?.status ?? null} /></td>)}
                   <td className="wide-only">{total && <SoFar s={total} />}</td>
                   <td className="end">
@@ -136,12 +141,13 @@ export function AttendanceSummaryPage() {
               {(s) => (
                 <div className="scroll">
                   <table className="table">
-                    <thead><tr><th>ID</th><th>Student</th><th className="n">P</th><th className="n">LP</th><th className="n">A</th><th className="n">So far</th><th className="n">Of the session</th>{s.students.some((x) => x.marks !== null) && <th className="n">Marks of {num(s.rule.max_marks)}</th>}</tr></thead>
+                    <thead><tr><th>ID</th><th>Student</th><th>Joined</th><th className="n">P</th><th className="n">LP</th><th className="n">A</th><th className="n">Present so far</th><th className="n">Of the session</th>{s.students.some((x) => x.marks !== null) && <th className="n">Marks of {num(s.rule.max_marks)}</th>}</tr></thead>
                     <tbody>
                       {s.students.map((x) => (
                         <tr key={x.student_id}>
                           <td className="mute">{x.student_no}</td>
                           <td><Person person={{ id: x.student_id, full_name: x.full_name, photo_id: x.photo_id }} to={x.enrolled ? `/students/${x.student_id}` : undefined} sub={x.enrolled ? undefined : 'Left the class'} /></td>
+                          <td><Joined s={x} start={s.session_start} /></td>
                           <td className="n">{x.present}</td><td className="n">{x.late}{x.late_as_absent > 0 && <small>{x.late_as_absent} as absent</small>}</td><td className="n">{x.absent}</td>
                           <td className="n"><SoFar s={x} /></td><td className="n">{num(x.percent)}%</td>{x.marks !== null && <td className="n"><b>{num(x.marks)}</b></td>}
                         </tr>
@@ -162,7 +168,8 @@ export function AttendanceSummaryPage() {
                   </ul>
                 )}
               </Load>
-              {q.data && <p className="mute">{many(q.data.total_days, 'day')} taken. “Of the session” counts every class day until the last day; it gives the attendance marks at the end.</p>}
+              {q.data && <p className="mute">{many(q.data.total_days, 'day')} taken, of {many(q.data.session_days, 'class day')} in the session.</p>}
+              {q.data && <p className="mute">“Of the session” counts every class day from the day the student joined until the last day. Present on all of them gives the full {num(q.data.rule.max_marks)} marks, so joining late costs nothing.</p>}
             </aside>
           </div>
         </>
