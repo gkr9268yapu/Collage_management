@@ -28,3 +28,6 @@ desktop.ini
 # the website (portal/): made again by "npm install" and "npm run build"
 portal/node_modules/
 portal/dist/
+
+# the presentation copies (PDF, Word) carry the author's name: shared by hand, not in the public repo
+docs/MIT-College-App-Documentation.*

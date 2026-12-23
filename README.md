@@ -98,6 +98,7 @@ flutter run --dart-define-from-file=college/defines.json
 - [Architecture and decisions](docs/ARCHITECTURE.md)
 - [Security review](docs/SECURITY_REVIEW.md)
 - [Deployment guide](docs/DEPLOYMENT.md)
+- [Showing it on a college Wi-Fi](docs/COLLEGE_WIFI_GUIDE.ipynb) (notebook, step by step)
 - [Test checklist](docs/TEST_CHECKLIST.md) · [App store checklist](docs/STORE_CHECKLIST.md)
 
 ## Not in this repository
