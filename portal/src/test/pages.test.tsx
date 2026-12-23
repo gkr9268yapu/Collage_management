@@ -288,3 +288,62 @@ describe('admin', () => {
     expect(sent.filter((s) => s.path.includes('import')).map((s) => s.path.split('=')[1])).toEqual(['true', 'false'])
   })
 })
+
+describe('resources', () => {
+  const doc = { id: 1, offering_id: 7, title: 'Week 1 slides', description: 'Read pages 1 to 10', file: { id: 50, name: 'week1.pptx', mime_type: 'application/vnd.ms-powerpoint', size_bytes: 2_097_152 }, url: null, created_at: '2026-12-20T05:00:00' }
+  const link = { ...doc, id: 2, title: 'C compiler', description: null, file: null, url: 'https://www.programiz.com/c' }
+  const page = (more = {}) => ({ documents: [doc], links: [link], can_edit: true, other_classes: [{ id: 8, section: 'M' }], max_file_mb: 50, ...more })
+  it('a student opens documents and links, and can change nothing', async () => {
+    serve({ ...base(person('student')), 'GET /offerings/7': CLASS, 'GET /offerings/7/resources': page({ can_edit: false, other_classes: [] }) })
+    open('/classes/7/resources')
+    const row = within((await find('button', 'Week 1 slides')).closest('tr')!)
+    expect(row.getByText('PPTX')).toBeVisible()
+    expect(row.getByRole('button', { name: 'Download Week 1 slides' })).toBeVisible()
+    const a = screen.getByRole('link', { name: 'C compiler' })
+    expect(a).toHaveAttribute('href', 'https://www.programiz.com/c')
+    expect(a).toHaveAttribute('rel', 'noopener noreferrer') // the other website learns nothing about the portal
+    expect(screen.getByRole('link', { name: 'Resources' })).toHaveAttribute('href', '/classes/7/resources')
+    expect(screen.queryByRole('button', { name: /^(Add|Change|Remove)/ })).toBeNull()
+  })
+  it('a teacher adds a document to two sections at once', async () => {
+    const sent = serve({ ...base(person('teacher')), 'GET /offerings/7': CLASS, 'GET /offerings/7/resources': page({ documents: [], links: [] }), 'POST /offerings/7/resources': doc })
+    open('/classes/7/resources')
+    await userEvent.click(await find('button', 'Add a document'))
+    const dialog = within(screen.getByRole('dialog', { hidden: true }))
+    const input = document.querySelector<HTMLInputElement>('dialog input[type=file]')!
+    await userEvent.upload(input, new File(['MZ'], 'game.exe'), { applyAccept: false })
+    expect(dialog.getByText(/this kind of file is not allowed/)).toBeInTheDocument()
+    await userEvent.upload(input, new File(['%PDF'], 'Chapter 1.pdf', { type: 'application/pdf' }))
+    expect(dialog.getByLabelText('Name')).toHaveValue('Chapter 1')
+    await userEvent.click(dialog.getByLabelText('Section M'))
+    await userEvent.click(dialog.getByRole('button', { name: 'Add', hidden: true }))
+    await waitFor(() => expect(sent.some((s) => s.method === 'POST' && s.path === '/offerings/7/resources')).toBe(true))
+    const form = sent.find((s) => s.path === '/offerings/7/resources' && s.method === 'POST')!.body as FormData
+    expect([form.get('title'), (form.get('file') as File).name, form.get('also_in'), form.get('url')]).toEqual(['Chapter 1', 'Chapter 1.pdf', '8', null])
+    expect(await screen.findByText('Document added')).toBeVisible()
+  })
+  it('a wrong web address shows the server’s reason and keeps what was typed', async () => {
+    serve({ ...base(person('admin')), 'GET /offerings/7': CLASS, 'GET /offerings/7/resources': page(), 'POST /offerings/7/resources': fail(422, 'Write a full web address') })
+    open('/classes/7/resources')
+    await userEvent.click(await find('button', 'Add a link'))
+    const dialog = within(screen.getByRole('dialog', { hidden: true }))
+    await userEvent.type(dialog.getByLabelText('Name'), 'Video')
+    await userEvent.type(dialog.getByLabelText('Web address'), 'hello')
+    await userEvent.click(dialog.getByRole('button', { name: 'Add', hidden: true }))
+    expect(await dialog.findByText('Write a full web address')).toBeInTheDocument()
+    expect(dialog.getByLabelText('Web address')).toHaveValue('hello')
+  })
+  it('asks before removing', async () => {
+    const sent = serve({ ...base(person('teacher')), 'GET /offerings/7': CLASS, 'GET /offerings/7/resources': page(), 'DELETE /resources/1': undefined })
+    open('/classes/7/resources')
+    await userEvent.click(await find('button', 'Remove Week 1 slides'))
+    expect(sent.some((s) => s.method === 'DELETE')).toBe(false)
+    await userEvent.click(within(screen.getByRole('dialog', { hidden: true })).getByRole('button', { name: 'Remove', hidden: true }))
+    await waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.path === '/resources/1')).toBe(true))
+  })
+  it('a notification about a new resource opens the page', async () => {
+    serve({ ...base(person('student')), 'GET /me/notifications': { items: [{ id: 1, kind: 'work', title: 'New resource in CSE 105', body: 'Week 1 slides', data: { type: 'resource', offering_id: '7' }, created_at: '2026-12-20T05:00:00', read: false }], more: false }, 'POST /me/notifications/read-all': undefined })
+    open('/notifications')
+    expect(await find('link', /New resource in CSE 105/)).toHaveAttribute('href', '/classes/7/resources')
+  })
+})

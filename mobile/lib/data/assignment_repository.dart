@@ -140,7 +140,10 @@ class AssignmentRepository {
 
   // ---------- files ----------
   Future<List<int>> download(int fileId) => _call(() async {
-    final r = await _dio.get<List<int>>('/files/$fileId', options: Options(responseType: ResponseType.bytes));
+    final r = await _dio.get<List<int>>(
+      '/files/$fileId',
+      options: Options(responseType: ResponseType.bytes, receiveTimeout: bigFileTimeout),
+    );
     return r.data!;
   });
 }

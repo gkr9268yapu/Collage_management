@@ -26,12 +26,14 @@ from one config file.
 - Attendance per subject with a live percentage and the marks it is worth
 - Grades per subject (each DQ, each assignment, attendance, total and letter grade) once published
 - Academic history: all sessions with credits, letters and GPA, and a PDF to download
+- Resources of each subject: notes, slides and links to online tools
 - Class chat: read, reply, vote in polls; a list of their teachers with email
 - Open PDFs, photos and text files inside the app
 
 **Teachers** (only for the classes assigned to them; the server enforces it)
 - Take attendance (Present, Late-present, Absent) for today's classes from the home card
 - Create assignments and DQs per week, mark work with feedback; late work loses 10% per day (can be waived with a reason)
+- Add documents and links to a class (or several sections at once)
 - Gradebook, class chat with files and polls, a student's details page
 - A bell notification when work is handed in
 

@@ -196,6 +196,7 @@ void main() {
     );
     expect(routeForPush({'type': 'grades', 'offering_id': '21'}, Role.student), '/grades/my/21');
     expect(routeForPush({'type': 'grades', 'offering_id': '21'}, Role.admin), '/grades/class/21');
+    expect(routeForPush({'type': 'resource', 'offering_id': '21'}, Role.student), '/resources/class/21');
     expect(routeForPush({'type': 'something new'}, Role.student), isNull);
     expect(routeForPush({'type': 'chat'}, Role.student), isNull);
   });

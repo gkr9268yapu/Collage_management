@@ -108,6 +108,7 @@ String? routeForPush(Map<String, dynamic> data, Role role) {
   return switch (data['type']) {
     'chat' when offering != null => '/announcements/chat/$offering',
     'assignment' when assignment != null => '/assignments/$assignment',
+    'resource' when offering != null => '/resources/class/$offering',
     'submitted' when assignment != null => '/assignments/$assignment', // teachers: a student handed in
     'marked' when assignment != null => '/assignments/$assignment', // students: my work was marked
     'grades' when offering != null => role == Role.student ? '/grades/my/$offering' : '/grades/class/$offering',

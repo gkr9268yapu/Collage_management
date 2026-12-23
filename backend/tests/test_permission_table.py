@@ -11,7 +11,8 @@ Who:  public = no login · any = any logged-in user · admin · staff = admin or
 Scope (what the ids in the path belong to, for the "other person" test):
       class = class it_n · work = an assignment of it_n · sub = student1's DQ answer in it_n ·
       file = a file of that answer · reply = student1's reply · person = student1 ·
-      message = student1's chat message in it_n · poll = a poll in it_n's chat · None
+      message = student1's chat message in it_n · poll = a poll in it_n's chat ·
+      resource = a link in it_n's Resources · None
 """
 from datetime import date, datetime
 
@@ -110,6 +111,11 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("DELETE", "/messages/{message_id}"): ("any", "message"),
     ("POST", "/polls/{poll_id}/vote"): ("student", "poll"),
     ("GET", "/polls/{poll_id}/votes"): ("staff", "poll"),
+    # ---- resources ----
+    ("GET", "/offerings/{offering_id}/resources"): ("any", "class"),
+    ("POST", "/offerings/{offering_id}/resources"): ("staff", "class"),
+    ("PUT", "/resources/{resource_id}"): ("staff", "resource"),
+    ("DELETE", "/resources/{resource_id}"): ("staff", "resource"),
     # ---- admin ----
     **{(m, p): ("admin", None) for m, p in [
         ("GET", "/admin/academic-sessions"), ("POST", "/admin/academic-sessions"),
@@ -157,7 +163,8 @@ ALLOWED_ROLES = {
     "teacher": {"teacher"},
 }
 ALL_IDS = ["offering_id", "assignment_id", "submission_id", "reply_id", "file_id", "student_id", "session_id",
-           "user_id", "program_id", "section_id", "subject_id", "teacher_id", "message_id", "poll_id"]
+           "user_id", "program_id", "section_id", "subject_id", "teacher_id", "message_id", "poll_id",
+           "resource_id"]
 LOGINS = {"admin": ("admin1", "admin"), "teacher": ("T001", "teacher"), "student": ("S001", "student")}
 
 
@@ -223,7 +230,10 @@ def records(client, db, world, admin_headers, monkeypatch, tmp_path):
     message = client.post(f"{API}/offerings/{world.it_n.id}/messages", headers=s1, data={"body": "hello"}).json()
     poll = client.post(f"{API}/offerings/{world.it_n.id}/polls", headers=t1,
                        json={"question": "Ok?", "options": ["Yes", "No"]}).json()["poll"]
+    resource = client.post(f"{API}/offerings/{world.it_n.id}/resources", headers=t1,
+                           data={"title": "Notes", "url": "https://example.com"}).json()
     return {
+        "resource_id": resource["id"],
         "offering_id": world.it_n.id, "assignment_id": dq["id"], "submission_id": sub["id"],
         "file_id": sub["files"][0]["id"], "reply_id": reply["id"], "student_id": world.student1.id,
         "component_id": parts["parts"][1]["id"], "message_id": message["id"], "poll_id": poll["id"],
@@ -253,6 +263,10 @@ def body_for(method: str, path: str, r: dict, world) -> dict:
         return {"json": {"body": "hi"}}
     if path == "/offerings/{offering_id}/messages" and method == "POST":
         return {"data": {"body": "hi"}}
+    if path.endswith("/resources") and method == "POST":
+        return {"data": {"title": "x", "url": "https://example.com"}}
+    if path == "/resources/{resource_id}" and method == "PUT":
+        return {"json": {"title": "x"}}
     if path.endswith("/polls"):
         return {"json": {"question": "Ok?", "options": ["Yes", "No"]}}
     if path.endswith("/messages/read"):

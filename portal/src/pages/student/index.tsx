@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import { NotFound } from '../../App'
 import { ChatPage } from '../shared/Chat'
+import { ResourcesPage } from '../shared/Resources'
 import { AttendancePage, ClassAttendancePage } from './Attendance'
 import { ClassGradesPage, GradesPage, HistoryPage } from './Grades'
 import { HomePage } from './Home'
@@ -21,6 +22,7 @@ export default function StudentPages() {
       <Route path="classes/:id" element={<ClassPage />} />
       <Route path="classes/:id/attendance" element={<ClassAttendancePage />} />
       <Route path="classes/:id/grades" element={<ClassGradesPage />} />
+      <Route path="classes/:id/resources" element={<ResourcesPage />} />
       <Route path="classes/:id/chat" element={<ChatPage />} />
       <Route path="*" element={<NotFound />} />
     </Routes>

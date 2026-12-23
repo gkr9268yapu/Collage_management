@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     # where uploaded files (assignment submissions) are saved; tests use a temporary folder
     upload_dir: Path = BACKEND_DIR / "uploads"
     max_upload_bytes: int = 10 * 1024 * 1024  # 10 MB per file
+    max_resource_bytes: int = 50 * 1024 * 1024  # teachers' course files (deploy/Caddyfile lets 60 MB through)
 
     # the folder of this server's college (college.json, logo, campus photo): the portal's branding
     college_dir: Path = BACKEND_DIR.parent / "colleges" / "mit"

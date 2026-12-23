@@ -86,6 +86,7 @@ export function ClassPage() {
           <PageHead crumb={<Back to="/courses">Courses</Back>} title={o.subject.name} sub={`${o.subject.code}, ${sectionName(o)}. ${o.academic_session.name}${o.teachers.length ? `. ${o.teachers.map((t) => t.full_name).join(', ')}` : ''}`}>
             <LinkButton icon="check" to={`/classes/${id}/attendance`}>Attendance</LinkButton>
             <LinkButton icon="doc" to={`/classes/${id}/work`}>Assignments</LinkButton>
+            <LinkButton icon="book" to={`/classes/${id}/resources`}>Resources</LinkButton>
             <LinkButton icon="chart" to={`/classes/${id}/grades`}>Grades</LinkButton>
             <LinkButton icon="chat" to={`/classes/${id}/chat`}>Announcements</LinkButton>
           </PageHead>

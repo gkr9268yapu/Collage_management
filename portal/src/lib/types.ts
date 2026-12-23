@@ -462,6 +462,10 @@ export interface OfferingOut {
   teachers: UserBrief[]
   attendance_max_marks: number | null
 }
+export interface OtherClass {
+  id: number
+  section: string
+}
 export interface PartMark {
   component_id: number | null
   name: string
@@ -542,6 +546,27 @@ export interface ReplyOut {
   author: PersonOut
   body: string
   created_at: string
+}
+export interface ResourceEdit {
+  title: string
+  description: string | null
+  url: string | null
+}
+export interface ResourceOut {
+  id: number
+  offering_id: number
+  title: string
+  description: string | null
+  file: FileOut | null
+  url: string | null
+  created_at: string
+}
+export interface ResourcesOut {
+  documents: ResourceOut[]
+  links: ResourceOut[]
+  can_edit: boolean
+  other_classes: OtherClass[]
+  max_file_mb: number
 }
 export interface Result {
   status: 'missing' | 'submitted' | 'late' | 'graded'

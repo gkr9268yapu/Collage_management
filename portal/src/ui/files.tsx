@@ -8,7 +8,7 @@ import { Button, Dialog, useBlobUrl } from './kit'
 
 export const FILE_KINDS = '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.jpg,.jpeg,.png,.heic,.zip'
 export const MAX_BYTES = 10 * 1024 * 1024
-const canShow = (type: string) => type === 'application/pdf' || type === 'text/plain' || ['image/jpeg', 'image/png'].includes(type)
+export const canShow = (type: string) => type === 'application/pdf' || type === 'text/plain' || ['image/jpeg', 'image/png'].includes(type)
 
 /** PDFs, photos and text open here; other files (Word, Excel...) are downloaded. */
 export function useFileViewer() {

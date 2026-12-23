@@ -12,6 +12,7 @@ import { Button, Check, Empty, Load, PageHead } from '../../ui/kit'
 function linkOf(d: Record<string, string>): string {
   if (d.type === 'chat') return `/classes/${d.offering_id}/chat`
   if (d.type === 'grades') return `/classes/${d.offering_id}/grades`
+  if (d.type === 'resource') return `/classes/${d.offering_id}/resources`
   return d.assignment_id ? `/work/${d.assignment_id}` : '/'
 }
 const ICON: Record<string, IconName> = { messages: 'chat', work: 'doc', grades: 'chart', submitted: 'up' }
@@ -61,7 +62,7 @@ export function NotificationsPage() {
 
 const SWITCHES = {
   messages: ['Class messages', 'Messages, files, photos and polls in your classes'],
-  work: ['New work and reminders', 'New assignments and DQs, and “not submitted” reminders'],
+  work: ['New work and reminders', 'New assignments, DQs and resources, and “not submitted” reminders'],
   grades: ['Grades', 'When your work is marked and when your grades are published'],
 } as const
 

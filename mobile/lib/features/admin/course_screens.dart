@@ -1014,6 +1014,14 @@ class OfferingScreen extends ConsumerWidget {
                   trailing: const Icon(Icons.edit_outlined),
                   onTap: () => editAttendanceMax(o),
                 ),
+                ListTile(
+                  key: const Key('class_resources'),
+                  leading: const Icon(Icons.folder_outlined),
+                  title: const Text('Resources'),
+                  subtitle: const Text('Documents and links for the students of this class'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/resources/class/${o.id}'),
+                ),
                 const Divider(),
                 ListTile(
                   title: Text('Teachers', style: theme.textTheme.titleMedium),

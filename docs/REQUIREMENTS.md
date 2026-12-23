@@ -58,6 +58,10 @@ Access is enforced on the server, not just hidden in the UI. A teacher must neve
 - A "+" button lets teachers send files and study materials, photos, and polls.
 - Students can read messages and vote in polls. Admin can view and moderate all announcements.
 
+### 4b. Resources (added 2026-12-23, website and app)
+- Every subject has a Resources page with documents (PDF, PowerPoint, ...) and links to online tools.
+- Teachers (own classes) and the admin add them; the students of the class open and download them.
+
 ### 5. Admin: course and user management
 - Teachers are added in the Teachers portal; students in the Students portal. Students are added by program, and so are teachers.
 - Programs and subjects: for example BIT has 10 subjects, BBA 14, MBA 10. Admin creates a new course or selects subjects from a program's subject list.

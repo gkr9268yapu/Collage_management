@@ -21,6 +21,7 @@ import '../features/attendance/sheet_screen.dart';
 import '../features/attendance/student_screens.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/course/course_screens.dart';
+import '../features/course/resources_screens.dart';
 import '../features/grades/admin_grade_screens.dart';
 import '../features/grades/class_parts_screen.dart';
 import '../features/grades/grades_screens.dart';
@@ -72,7 +73,8 @@ String? redirectFor(AuthState auth, String location) {
       final staffOnly =
           location.startsWith('/submissions/') ||
           location.endsWith('/edit') && location.startsWith('/assignments/') ||
-          RegExp(r'^/assignments/class/\d+/new$').hasMatch(location);
+          RegExp(r'^/assignments/class/\d+/new$').hasMatch(location) ||
+          RegExp(r'^/resources/class/\d+/(new|edit)').hasMatch(location);
       if (staffOnly && user.role == Role.student) return '/';
       if (location.endsWith('/hand-in') && user.role != Role.student) return '/';
       if (location.startsWith('/grades/class') && user.role == Role.student) return '/';
@@ -119,6 +121,8 @@ final _noBar = {
   '/announcements/chat/:id/poll',
   '/grades/class/:id/enter/:part',
   '/grades/class/:id/parts',
+  '/resources/class/:id/new',
+  '/resources/class/:id/edit/:resource',
   '/admin/subjects/:id/parts',
   '/admin/grade-scale',
   '/attendance/class/:id',
@@ -287,6 +291,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/course/my/:id',
         builder: (_, s) => MyCourseScreen(offeringId: _id(s)),
+      ),
+      GoRoute(
+        path: '/resources/class/:id',
+        builder: (_, s) => ResourcesScreen(offeringId: _id(s)),
+      ),
+      GoRoute(
+        path: '/resources/class/:id/new',
+        builder: (_, s) => ResourceFormScreen(offeringId: _id(s), link: s.uri.queryParameters['kind'] == 'link'),
+      ),
+      GoRoute(
+        path: '/resources/class/:id/edit/:resource',
+        builder: (_, s) => ResourceFormScreen(offeringId: _id(s), resourceId: int.parse(s.pathParameters['resource']!)),
       ),
       GoRoute(
         path: '/admin/subjects/:id/parts',

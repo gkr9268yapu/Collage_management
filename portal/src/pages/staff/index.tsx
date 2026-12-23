@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom'
 import { NotFound } from '../../App'
 import { useMe } from '../../lib/session'
 import { ChatPage } from '../shared/Chat'
+import { ResourcesPage } from '../shared/Resources'
 import { AttendanceDayPage, AttendanceSummaryPage } from './Attendance'
 import { ClassListPage, ClassPage } from './Classes'
 import { GradebookPage, StudentGradesPage } from './Gradebook'
@@ -32,6 +33,7 @@ export default function StaffPages() {
       <Route path="classes/:id/work/week/:week" element={<WeekPage />} />
       <Route path="classes/:id/grades" element={<GradebookPage />} />
       <Route path="classes/:id/grades/:student" element={<StudentGradesPage />} />
+      <Route path="classes/:id/resources" element={<ResourcesPage />} />
       <Route path="classes/:id/chat" element={<ChatPage />} />
       <Route path="work/:work" element={<MarkingPage />} />
       <Route path="work/:work/edit" element={<WorkFormPage />} />

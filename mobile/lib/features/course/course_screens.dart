@@ -12,6 +12,7 @@ import '../assignments/assignment_widgets.dart' show StatusChip;
 import '../assignments/class_assignments_screen.dart' show WeekCard, assignmentClassesProvider, roleOf;
 import '../attendance/attendance_providers.dart';
 import '../attendance/classes_screen.dart' show SessionPicker;
+import 'resources_screens.dart' show classResourcesProvider;
 
 /// The Course tile for teachers and students: my subjects in this session (or earlier ones).
 class CourseHomeScreen extends ConsumerStatefulWidget {
@@ -80,6 +81,7 @@ class _CourseHomeScreenState extends ConsumerState<CourseHomeScreen> {
           for (final (key, icon, label, path) in [
             ('go_attendance', Icons.how_to_reg, 'Attendance', '/attendance/class/${o.id}'),
             ('go_assignments', Icons.menu_book, 'Assignments and DQ', '/assignments/class/${o.id}'),
+            ('go_resources', Icons.folder_outlined, 'Resources', '/resources/class/${o.id}'),
             ('go_grade', Icons.workspace_premium, 'Grade', '/grades/class/${o.id}'),
           ])
             ListTile(
@@ -109,10 +111,14 @@ class MyCourseScreen extends ConsumerWidget {
     final info = ref.watch(classInfoProvider(offeringId)).value;
     final attendance = ref.watch(myClassProvider(offeringId)).value;
     final items = ref.watch(classAssignmentsProvider(offeringId));
+    final resources = ref.watch(classResourcesProvider(offeringId)).value;
     return Scaffold(
       appBar: AppBar(title: Text(info?.subject.name ?? 'Course')),
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(classAssignmentsProvider(offeringId).future),
+        onRefresh: () {
+          ref.invalidate(classResourcesProvider(offeringId));
+          return ref.refresh(classAssignmentsProvider(offeringId).future);
+        },
         child: ListView(
           key: const Key('my_course'),
           padding: const EdgeInsets.all(16),
@@ -137,6 +143,17 @@ class MyCourseScreen extends ConsumerWidget {
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.push('/attendance/my/$offeringId'),
+              ),
+            ),
+            listCard(
+              context,
+              ListTile(
+                key: const Key('course_resources'),
+                leading: const Icon(Icons.folder_outlined),
+                title: const Text('Resources'),
+                subtitle: Text(resources?.summary ?? 'Documents and links'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/resources/class/$offeringId'),
               ),
             ),
             Row(

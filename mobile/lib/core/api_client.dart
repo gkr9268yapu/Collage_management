@@ -1,10 +1,15 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../data/models.dart';
 import 'config.dart';
 import 'session_store.dart';
+
+/// For sending or getting a big file. A phone only gives up when nothing arrives for a while, but a browser
+/// counts the whole transfer, so there it needs longer (null = the usual time).
+const Duration? bigFileTimeout = kIsWeb ? Duration(minutes: 10) : null;
 
 /// A problem talking to the server, with a message we can show to the user.
 class ApiException implements Exception {
@@ -135,6 +140,7 @@ class ApiClient {
 
     await store.write(session.withTokens(tokens));
     options.extra[_retried] = true;
+    if (options.data case final FormData form) options.data = form.clone(); // a form can be sent only once
     options.headers['Authorization'] = 'Bearer ${tokens.accessToken}';
     try {
       handler.resolve(await _refreshDio.fetch<dynamic>(options));

@@ -80,7 +80,7 @@ def update_offering(offering_id: int, body: OfferingIn, db: Session = Depends(ge
 @router.delete("/offerings/{offering_id}", status_code=NO_CONTENT)
 def delete_offering(offering_id: int, db: Session = Depends(get_db)):
     offering = _get_offering(db, offering_id)
-    delete_or_409(db, offering, "Class has students or records. Remove the enrollments first.")
+    delete_or_409(db, offering, "Class has students, records or resources. Remove the enrollments and resources first.")
     return Response(status_code=NO_CONTENT)
 
 

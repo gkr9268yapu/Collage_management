@@ -801,6 +801,16 @@ React + TypeScript, built with Vite).
 - **Website:** nothing is asked while the browser tab is hidden. The list of chats refreshes every 5 seconds.
 - Measured on the PC (website, 8 messages): 0.1 to 1.5 seconds. For thousands of students at once the next step would be a live connection (WebSocket).
 
+## 8zc. Resources: documents and links of a class
+- Each class (subject + section + session) has **Documents** (the same file types as elsewhere, up to 50 MB: `max_resource_bytes`) and **Links and tools** (only http/https addresses; `javascript:` and the like are refused). Table `resources`, migration `0018`: a row has a file **or** a url.
+- **Who:** the class's active students see and download; its teachers add, change and remove while the session is current; the admin always. The rules are in `services/resources.py`; `GET /files/{id}` asks `resource_file_readable`. Files of old sessions stay readable.
+- **Several sections:** `also_in` adds the same thing to the teacher's other sections of that subject in the same session. The file is stored once, each section has its own row, and the file is deleted from the disk when the last row that uses it is removed.
+- **Endpoints:** `GET` and `POST /offerings/{id}/resources`, `PUT` and `DELETE /resources/{id}`. Adding notifies the students (type `resource`, follows their "New work" switch); only in the current session.
+- **Portal:** `pages/shared/Resources.tsx`, a tab for students, a button on the class page for staff. **App:** `features/course/resources_screens.dart`: Course → subject → Resources; the admin finds it on the class page. PDFs, photos and text open inside; other files are downloaded; links open in the browser.
+- Not built: LTI tools (websites that log the student in by themselves). Each needs an agreement with its maker.
+- Fixed on the way: a form with a file (hand-in, chat photo, resource) failed in the app when the 15-minute access token ran out just before sending; the retry now sends a copy of the form.
+
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

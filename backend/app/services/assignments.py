@@ -392,16 +392,17 @@ def clear_outside_mark(db: Session, user: User, a: Assignment, offering: ClassOf
 
 
 # ---------- students: hand in ----------
-def save_file(user: User, upload: UploadFile) -> StoredFile:
+def save_file(user: User, upload: UploadFile, limit: int | None = None) -> StoredFile:
     settings = get_settings()
+    limit = limit or settings.max_upload_bytes
     name = Path(upload.filename or "file").name
     ext = Path(name).suffix.lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT,
                      f"{name}: this kind of file is not allowed (use PDF, Word, PowerPoint, Excel, text, photos or zip)")
-    data = upload.file.read(settings.max_upload_bytes + 1)
-    if len(data) > settings.max_upload_bytes:
-        raise _error(status.HTTP_413_CONTENT_TOO_LARGE, f"{name} is bigger than 10 MB")
+    data = upload.file.read(limit + 1)
+    if len(data) > limit:
+        raise _error(status.HTTP_413_CONTENT_TOO_LARGE, f"{name} is bigger than {limit // (1024 * 1024)} MB")
     if not data:
         raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{name} is empty")
     if not content_matches(ext, data):
@@ -531,7 +532,7 @@ def delete_reply(db: Session, user: User, reply_id: int) -> None:
 # ---------- downloading a file ----------
 def readable_file(db: Session, user: User, file_id: int) -> tuple[StoredFile, Path]:
     """The uploader, teachers/admin of the class, (DQ) classmates who have posted, and
-    (announcements) anyone in the class chat the file was sent to."""
+    (announcements, resources) anyone in the class the file was sent or added to."""
     f = db.get(StoredFile, file_id)
     if f is None:
         raise _error(status.HTTP_404_NOT_FOUND, "File not found")
@@ -549,7 +550,9 @@ def readable_file(db: Session, user: User, file_id: int) -> tuple[StoredFile, Pa
     if not allowed:
         from app.services.announcements import chat_file_readable  # (here to avoid a circular import)
 
-        allowed = chat_file_readable(db, user, f.id)
+        from app.services.resources import resource_file_readable
+
+        allowed = chat_file_readable(db, user, f.id) or resource_file_readable(db, user, f.id)
     if not allowed:
         raise _error(status.HTTP_403_FORBIDDEN, "You do not have access to this file")
     path = get_settings().upload_dir / f.storage_path

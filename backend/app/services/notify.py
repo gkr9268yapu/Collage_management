@@ -5,6 +5,7 @@
 | a message / file / photo / poll     | the class's students and teachers, not the sender   |
 | an assignment or DQ is published    | the class's students                                |
 | grades are published                | the class's students                                |
+| a document or link is added         | the class's students (follows the Work switch)      |
 | a teacher marks work (new/changed)  | that student (pop-up follows their Grades switch)   |
 | not submitted, due within 24 hours  | that student (scripts/send_reminders.py)            |
 | a student hands in (first time)     | the class's teachers: bell only, no phone pop-up    |
@@ -35,6 +36,7 @@ from app.models import (
     Message,
     Notification,
     NotificationSettings,
+    Resource,
     TeacherAssignment,
     User,
 )
@@ -92,7 +94,7 @@ def deliver(tokens: list[str], push: Push) -> dict[str, int]:
 
 # ---------- the bell list and the switches ----------
 KIND_FOR_TYPE = {"chat": "messages", "assignment": "work", "grades": "grades", "marked": "grades",
-                 "submitted": "submitted"}
+                 "resource": "work", "submitted": "submitted"}
 SWITCHES = ("messages", "work", "grades")  # the kinds a person can turn off (pop-ups only)
 
 
@@ -205,6 +207,15 @@ def on_published_work(background: BackgroundTasks, db: Session, a: Assignment, o
         return
     from app.services.assignments import now  # the same clock as the assignment rules (tests move it)
     queue(background, db, class_students(db, offering.id), work_push(a, offering, now()))
+
+
+def on_resource(background: BackgroundTasks, db: Session, r: Resource, offering: ClassOffering) -> None:
+    """A document or link was added to the class's Resources."""
+    if offering.academic_session.status != "current":  # e.g. the admin adds to an old session
+        return
+    push = Push(title=f"New resource in {offering.subject.code}", body=_short(r.title),
+                data={"type": "resource", "offering_id": str(offering.id)})
+    queue(background, db, class_students(db, offering.id), push)
 
 
 def on_grades_published(background: BackgroundTasks, db: Session, offering: ClassOffering) -> None:

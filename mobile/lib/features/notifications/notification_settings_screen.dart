@@ -60,7 +60,12 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
               if (role != Role.admin)
                 sw('messages', 'Class messages', 'Messages, files, photos and polls in your classes', s.messages),
               if (role == Role.student) ...[
-                sw('work', 'New work and reminders', 'New assignments and DQs, and "not submitted" reminders', s.work),
+                sw(
+                  'work',
+                  'New work and reminders',
+                  'New assignments, DQs and resources, and "not submitted" reminders',
+                  s.work,
+                ),
                 sw('grades', 'Grades', 'When your work is marked and when your grades are published', s.grades),
               ],
               if (role == Role.teacher)

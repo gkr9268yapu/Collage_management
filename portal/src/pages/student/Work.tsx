@@ -109,7 +109,7 @@ function WeekCell({ a }: { a: AssignmentOut }) {
 
 /** One class: its work, with links to its attendance, grades and chat. */
 export function ClassTabs({ id }: { id: number | string }) {
-  return <Tabs items={[{ to: `/classes/${id}`, label: 'Work' }, { to: `/classes/${id}/attendance`, label: 'Attendance' }, { to: `/classes/${id}/grades`, label: 'Grades' }, { to: `/classes/${id}/chat`, label: 'Chat' }]} />
+  return <Tabs items={[{ to: `/classes/${id}`, label: 'Work' }, { to: `/classes/${id}/resources`, label: 'Resources' }, { to: `/classes/${id}/attendance`, label: 'Attendance' }, { to: `/classes/${id}/grades`, label: 'Grades' }, { to: `/classes/${id}/chat`, label: 'Chat' }]} />
 }
 export const ClassHead = ({ o }: { o: OfferingOut }) => (
   <PageHead crumb={<Back to="/">My courses</Back>} title={o.subject.name}

@@ -313,3 +313,16 @@
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .loading i { animation: none; } }
 @media print { .top, .side, .rail, .actions, .tabs { display: none !important; } main { margin: 0 !important; } }
+
+/* ---------- resources ---------- */
+.resources td:first-child { overflow-wrap: anywhere; }
+.as-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.as-link:hover { color: var(--link); text-decoration: underline; }
+.row-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.resources .phone { display: none; }
+@media (max-width: 700px) {
+  .resources .wide { display: none; }
+  .resources .phone { display: block; }
+}
+.attach.pick { margin: 0 0 18px; }
+.attach.pick .spread > span { min-width: 0; overflow-wrap: anywhere; }

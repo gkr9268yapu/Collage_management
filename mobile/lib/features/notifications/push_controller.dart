@@ -123,6 +123,7 @@ class PushController extends Notifier<void> {
     'chat' => Icons.chat_rounded,
     'grades' || 'marked' => Icons.workspace_premium_rounded,
     'submitted' => Icons.assignment_turned_in_rounded,
+    'resource' => Icons.folder_rounded,
     _ => Icons.description_rounded,
   };
 }
