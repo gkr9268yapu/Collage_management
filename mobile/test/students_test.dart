@@ -83,6 +83,7 @@ Map<String, dynamic> detailJson({bool admin = false, bool ended = false, int? se
         },
         {'component_id': 3, 'name': 'Assignment', 'type': 'assignment', 'max_marks': 20, 'earned': 15.2},
       ],
+      'so_far': {'total': 16.9, 'max_total': 88},
       'grade': ended
           ? {'total': 16.9, 'max_total': 88, 'percent': 19.2, 'letter': 'F', 'points': 0, 'description': 'Fail'}
           : null,
@@ -104,7 +105,7 @@ void main() {
     expect(find.text('1 of 40 class days · P 1 · LP 0 · A 1'), findsOneWidget); // no marks yet
     expect(find.text('18/1 P'), findsOneWidget);
     expect(find.textContaining('Marks 76 / 100 · 2 days late · −20%'), findsOneWidget);
-    expect(find.text('Total after the session ends'), findsOneWidget);
+    expect(find.text('So far 16.9 / 88'), findsOneWidget);
     expect(server.calls('GET', '/students/31').single.uri.queryParameters, {'academic_session': 'current'});
   });
 

@@ -86,6 +86,15 @@ export interface ChatOut {
   last_message: LastMessage | null
   can_post: boolean
 }
+export interface ClassPartIn {
+  id?: number | null
+  name: string
+  max_marks: number | string
+}
+export interface ClassPartsIn {
+  parts: ClassPartIn[]
+  remove_marks?: boolean
+}
 export interface CollegeOut {
   name: string | null
   short_name: string | null
@@ -102,6 +111,7 @@ export interface ComponentOut {
   type: 'attendance' | 'assignment' | 'discussion' | 'exam' | 'other'
   max_marks: number
   typed: boolean
+  class_only: boolean
 }
 export interface ComponentsIn {
   components: ComponentIn[]
@@ -224,6 +234,7 @@ export interface Gradebook {
 export interface GradebookRow {
   student: StudentBrief
   parts: (number | null)[]
+  so_far: SoFar
   grade: Grade | null
 }
 export interface HistoryCourse {
@@ -395,6 +406,7 @@ export interface MyDay {
 }
 export interface MyGradeSummary {
   offering: OfferingOut
+  so_far: SoFar
   grade: Grade | null
 }
 export interface MyTeacherOut {
@@ -640,6 +652,10 @@ export interface SettingOut {
   value: string
   description: string | null
 }
+export interface SoFar {
+  total: number | null
+  max_total: number
+}
 export interface StatusIn {
   status: 'planned' | 'current' | 'completed'
 }
@@ -658,6 +674,7 @@ export interface StudentClass {
   attendance: StudentAttendance
   work: StudentWork[]
   parts: PartMark[]
+  so_far: SoFar
   grade: Grade | null
 }
 export interface StudentCreate {
@@ -686,6 +703,7 @@ export interface StudentGrades {
   assignments: ItemMark[]
   parts: PartMark[]
   attendance: ScoreOut
+  so_far: SoFar
   grade: Grade | null
   session_ended: boolean
   published: boolean

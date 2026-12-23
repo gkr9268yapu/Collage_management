@@ -80,7 +80,7 @@ class _MyGrades extends ConsumerWidget {
               key: Key('my_grade_${g.offering.id}'),
               leading: CircleAvatar(child: Text(g.grade?.letter ?? '–')),
               title: Text(g.offering.subject.name),
-              subtitle: Text('${g.offering.title}\n${g.grade?.text ?? 'Total shown after the session ends'}'),
+              subtitle: Text('${g.offering.title}\n${g.grade?.text ?? 'Total so far ${g.soFar?.text ?? '–'}'}'),
               isThreeLine: true,
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.push('/grades/my/${g.offering.id}'),
@@ -177,15 +177,21 @@ class GradebookScreen extends ConsumerWidget {
               if (b.parts.length == 1)
                 const Padding(
                   padding: EdgeInsets.only(top: 4),
-                  child: Text('Only attendance counts: the admin sets the other parts in Course → subject.'),
+                  child: Text('DQs and assignments are added here when they are published.'),
                 ),
-              if (typed.isNotEmpty && b.canEdit)
+              if (b.canEdit)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
+                      OutlinedButton.icon(
+                        key: const Key('class_parts'),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Extra parts'),
+                        onPressed: () => context.push('/grades/class/$offeringId/parts'),
+                      ),
                       for (final p in typed)
                         OutlinedButton.icon(
                           key: Key('enter_button_${p.id}'),
@@ -227,7 +233,7 @@ class _PublishCardState extends ConsumerState<_PublishCard> {
         context: context,
         builder: (d) => AlertDialog(
           title: const Text('Unpublish grades?'),
-          content: const Text('Students will no longer see their attendance mark, class activity and total.'),
+          content: const Text('Students will no longer see their final total and grade.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
             FilledButton(
@@ -258,10 +264,10 @@ class _PublishCardState extends ConsumerState<_PublishCard> {
         const ListTile(
           key: Key('publish_waiting'),
           leading: Icon(Icons.hourglass_top),
-          title: Text('Attendance mark and total after the session ends'),
+          title: Text('Totals so far'),
           subtitle: Text(
-            'Students see only DQ and assignment marks now. When the admin completes the session, '
-            'you can check the totals and publish them.',
+            'They grow with every mark and class day. When the admin completes the session, '
+            'you can check the final grades and publish them.',
           ),
         ),
       );
@@ -274,7 +280,7 @@ class _PublishCardState extends ConsumerState<_PublishCard> {
         title: Text(b.published ? 'Published to students' : 'Not published to students yet'),
         subtitle: Text(
           b.published
-              ? 'Students can see their attendance mark, class activity and total.'
+              ? 'Students can see their final total and grade.'
               : 'Check the totals, then publish them to students.',
         ),
         trailing: !b.canPublish
@@ -313,7 +319,7 @@ class _Row extends StatelessWidget {
         key: Key('gb_${row.student.id}'),
         leading: CircleAvatar(child: Text(row.grade?.letter ?? '–')),
         title: Text('${row.student.fullName} (${row.student.studentNo})'),
-        subtitle: Text('${parts.join(' · ')}\nTotal ${row.grade?.text ?? 'after the session ends'}'),
+        subtitle: Text('${parts.join(' · ')}\nTotal ${row.grade?.text ?? 'so far ${row.soFar?.text ?? '–'}'}'),
         isThreeLine: true,
         trailing: IconButton(
           key: Key('gb_profile_${row.student.id}'),

@@ -8,6 +8,7 @@ import { SessionPicker, useSessions } from '../../lib/sessions'
 import type { HomeOut, OfferingOut, SummaryOut } from '../../lib/types'
 import { Back, Empty, Filter, LinkButton, Load, PageHead, Person, SearchBox, Tag } from '../../ui/kit'
 import { ManageClass } from '../admin/ManageClass'
+import { MarksOfClass } from './ClassParts'
 import { soFar } from '../shared/parts'
 
 type Part = 'attendance' | 'work' | 'grades' | ''
@@ -88,7 +89,7 @@ export function ClassPage() {
             <LinkButton icon="chart" to={`/classes/${id}/grades`}>Grades</LinkButton>
             <LinkButton icon="chat" to={`/classes/${id}/chat`}>Announcements</LinkButton>
           </PageHead>
-          {me.role === 'admin' ? <ManageClass o={o} /> : <ClassStudents o={o} />}
+          {me.role === 'admin' ? <ManageClass o={o} /> : <div className="split"><ClassStudents o={o} /><aside><MarksOfClass o={o} canEdit={o.academic_session.status === 'current'} /></aside></div>}
         </>
       )}
     </Load>

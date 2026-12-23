@@ -10,7 +10,7 @@ from app.models.base import Base, TimestampMixin
 
 
 class GradeComponent(TimestampMixin, Base):
-    """One part of a subject's total, set by the admin.
+    """One part of a subject's total, set by the admin, or an extra part of ONE class (class_offering_id).
 
     type: assignment / discussion = filled from assignment / DQ marks;
           exam / other            = typed in by the teacher (e.g. "Class activity").
@@ -21,6 +21,7 @@ class GradeComponent(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     subject_id: Mapped[int] = mapped_column(ForeignKey("subjects.id"))
+    class_offering_id: Mapped[int | None] = mapped_column(ForeignKey("class_offerings.id"))  # None = every class
     name: Mapped[str] = mapped_column(String(100))
     type: Mapped[str] = mapped_column(String(12))
     max_marks: Mapped[Decimal] = mapped_column(Numeric(6, 2))

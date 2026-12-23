@@ -99,8 +99,8 @@ class _SubjectPartsScreenState extends ConsumerState<SubjectPartsScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 const Text(
-                  'The subject total = attendance + these parts. Teachers type the marks of the '
-                  '"typed by the teacher" parts (e.g. Class activity).',
+                  'Total = attendance + DQ and assignment marks + these parts, in every class. '
+                  'A DQ or assignment part gives those marks a fixed size.',
                 ),
                 const SizedBox(height: 12),
                 ListTile(

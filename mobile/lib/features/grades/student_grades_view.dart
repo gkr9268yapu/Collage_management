@@ -5,9 +5,11 @@ import '../../data/grade_models.dart';
 import '../admin/admin_common.dart';
 import 'grade_providers.dart';
 
+String _of(PartMark p) => '${p.earned == null ? '–' : num2(p.earned!)} / ${num2(p.maxMarks)}';
+
 /// Everything behind one student's total in one subject, in this order:
-/// every DQ (W1 DQ1, W1 DQ2 ...), assignments week 1-8, class activity (typed parts),
-/// attendance mark, then the total with the letter.
+/// the total (so far, or the final one with the letter), every week with its DQs and assignment,
+/// the typed parts (class activity ...), and the attendance mark.
 class StudentGradesView extends StatelessWidget {
   const StudentGradesView(this.g, {super.key, this.header = true, this.staff = false});
   final StudentGrades g;
@@ -17,7 +19,6 @@ class StudentGradesView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    PartMark? part(String type) => g.parts.where((p) => p.type == type).firstOrNull;
     return ListView(
       key: const Key('grades_view'),
       padding: const EdgeInsets.all(16),
@@ -27,47 +28,27 @@ class StudentGradesView extends StatelessWidget {
           Text('${g.offering.title} · ${g.student.fullName} (${g.student.studentNo})'),
           const SizedBox(height: 12),
         ],
-        if (g.grade != null) _TotalCard(g.grade!) else _Waiting(g, staff: staff),
-        _Block(
-          title: 'Discussion questions (DQ)',
-          part: part('discussion'),
-          keyName: 'block_dq',
-          children: [if (g.dqs.isEmpty) const _Empty('No DQ yet.'), for (final d in g.dqs) _ItemRow(d)],
-        ),
-        _Block(
-          title: 'Assignments',
-          part: part('assignment'),
-          keyName: 'block_assignments',
-          children: [
-            if (g.assignments.isEmpty) const _Empty('No assignment yet.'),
-            for (final a in g.assignments) _ItemRow(a),
-          ],
-        ),
+        _TotalCard(g, staff: staff),
+        for (var w = 1; w <= g.weeks; w++) _WeekBlock(g, w),
         for (final p in g.typedParts)
           _Block(
             title: p.name,
-            part: p,
+            total: _of(p),
             keyName: 'block_part_${p.componentId}',
-            children: [
-              _Line(label: p.name, value: '${p.earned == null ? '–' : num2(p.earned!)} / ${num2(p.maxMarks)}'),
-            ],
+            children: [_Line(label: p.name, value: _of(p))],
           ),
         _Block(
           title: 'Attendance',
-          part: g.attendancePart,
+          total: _of(g.attendancePart),
           keyName: 'block_attendance',
           children: [
-            _Line(
-              label: '${num2(g.attendance.percent)}% of ${g.attendance.days} days',
-              value:
-                  '${g.attendance.marks == null ? '–' : num2(g.attendance.marks!)} / ${num2(g.attendancePart.maxMarks)}',
-            ),
+            _Line(label: '${num2(g.attendance.percent)}% of ${g.attendance.days} days', value: _of(g.attendancePart)),
           ],
         ),
         const SizedBox(height: 8),
         Text(
-          'DQ and assignments count once they are marked, or as 0 once the closing date has passed. '
-          'Blank parts count 0.',
+          'DQ and assignments count once they are marked. Work that was not handed in counts 0 '
+          'after the closing date.',
           style: text.bodySmall,
         ),
       ],
@@ -75,39 +56,22 @@ class StudentGradesView extends StatelessWidget {
   }
 }
 
-/// No total yet: during the session (everyone), or until the teacher publishes (students).
-class _Waiting extends StatelessWidget {
-  const _Waiting(this.g, {required this.staff});
+/// The total: the running one, or the final one with the letter once the grades are out.
+class _TotalCard extends StatelessWidget {
+  const _TotalCard(this.g, {required this.staff});
   final StudentGrades g;
   final bool staff;
 
   @override
   Widget build(BuildContext context) {
-    final message = !g.sessionEnded
-        ? (staff
-              ? 'The attendance mark and the total are added when the admin completes the session.'
-              : 'Your DQ and assignment marks are shown as your teacher gives them. Attendance, class '
-                    'activity and the total are shown after the session ends and your teacher publishes them.')
-        : 'The session has ended. Your teacher will publish the attendance mark, class activity and the total soon.';
-    return listCard(
-      context,
-      ListTile(
-        key: const Key('grade_waiting'),
-        leading: const Icon(Icons.hourglass_top),
-        title: Text(g.sessionEnded ? 'Total not published yet' : 'Total after the session ends'),
-        subtitle: Text(message),
-      ),
-    );
-  }
-}
-
-class _TotalCard extends StatelessWidget {
-  const _TotalCard(this.grade);
-  final Grade grade;
-
-  @override
-  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final small = Theme.of(context).textTheme.bodySmall;
+    final grade = g.grade;
+    final work = [
+      for (final p in g.parts)
+        if (p.type == 'discussion' || p.type == 'assignment')
+          '${p.name} ${p.earned == null ? '–' : num2(p.earned!)} / ${num2(p.maxMarks)}',
+    ];
     return listCard(
       context,
       Padding(
@@ -118,7 +82,7 @@ class _TotalCard extends StatelessWidget {
               radius: 28,
               backgroundColor: scheme.primaryContainer,
               child: Text(
-                grade.letter ?? '–',
+                grade?.letter ?? '–',
                 key: const Key('grade_letter'),
                 style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: scheme.onPrimaryContainer),
               ),
@@ -129,15 +93,29 @@ class _TotalCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Total ${num2(grade.total)} / ${num2(grade.maxTotal)}',
+                    grade == null
+                        ? 'Total so far ${g.soFar?.text ?? '–'}'
+                        : 'Total ${num2(grade.total)} / ${num2(grade.maxTotal)}',
                     key: const Key('grade_total'),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  Text(
-                    '${num2(grade.percent)}%'
-                    '${grade.points == null ? '' : ' · grade point ${grade.points!.toStringAsFixed(2)}'}',
-                  ),
-                  if (grade.description != null) Text(grade.description!, style: Theme.of(context).textTheme.bodySmall),
+                  if (grade != null)
+                    Text(
+                      '${num2(grade.percent)}%'
+                      '${grade.points == null ? '' : ' · grade point ${grade.points!.toStringAsFixed(2)}'}',
+                    ),
+                  if (work.isNotEmpty) Text(work.join(' · '), key: const Key('work_totals')),
+                  if (grade?.description != null) Text(grade!.description!, style: small),
+                  if (grade == null)
+                    Text(
+                      !g.sessionEnded
+                          ? 'The final grade comes after the session ends.'
+                          : staff
+                          ? 'The session has ended.'
+                          : 'Your teacher will publish the final grade soon.',
+                      key: const Key('grade_waiting'),
+                      style: small,
+                    ),
                 ],
               ),
             ),
@@ -148,16 +126,43 @@ class _TotalCard extends StatelessWidget {
   }
 }
 
+/// One week: its DQs and assignment, with the marks obtained of the full marks.
+class _WeekBlock extends StatelessWidget {
+  const _WeekBlock(this.g, this.week);
+  final StudentGrades g;
+  final int week;
+
+  @override
+  Widget build(BuildContext context) {
+    final dqs = g.dqs.where((i) => i.weekNo == week).toList();
+    final works = g.assignments.where((i) => i.weekNo == week).toList();
+    final all = [...dqs, ...works];
+    final given = all.where((i) => i.marks != null || i.missed);
+    return _Block(
+      title: 'Week $week',
+      keyName: 'block_week_$week',
+      total: all.isEmpty
+          ? null
+          : '${given.isEmpty ? '–' : num2(given.fold(0.0, (n, i) => n + (i.marks ?? 0)))}'
+                ' / ${num2(all.fold(0.0, (n, i) => n + i.maxMarks))}',
+      children: [
+        if (all.isEmpty) const _Empty('Not added yet'),
+        for (var i = 0; i < dqs.length; i++) _ItemRow(dqs[i], dqs.length == 1 ? 'DQ' : 'DQ ${i + 1}'),
+        for (final a in works) _ItemRow(a, 'Assignment'),
+      ],
+    );
+  }
+}
+
 class _Block extends StatelessWidget {
-  const _Block({required this.title, required this.part, required this.keyName, required this.children});
+  const _Block({required this.title, required this.total, required this.keyName, required this.children});
   final String title;
-  final PartMark? part;
+  final String? total; // "27 / 30"
   final String keyName;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final p = part;
     return listCard(
       context,
       Padding(
@@ -169,18 +174,14 @@ class _Block extends StatelessWidget {
             Row(
               children: [
                 Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
-                if (p != null)
+                if (total != null)
                   Text(
-                    '${p.earned == null ? '–' : num2(p.earned!)} / ${num2(p.maxMarks)}',
+                    total!,
                     key: Key('${keyName}_total'),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
               ],
             ),
-            if (p == null)
-              Text('Not part of the total in this subject', style: Theme.of(context).textTheme.bodySmall)
-            else if (p.note != null && p.type != 'attendance')
-              Text(p.note!, style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 4),
             ...children,
           ],
@@ -191,8 +192,9 @@ class _Block extends StatelessWidget {
 }
 
 class _ItemRow extends StatelessWidget {
-  const _ItemRow(this.m);
+  const _ItemRow(this.m, this.label);
   final ItemMark m;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -200,8 +202,8 @@ class _ItemRow extends StatelessWidget {
     final notes = [
       m.title,
       if (m.outsideApp) 'marked outside the app',
-      if (m.marks == null && m.counted) 'counts 0',
-      if (!m.counted) 'not counted yet',
+      if (m.missed) 'not handed in',
+      if (m.marks == null && m.status != 'missing') 'waits for its mark',
     ];
     return Padding(
       key: Key('item_${m.assignmentId}'),
@@ -209,8 +211,8 @@ class _ItemRow extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: 72,
-            child: Text(m.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+            width: 92,
+            child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
           ),
           Expanded(
             child: Text(
@@ -220,7 +222,7 @@ class _ItemRow extends StatelessWidget {
               style: TextStyle(color: m.counted ? null : muted),
             ),
           ),
-          Text(m.marks == null ? '–' : num2(m.marks!), key: Key('item_marks_${m.assignmentId}')),
+          Text(m.marks != null ? num2(m.marks!) : (m.missed ? '0' : '–'), key: Key('item_marks_${m.assignmentId}')),
           Text(' / ${num2(m.maxMarks)}', style: TextStyle(color: muted)),
         ],
       ),

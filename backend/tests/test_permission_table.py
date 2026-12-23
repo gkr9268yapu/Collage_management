@@ -89,6 +89,7 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     # ---- grades ----
     ("GET", "/grade-scale"): ("any", None),
     ("GET", "/offerings/{offering_id}/grade-parts"): ("any", "class"),
+    ("PUT", "/offerings/{offering_id}/grade-parts"): ("staff", "class"),
     ("GET", "/offerings/{offering_id}/grades"): ("staff", "class"),
     ("PUT", "/offerings/{offering_id}/grades"): ("staff", "class"),
     ("GET", "/offerings/{offering_id}/grades/export"): ("staff", "class"),
@@ -237,6 +238,8 @@ def body_for(method: str, path: str, r: dict, world) -> dict:
     if path == "/offerings/{offering_id}/assignments" and method == "POST":
         return {"json": {"kind": "assignment", "week_no": 2, "title": "x", "max_marks": 10,
                          "due_at": "2027-01-25T10:00:00Z"}}
+    if path.endswith("/grade-parts") and method == "PUT":
+        return {"json": {"parts": [{"name": "Class participation", "max_marks": 10}]}}
     if path == "/offerings/{offering_id}/grades" and method == "PUT":
         return {"json": {"component_id": r["component_id"], "marks": [{"student_id": world.student1.id, "marks": 1}]}}
     if path.endswith("/publish"):

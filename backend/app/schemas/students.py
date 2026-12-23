@@ -6,7 +6,7 @@ from app.schemas.academics import OfferingOut
 from app.schemas.assignments import Result
 from app.schemas.attendance import MyDay, ScoreOut
 from app.schemas.common import AcademicSessionBrief, OutModel, ProgramBrief, SectionBrief
-from app.schemas.grades import Grade, PartMark
+from app.schemas.grades import Grade, PartMark, SoFar
 
 
 class StudentPrivate(OutModel):
@@ -56,7 +56,8 @@ class StudentClass(OutModel):
     enrolled: bool  # False = the student left the class (their records stay)
     attendance: StudentAttendance
     work: list[StudentWork]
-    parts: list[PartMark]  # attendance first, then the subject's parts
+    parts: list[PartMark]  # attendance first, then the other parts
+    so_far: SoFar
     grade: Grade | None  # None until the session is completed
 
 

@@ -33,7 +33,8 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
       "Student details".
 - [ ] Menu: Pick a date (a holiday or weekend is refused), See all, Summary & marks, Export CSV.
 - [ ] Assignments: create an assignment and a DQ, publish, mark a submission, waive a late cut.
-- [ ] Grade: gradebook, type class-activity marks, person icon → student details.
+- [ ] Grade: gradebook with the total so far, type class-activity marks, person icon → student details.
+- [ ] Grade → Extra parts: add Class participation 10, type marks, rename it (marks stay), remove it (asks first).
 - [ ] Course: the subjects and shortcuts.
 - [ ] Announcement: subject → section → send text, a photo, a file, a poll; see who voted;
       remove a student's message.
@@ -42,7 +43,8 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 ## Student
 - [ ] Attendances: % bar, "X of N class days", all weeks with holidays (no marks shown).
 - [ ] Assignments: hand in text + a file; see the late cut; DQ forum after posting.
-- [ ] Grade: DQ/assignment marks right away; total only after the session ends and is published.
+- [ ] Grade: every week with its DQs and assignment, "–" without a mark, and the total so far; the letter only after the session ends and is published.
+- [ ] Assignments: every week of the session is listed, an empty one says "Not added yet".
 - [ ] Grade → Academic history: GPA and credits at the top, every session with its total; Download PDF saves a file that opens.
 - [ ] Course: subjects and marks.
 - [ ] Announcement: unread badge, reply, vote, change the vote, remove own message.

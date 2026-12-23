@@ -253,6 +253,24 @@ details[open] > summary.week-head::before { transform: rotate(45deg); }
 .table.pick tbody tr { cursor: pointer; }
 .table.pick tbody tr:hover { background: var(--soft); }
 .table.pick tbody tr.on { background: var(--tint); }
+/* a student's marks, week by week */
+.table.weeks { min-width: 520px; }
+.table.weeks tbody th { padding: 22px 12px 6px; border-bottom: 1px solid var(--line-strong); color: var(--ink); font-size: 18px; font-weight: 700; }
+.table.weeks tbody tr:first-child td { border-bottom-color: var(--line-strong); }
+.table.weeks tbody:first-of-type th { padding-top: 14px; }
+.table.weeks tbody td:first-child { padding-left: 24px; }
+.table.weeks tfoot td { padding-top: 14px; border-top: 2px solid var(--line-strong); font-size: 18px; }
+@media (max-width: 760px) { /* a phone: the marks matter more than the status, and the total comes first */
+  .table.weeks { min-width: 0; }
+  .table.weeks .st { display: none; }
+  .split.total-first > aside { order: -1; }
+}
+.table.fit tfoot td { border-top: 1px solid var(--line-strong); }
+.table.inputs.class-parts { min-width: 0; margin-bottom: 12px; }
+.class-parts ~ p.mute { margin-top: 14px; }
+.split > aside .marks-of h2 { margin: 0; }
+* + .marks-of { margin-top: 26px; }
+.marks-of { margin-bottom: 26px; }
 .table.same { min-width: 720px; }
 .table.same th:first-child { width: 38%; }
 .table.same th:nth-child(2) { width: 22%; }

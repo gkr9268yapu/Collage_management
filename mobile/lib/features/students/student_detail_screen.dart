@@ -293,7 +293,7 @@ class _ClassCard extends StatelessWidget {
                         flex: 3,
                         child: Text(
                           c.grade == null
-                              ? 'Total after the session ends'
+                              ? 'So far ${c.soFar?.text ?? '–'}'
                               : '${num2(c.grade!.total)} / ${num2(c.grade!.maxTotal)} · ${c.grade!.letter ?? '–'}',
                           key: Key('student_total_${o.id}'),
                           textAlign: TextAlign.end,

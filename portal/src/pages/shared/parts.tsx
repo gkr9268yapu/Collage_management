@@ -4,7 +4,7 @@ import { api, type ApiError } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
 import { ago, many, marksText, num, when } from '../../lib/format'
 import { useMe } from '../../lib/session'
-import type { AssignmentOut, Grade, PartMark, ReplyOut, Result, ScoreOut, SubmissionOut } from '../../lib/types'
+import type { AssignmentOut, Grade, PartMark, SoFar, ReplyOut, Result, ScoreOut, SubmissionOut } from '../../lib/types'
 import { RichView } from '../../rich/RichView'
 import { useConfirm } from '../../ui/feedback'
 import { FileList } from '../../ui/files'
@@ -121,19 +121,20 @@ function Replies({ post, assignment }: { post: SubmissionOut; assignment: Assign
 }
 
 // ---------- grades ----------
-export function PartsTable({ parts, grade, hidden }: { parts: PartMark[]; grade: Grade | null; hidden?: string }) {
+/** What the total is made of. Until the final grade is out, the last row is the total so far. */
+export function PartsTable({ parts, soFar: now, grade }: { parts: PartMark[]; soFar: SoFar; grade: Grade | null }) {
   return (
     <table className="table fit">
       <thead><tr><th>Part</th><th className="n">Marks</th><th className="n">Out of</th></tr></thead>
       <tbody>
-        {parts.map((p) => (
-          <tr key={p.name}><td><b>{p.name}</b>{p.note && <small>{p.note}</small>}</td><td className="n">{num(p.earned)}</td><td className="n">{num(p.max_marks)}</td></tr>
+        {parts.map((p, i) => (
+          <tr key={i}><td><b>{p.name}</b>{p.note && <small>{p.note}</small>}</td><td className="n">{num(p.earned)}</td><td className="n">{num(p.max_marks)}</td></tr>
         ))}
       </tbody>
       <tfoot>
         {grade
           ? <tr><td>Total{grade.letter && `, grade ${grade.letter}`}<small>{num(grade.percent)}%{grade.description && `. ${grade.description}`}</small></td><td className="n">{num(grade.total)}</td><td className="n">{num(grade.max_total)}</td></tr>
-          : <tr><td colSpan={3} className="mute">{hidden}</td></tr>}
+          : <tr><td>Total so far</td><td className="n">{num(now.total)}</td><td className="n">{num(now.max_total)}</td></tr>}
       </tfoot>
     </table>
   )

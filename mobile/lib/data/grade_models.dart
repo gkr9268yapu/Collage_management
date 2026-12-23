@@ -12,14 +12,22 @@ String num2(double v) {
   return r == r.roundToDouble() ? r.toInt().toString() : r.toString();
 }
 
-/// One part of a subject's total. id null = attendance.
+/// One part of a subject's total. id null = attendance, or the DQ / assignment marks added up.
 class Part {
-  const Part({this.id, required this.name, required this.type, required this.maxMarks, required this.typed});
+  const Part({
+    this.id,
+    required this.name,
+    required this.type,
+    required this.maxMarks,
+    required this.typed,
+    this.classOnly = false,
+  });
   final int? id;
   final String name;
   final String type; // attendance / assignment / discussion / exam / other
   final double maxMarks;
   final bool typed; // the teacher types the marks
+  final bool classOnly; // an extra part of this class; its teacher may change it
 
   factory Part.fromJson(Map<String, dynamic> j) => Part(
     id: j['id'] as int?,
@@ -27,6 +35,7 @@ class Part {
     type: j['type'] as String,
     maxMarks: _num(j['max_marks'])!,
     typed: j['typed'] as bool,
+    classOnly: j['class_only'] as bool? ?? false,
   );
 
   bool get isAttendance => type == 'attendance';
@@ -109,7 +118,10 @@ class ItemMark {
     counted: j['counted'] as bool,
   );
 
-  /// "8 / 10", "– / 10" (blank), "0 / 10" when blank but closed
+  /// Never handed in and closed: counts 0. (An answer that waits for its mark is not a 0.)
+  bool get missed => marks == null && counted && status == 'missing';
+
+  /// "8 / 10", "– / 10" (blank)
   String get text => '${marks == null ? '–' : num2(marks!)} / ${num2(maxMarks)}';
 }
 
@@ -136,6 +148,18 @@ class PartMark {
     earned: _num(j['earned']),
     note: j['note'] as String?,
   );
+}
+
+/// The running total: the marks given until now, of everything that can be earned until now.
+class SoFar {
+  const SoFar(this.total, this.maxTotal);
+  final double? total; // null = no marks at all yet
+  final double maxTotal;
+  static SoFar? fromJson(Object? j) =>
+      j == null ? null : SoFar(_num((j as Map<String, dynamic>)['total']), _num(j['max_total'])!);
+
+  /// "27 / 230"
+  String get text => '${total == null ? '–' : num2(total!)} / ${num2(maxTotal)}';
 }
 
 class Grade {
@@ -185,6 +209,7 @@ class StudentGrades {
     required this.parts,
     required this.attendance,
     required this.grade,
+    this.soFar,
     this.sessionEnded = false,
     this.published = false,
   });
@@ -197,6 +222,7 @@ class StudentGrades {
 
   /// null until the session ends (students: until the grades are published too).
   final Grade? grade;
+  final SoFar? soFar;
   final bool sessionEnded;
   final bool published;
 
@@ -208,9 +234,13 @@ class StudentGrades {
     parts: [for (final p in j['parts'] as List) PartMark.fromJson(p as Map<String, dynamic>)],
     attendance: Score.fromJson(j['attendance'] as Map<String, dynamic>),
     grade: _grade(j['grade']),
+    soFar: SoFar.fromJson(j['so_far']),
     sessionEnded: j['session_ended'] as bool? ?? false,
     published: j['published'] as bool? ?? false,
   );
+
+  /// Every week of the session (more if work was given in a later week).
+  int get weeks => [...dqs, ...assignments].fold(offering.weeks, (m, i) => i.weekNo > m ? i.weekNo : m);
 
   /// The parts typed by the teacher (Class activity, exams ...).
   List<PartMark> get typedParts => parts.where((p) => p.type == 'exam' || p.type == 'other').toList();
@@ -218,14 +248,16 @@ class StudentGrades {
 }
 
 class GradebookRow {
-  const GradebookRow(this.student, this.parts, this.grade);
+  const GradebookRow(this.student, this.parts, this.grade, this.soFar);
   final StudentBrief student;
   final List<double?> parts;
   final Grade? grade; // null until the session ends
+  final SoFar? soFar;
   factory GradebookRow.fromJson(Map<String, dynamic> j) => GradebookRow(
     StudentBrief.fromJson(j['student'] as Map<String, dynamic>),
     [for (final v in j['parts'] as List) _num(v)],
     _grade(j['grade']),
+    SoFar.fromJson(j['so_far']),
   );
 }
 
@@ -248,7 +280,7 @@ class Gradebook {
   /// The admin marked the session completed: attendance marks and totals are in.
   final bool sessionEnded;
 
-  /// Students can see attendance, typed marks and the total.
+  /// Students can see the final total and the letter.
   final bool published;
   final DateTime? publishedAt;
   final bool canPublish;
@@ -266,11 +298,15 @@ class Gradebook {
 }
 
 class MyGradeSummary {
-  const MyGradeSummary(this.offering, this.grade);
+  const MyGradeSummary(this.offering, this.grade, this.soFar);
   final Offering offering;
   final Grade? grade; // null until published
-  factory MyGradeSummary.fromJson(Map<String, dynamic> j) =>
-      MyGradeSummary(Offering.fromJson(j['offering'] as Map<String, dynamic>), _grade(j['grade']));
+  final SoFar? soFar;
+  factory MyGradeSummary.fromJson(Map<String, dynamic> j) => MyGradeSummary(
+    Offering.fromJson(j['offering'] as Map<String, dynamic>),
+    _grade(j['grade']),
+    SoFar.fromJson(j['so_far']),
+  );
 }
 
 Grade? _grade(Object? j) => j == null ? null : Grade.fromJson(j as Map<String, dynamic>);

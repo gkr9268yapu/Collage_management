@@ -7,6 +7,7 @@ import type { EnrollImportResult, EnrollResult, OfferingOut, SettingOut, Summary
 import { useConfirm } from '../../ui/feedback'
 import { FormDialog, numOrNull } from '../../ui/form'
 import { Button, Dialog, Empty, IconButton, Load, Person, SearchBox, useSettled } from '../../ui/kit'
+import { MarksOfClass } from '../staff/ClassParts'
 import { Joined, SoFar } from '../staff/Classes'
 import { ImportDialog } from './common'
 import { usePeople, type Kind } from './People'
@@ -75,6 +76,7 @@ export function ManageClass({ o }: { o: OfferingOut }) {
             </li>
           ))}
         </ul>
+        <MarksOfClass o={o} canEdit />
         <h2>Attendance marks</h2>
         <p>Full attendance gives {num(o.attendance_max_marks ?? Number(usual))} marks{o.attendance_max_marks === null ? ', like every class' : ' in this class'}.</p>
         <Button small onClick={() => setOpen('marks')}>Change</Button>

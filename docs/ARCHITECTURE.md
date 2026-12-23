@@ -304,6 +304,7 @@ Anything else → **403**. T and S never see offerings of a `planned` academic s
 | GET | `/offerings/{id}/grades/export` (CSV) | A T |
 | GET | `/offerings/{id}/grades/students/{studentId}` | A T |
 | GET | `/offerings/{id}/grade-parts` | A T S |
+| PUT | `/offerings/{id}/grade-parts` (the extra parts of this class only) | A T (T: current session) |
 | GET | `/me/grades`, `/me/grades/{offeringId}` | S |
 | GET | `/me/history`, `/me/history/pdf` (academic history, section 8u) | S |
 | GET | `/admin/students/{id}/history`, `/admin/students/{id}/history/pdf` | A |
@@ -453,6 +454,8 @@ App flow: teachers and admin pick a subject → its sections → the chat; stude
   `dq_per_week_min/max` (2–3), from `GET /assignment-rules`. It is a guide, not a hard limit.
 
 ## 8g. Decisions made while building (Stage 5b: grades)
+> Changed on 2026-12-23, see **8z**: real marks are added, everybody sees the total so far, and a class can have its own parts.
+
 - **Rules live in** `backend/app/services/grades.py` (written at the top of the file); routes in
   `backend/app/routers/grades.py` and `backend/app/routers/admin/grades.py`. Migration `0005` adds the
   `grade_scale` table (letters) and `submissions.outside_app`.
@@ -779,6 +782,14 @@ React + TypeScript, built with Vite).
 - A session with 8 weeks gives every class Week 1 to Week 8. The empty weeks are **not saved anywhere**: the page counts them from `academic_session.weeks` (`weekList` in `portal/src/lib/sessions.tsx`), so a change of the session changes them at once. No server or database change.
 - **Teacher, admin:** Assignments → a class → a week (`/classes/{id}/work/week/{n}`). Switch between Assignment and DQs and add as many as wanted; the week and the kind are already known. An empty title becomes "Week 3 DQ 1". The due date starts empty.
 - **Student:** the class page lists every week; one without published work says "Not added yet". Drafts look the same as nothing: the server never sends them.
+
+## 8z. Marks week by week, the total so far, extra parts of a class
+- **Real marks are added.** The total = attendance + all DQ marks + all assignment marks + typed parts. The full marks come from the published work (two DQs of 10 = 20), so nobody sets them up. Only when the admin gives a subject a DQ or assignment part of a fixed size (e.g. "DQ 10") are the marks scaled to that size, as before.
+- **No mark = "–"**, and it adds nothing. Work never handed in counts 0 once it is closed. An answer that waits for its mark stays "–".
+- **Total so far** (`so_far: {total, max_total}` in every grade answer): from the first day, for students too. Attendance earned so far = points / **all** class days of the session x full marks, so one present day is not 68/68. The **letter** still waits until the session is completed, and for students until the grades are published.
+- **Extra parts of one class** (e.g. Class participation 10): `grade_components.class_offering_id` (migration `0017`; empty = the part belongs to the subject, in every class). `PUT /offerings/{id}/grade-parts` adds, renames and removes them; parts keep their id, so marks stay. Removing a part that has marks answers 409 unless `remove_marks` is true; the page asks first. Admin: always. Teacher: own class, current session.
+- **Portal:** a student's grades are one table, week by week: DQs and Assignment, full marks and obtained. The total is top right (on a phone: first). Extra parts: Grades → Extra parts, or the class page → Marks.
+- **App:** the same inside its own cards. Grade → class → Extra parts. Students see every week in Assignments, empty ones as "Not added yet" (staff already did).
 
 ## 9. Checking the schema
 

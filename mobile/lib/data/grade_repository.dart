@@ -29,6 +29,20 @@ class GradeRepository {
   Future<GradeParts> classParts(int offeringId) =>
       _call(() async => GradeParts.fromJson(await _get('/offerings/$offeringId/grade-parts')));
 
+  /// The extra parts of one class. A part that is left out is removed ([removeMarks]: with its marks).
+  Future<GradeParts> saveClassParts(int offeringId, List<Part> parts, {bool removeMarks = false}) => _call(() async {
+    final r = await _dio.put<Map<String, dynamic>>(
+      '/offerings/$offeringId/grade-parts',
+      data: {
+        'remove_marks': removeMarks,
+        'parts': [
+          for (final p in parts) {'id': p.id, 'name': p.name, 'max_marks': p.maxMarks},
+        ],
+      },
+    );
+    return GradeParts.fromJson(r.data!);
+  });
+
   Future<GradeParts> subjectParts(int subjectId) =>
       _call(() async => GradeParts.fromJson(await _get('/admin/subjects/$subjectId/grade-components')));
 
@@ -73,7 +87,7 @@ class GradeRepository {
     return Gradebook.fromJson(r.data!);
   });
 
-  /// After the session ends: show (or hide again) attendance, typed marks and the total to students.
+  /// After the session ends: show (or hide again) the final total and letter to students.
   Future<Gradebook> publish(int offeringId, bool publish) => _call(() async {
     final r = await _dio.post<Map<String, dynamic>>(
       '/offerings/$offeringId/grades/publish',

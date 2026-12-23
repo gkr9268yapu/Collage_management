@@ -36,12 +36,33 @@ class ComponentsIn(InModel):
         return self
 
 
+class ClassPartIn(InModel):
+    """An extra part of one class, typed in by the teacher (e.g. Class participation)."""
+
+    id: int | None = None  # None = a new part
+    name: str = Field(min_length=1, max_length=100)
+    max_marks: Decimal = Field(gt=0, le=1000, decimal_places=2)
+
+
+class ClassPartsIn(InModel):
+    parts: list[ClassPartIn] = Field(max_length=20)  # all extra parts of the class: a missing one is removed
+    remove_marks: bool = False  # True = yes, also remove a part that has marks, with its marks
+
+    @model_validator(mode="after")
+    def check(self):
+        names = [p.name.strip().lower() for p in self.parts]
+        if len(set(names)) != len(names):
+            raise ValueError("Two parts have the same name")
+        return self
+
+
 class ComponentOut(OutModel):
-    id: int | None  # None = attendance
+    id: int | None  # None = attendance, or the real DQ / assignment marks added up
     name: str
     type: Literal["attendance", "assignment", "discussion", "exam", "other"]
     max_marks: float
     typed: bool  # True = the teacher types the marks (exam / other)
+    class_only: bool = False  # an extra part of this class; teachers may change it
 
 
 class PartsOut(OutModel):
@@ -98,12 +119,19 @@ class ItemMark(OutModel):
 
 
 class PartMark(OutModel):
-    component_id: int | None  # None = attendance
+    component_id: int | None  # None = attendance, or the real DQ / assignment marks added up
     name: str
     type: str
     max_marks: float
     earned: float | None  # None = nothing yet (counts 0)
     note: str | None = None  # e.g. "16 of 20 marks so far"
+
+
+class SoFar(OutModel):
+    """The running total: the marks given until now, of everything the class can earn until now."""
+
+    total: float | None  # None = no marks at all yet
+    max_total: float
 
 
 class Grade(OutModel):
@@ -126,8 +154,9 @@ class StudentGrades(OutModel):
     student: StudentBrief
     dqs: list[ItemMark]
     assignments: list[ItemMark]
-    parts: list[PartMark]  # attendance first, then the subject's parts
+    parts: list[PartMark]  # attendance first, then the other parts
     attendance: ScoreOut
+    so_far: SoFar
     grade: Grade | None  # None until the session is completed (students: and published)
     session_ended: bool
     published: bool
@@ -136,6 +165,7 @@ class StudentGrades(OutModel):
 class GradebookRow(OutModel):
     student: StudentBrief
     parts: list[float | None]  # same order as Gradebook.parts
+    so_far: SoFar
     grade: Grade | None  # None until the session is completed
 
 
@@ -145,13 +175,14 @@ class Gradebook(OutModel):
     students: list[GradebookRow]
     can_edit: bool
     session_ended: bool  # the admin marked the session completed: attendance and totals are in
-    published: bool  # students can see attendance, typed marks and the total
+    published: bool  # students can see the final total and the letter
     published_at: datetime | None
     can_publish: bool
 
 
 class MyGradeSummary(OutModel):
     offering: OfferingOut
+    so_far: SoFar
     grade: Grade | None  # None until published
 
 

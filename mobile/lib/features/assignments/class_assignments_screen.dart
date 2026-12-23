@@ -126,16 +126,14 @@ class ClassAssignmentsScreen extends ConsumerWidget {
                     padding: const EdgeInsets.only(top: 4, bottom: 8),
                     child: Text('Each week: ${rules.weekPlan}.', key: const Key('week_plan')),
                   ),
-                if (!staff && list.isEmpty) const EmptyNote('Nothing has been given yet.'),
                 for (var w = 1; w <= last; w++)
-                  if (staff || list.any((a) => a.weekNo == w))
-                    _WeekCard(
-                      week: w,
-                      items: list.where((a) => a.weekNo == w).toList(),
-                      staff: staff,
-                      rules: rules,
-                      onAdd: canAdd ? () => context.push('/assignments/class/$offeringId/new?week=$w') : null,
-                    ),
+                  _WeekCard(
+                    week: w,
+                    items: list.where((a) => a.weekNo == w).toList(),
+                    staff: staff,
+                    rules: rules,
+                    onAdd: canAdd ? () => context.push('/assignments/class/$offeringId/new?week=$w') : null,
+                  ),
               ],
             );
           },
@@ -187,7 +185,10 @@ class _WeekCard extends StatelessWidget {
             if (items.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Text('Nothing yet', style: TextStyle(color: Theme.of(context).colorScheme.outline)),
+                child: Text(
+                  staff ? 'Nothing yet' : 'Not added yet',
+                  style: TextStyle(color: Theme.of(context).colorScheme.outline),
+                ),
               ),
             for (final a in items) _ItemTile(a, staff: staff),
           ],

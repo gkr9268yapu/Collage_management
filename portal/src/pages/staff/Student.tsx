@@ -66,7 +66,7 @@ export function StudentPage() {
                   {c.attendance.days.length > 0 && (
                     <div className="last-days" aria-label="Last days">{[...c.attendance.days].sort((a, b) => a.date.localeCompare(b.date)).slice(-10).map((x) => <Mark key={x.date} value={x.status} />)}</div>
                   )}
-                  <PartsTable parts={c.parts} grade={c.grade} hidden="The total shows after the session ends." />
+                  <PartsTable parts={c.parts} soFar={c.so_far} grade={c.grade} />
                 </aside>
               </div>
             </section>

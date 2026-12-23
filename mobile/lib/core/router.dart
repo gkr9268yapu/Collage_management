@@ -22,6 +22,7 @@ import '../features/attendance/student_screens.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/course/course_screens.dart';
 import '../features/grades/admin_grade_screens.dart';
+import '../features/grades/class_parts_screen.dart';
 import '../features/grades/grades_screens.dart';
 import '../features/grades/history_screen.dart';
 import '../features/grades/student_grades_view.dart';
@@ -117,6 +118,7 @@ final _noBar = {
   '/announcements/chat/:id',
   '/announcements/chat/:id/poll',
   '/grades/class/:id/enter/:part',
+  '/grades/class/:id/parts',
   '/admin/subjects/:id/parts',
   '/admin/grade-scale',
   '/attendance/class/:id',
@@ -271,6 +273,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/grades/class/:id/enter/:part',
         builder: (_, s) => EnterMarksScreen(offeringId: _id(s), componentId: int.parse(s.pathParameters['part']!)),
+      ),
+      GoRoute(
+        path: '/grades/class/:id/parts',
+        builder: (_, s) => ClassPartsScreen(offeringId: _id(s)),
       ),
       GoRoute(
         path: '/grades/class/:id/student/:student',

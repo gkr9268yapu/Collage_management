@@ -109,6 +109,7 @@ class StudentClass {
     required this.work,
     required this.parts,
     this.grade,
+    this.soFar,
   });
   final Offering offering;
   final bool enrolled; // false = left the class (records stay)
@@ -117,6 +118,7 @@ class StudentClass {
   final List<StudentWork> work;
   final List<PartMark> parts;
   final Grade? grade; // null until the session is completed
+  final SoFar? soFar;
 
   factory StudentClass.fromJson(Map<String, dynamic> j) {
     final a = j['attendance'] as Map<String, dynamic>;
@@ -130,6 +132,7 @@ class StudentClass {
       ],
       work: [for (final w in j['work'] as List) StudentWork.fromJson(w as Map<String, dynamic>)],
       parts: [for (final p in j['parts'] as List) PartMark.fromJson(p as Map<String, dynamic>)],
+      soFar: SoFar.fromJson(j['so_far']),
       grade: j['grade'] == null ? null : Grade.fromJson(j['grade'] as Map<String, dynamic>),
     );
   }

@@ -108,10 +108,11 @@ def test_attendance_work_and_grade_of_one_class(client, db, w):
     assert [(x["title"], x["submission_id"] is not None) for x in c["work"]] == [("Essay", True)]
     res = c["work"][0]["result"]
     assert (res["late_days"], res["marks"], res["penalty_percent"], res["final_marks"]) == (2, 95.0, 20.0, 76.0)  # exactly 2 days after the due time
-    assert c["grade"] is None and c["parts"][0]["earned"] is None  # during the session
+    assert c["grade"] is None  # during the session only the total so far: 1 of 40 days, and the essay
+    assert [p["earned"] for p in c["parts"]] == [1.7, 76.0] and c["so_far"] == {"total": 77.7, "max_total": 168.0}
 
     w.current.status = "completed"
     db.commit()
     c = client.get(url(w, session=w.current.id), headers=t1).json()["classes"][0]
     assert c["attendance"]["score"]["marks"] == 1.7  # 1 of 40 x 68
-    assert c["grade"]["total"] == 1.7 and c["parts"][0]["earned"] == 1.7
+    assert c["grade"]["total"] == 77.7 and c["parts"][0]["earned"] == 1.7  # with the real marks of the essay

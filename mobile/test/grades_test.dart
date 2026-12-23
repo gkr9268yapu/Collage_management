@@ -94,15 +94,12 @@ Map<String, dynamic> studentGradesJson() => {
   'published': true,
 };
 
-/// During the session (as the server sends it to a student): only DQ / assignment marks.
+/// During the session: no letter, but the total so far.
 Map<String, dynamic> duringSessionJson() {
   final j = studentGradesJson();
   return {
     ...j,
-    'parts': [
-      for (final p in j['parts'] as List) {...(p as Map<String, dynamic>), 'earned': null, 'note': null},
-    ],
-    'attendance': {...(j['attendance'] as Map<String, dynamic>), 'marks': null},
+    'so_far': {'total': 72.8, 'max_total': 100},
     'grade': null,
     'session_ended': false,
     'published': false,
@@ -198,24 +195,28 @@ void main() {
 
       expect(tester.widget<Text>(byKey('grade_letter')).data, 'C');
       expect(tester.widget<Text>(byKey('grade_total')).data, 'Total 72.8 / 100');
-      // every DQ separately, in order
+      expect(tester.widget<Text>(byKey('work_totals')).data, 'DQ 8 / 10 · Assignments 4.8 / 12');
+      // week 1: every DQ separately, in order, then the assignment
       final labels = tester
-          .widgetList<Text>(find.descendant(of: byKey('block_dq'), matching: find.byType(Text)))
+          .widgetList<Text>(find.descendant(of: byKey('block_week_1'), matching: find.byType(Text)))
           .map((t) => t.data)
           .toList();
-      expect(labels.indexOf('W1 DQ1') < labels.indexOf('W1 DQ2'), isTrue);
+      expect(labels.indexOf('DQ 1') < labels.indexOf('DQ 2'), isTrue);
+      expect(labels.indexOf('DQ 2') < labels.indexOf('Assignment'), isTrue);
       expect(find.textContaining('marked outside the app'), findsOneWidget);
-      expect(tester.widget<Text>(byKey('block_dq_total')).data, '8 / 10');
-      // blank after closing shows "–" and counts 0; open work is not counted yet
-      expect(tester.widget<Text>(byKey('item_marks_8')).data, '–');
-      expect(find.textContaining('counts 0'), findsOneWidget);
-      expect(find.textContaining('not counted yet'), findsOneWidget);
+      // never handed in and closed = 0; open work has no mark: "–"
+      expect(tester.widget<Text>(byKey('item_marks_8')).data, '0');
+      expect(find.textContaining('not handed in'), findsOneWidget);
+      expect(tester.widget<Text>(byKey('item_marks_9')).data, '–');
+      expect(tester.widget<Text>(byKey('block_week_1_total')).data, '24 / 50');
+      await tester.scrollUntilVisible(byKey('block_week_2'), 200, scrollable: find.byType(Scrollable).last);
+      expect(find.descendant(of: byKey('block_week_2'), matching: find.text('Not added yet')), findsOneWidget);
       await tester.scrollUntilVisible(byKey('block_attendance'), 200, scrollable: find.byType(Scrollable).last);
       expect(tester.widget<Text>(byKey('block_part_3_total')).data, '9 / 10');
       expect(tester.widget<Text>(byKey('block_attendance_total')).data, '51 / 68');
     });
 
-    testWidgets('during the session: DQ and assignment marks only, no attendance mark or total', (tester) async {
+    testWidgets('during the session: the total so far, no letter', (tester) async {
       final s = server(Role.student)
         ..on(
           'GET',
@@ -223,22 +224,26 @@ void main() {
           (_) => (
             200,
             [
-              {'offering': offering(21), 'grade': null},
+              {
+                'offering': offering(21),
+                'grade': null,
+                'so_far': {'total': 72.8, 'max_total': 100},
+              },
             ],
           ),
         )
         ..on('GET', '/me/grades/21', (_) => (200, duringSessionJson()));
       await start(tester, Role.student, s);
       await tap(tester, byKey('tile_grade'));
-      expect(find.textContaining('Total shown after the session ends'), findsOneWidget);
+      expect(find.textContaining('Total so far 72.8 / 100'), findsOneWidget);
       await tap(tester, byKey('my_grade_21'));
       expect(byKey('grade_waiting'), findsOneWidget);
-      expect(byKey('grade_letter'), findsNothing);
-      expect(tester.widget<Text>(byKey('item_marks_5')).data, '9'); // W1 DQ1 shows right away
-      expect(tester.widget<Text>(byKey('block_dq_total')).data, '– / 10');
+      expect(tester.widget<Text>(byKey('grade_letter')).data, '–');
+      expect(tester.widget<Text>(byKey('grade_total')).data, 'Total so far 72.8 / 100');
+      expect(tester.widget<Text>(byKey('item_marks_5')).data, '9'); // shows right away
       await tester.scrollUntilVisible(byKey('block_attendance'), 200, scrollable: find.byType(Scrollable).last);
-      expect(tester.widget<Text>(byKey('block_part_3_total')).data, '– / 10'); // class activity hidden
-      expect(tester.widget<Text>(byKey('block_attendance_total')).data, '– / 68');
+      expect(tester.widget<Text>(byKey('block_part_3_total')).data, '9 / 10');
+      expect(tester.widget<Text>(byKey('block_attendance_total')).data, '51 / 68');
     });
 
     testWidgets('Course tile: one subject shows attendance and each mark', (tester) async {
@@ -302,6 +307,51 @@ void main() {
           {'student_id': 32, 'marks': 7.0},
         ],
       });
+    });
+
+    testWidgets('adds an extra part to this class; removing one with marks asks first', (tester) async {
+      final j = gradebookJson(ended: false);
+      const mine = {'id': 9, 'name': 'Quiz', 'type': 'other', 'max_marks': 5, 'typed': true, 'class_only': true};
+      final book = {
+        ...j,
+        'parts': [...parts, mine],
+        'students': [
+          for (final (i, s) in (j['students'] as List).indexed)
+            {
+              ...(s as Map<String, dynamic>),
+              'parts': [...(s['parts'] as List), if (i == 0) 4 else null],
+              'so_far': {'total': 76.8, 'max_total': 105},
+              'grade': null,
+            },
+        ],
+      };
+      final s = server(Role.teacher)
+        ..on('GET', '/offerings/21/grades', (_) => (200, book))
+        ..on('PUT', '/offerings/21/grade-parts', (_) => (200, {'subject_id': 3, 'parts': parts, 'total_max': 100}));
+      await start(tester, Role.teacher, s);
+      await tap(tester, byKey('tile_grade'));
+      await tap(tester, byKey('grade_class_21'));
+      expect(find.textContaining('Total so far 76.8 / 105'), findsWidgets);
+      await tap(tester, byKey('class_parts'));
+      expect(tester.widget<TextField>(byKey('class_part_name_0')).controller!.text, 'Quiz'); // not the subject's parts
+      await tap(tester, byKey('class_part_remove_0'));
+      await tap(tester, byKey('class_part_add'));
+      await tap(tester, byKey('class_parts_save'));
+      expect(find.text('Each part needs a name and full marks'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.enterText(byKey('class_part_name_0'), 'Class participation');
+      await tester.enterText(byKey('class_part_max_0'), '10');
+      await tap(tester, byKey('class_parts_save'));
+      expect(find.text('Remove Quiz?'), findsOneWidget);
+      expect(s.calls('PUT', '/offerings/21/grade-parts'), isEmpty);
+      await tap(tester, byKey('remove_part_confirm'));
+      expect(bodyOf(s.calls('PUT', '/offerings/21/grade-parts').single), {
+        'remove_marks': true,
+        'parts': [
+          {'id': null, 'name': 'Class participation', 'max_marks': 10.0},
+        ],
+      });
+      expect(find.text('Parts saved'), findsOneWidget);
     });
 
     testWidgets('during the session there is no publish button', (tester) async {

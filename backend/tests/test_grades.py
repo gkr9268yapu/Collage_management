@@ -9,10 +9,11 @@ The example class IT101-N has the parts Attendance 68 + DQ 10 + Assignments 12 +
   DQ  W1 DQ1 9/10 (in the app), W1 DQ2 7/10 (sent on WhatsApp, typed by the teacher)
                               -> 16 of 20 -> 16/20 x 10 = 8
   class activity 9
-During the session nobody sees the attendance mark or a total; students see only each DQ /
-assignment mark. When the admin completes the session, W3 closes too (blank = 0):
+During the session everyone sees the total so far: 51 + 8 + 4.8 + 9 = 72.8 of 100, no letter.
+When the admin completes the session, W3 closes too (blank = 0):
   assignments 8 of 30 -> 3.2;  total 51 + 8 + 3.2 + 9 = 71.2 -> 71.2 % -> C (2.00)
-Students see that only after the teacher (or admin) publishes.
+Students see the final grade only after the teacher (or admin) publishes.
+Without fixed-size DQ / assignment parts the real marks are added up (see "real marks" below).
 """
 from datetime import date, datetime
 
@@ -85,7 +86,8 @@ def part_of(grades, name):
 # ---------- mark parts (admin) ----------
 def test_admin_sets_the_parts_attendance_is_always_first(client, world, admin_headers):
     r = client.get(f"{API}/admin/subjects/{world.it.id}/grade-components", headers=admin_headers)
-    assert r.json()["parts"] == [{"id": None, "name": "Attendance", "type": "attendance", "max_marks": 68.0, "typed": False}]
+    assert r.json()["parts"] == [{"id": None, "name": "Attendance", "type": "attendance", "max_marks": 68.0, "typed": False,
+                                  "class_only": False}]
 
     r = set_parts(client, admin_headers, world)
     assert r.status_code == 200, r.text
@@ -145,27 +147,29 @@ def test_this_college_example_total_and_letter(client, db, world, admin_headers,
     client.put(f"{API}/offerings/{world.it_n.id}/grades", headers=t1,
                json={"component_id": parts[3]["id"], "marks": [{"student_id": world.student1.id, "marks": 9}]})
 
-    # ---- during the session: the student sees each DQ / assignment mark, nothing else ----
+    # ---- during the session: the student sees each mark and the total so far, but no letter ----
     g = client.get(f"{API}/me/grades/{world.it_n.id}", headers=s1).json()
     assert [(d["label"], d["marks"], d["outside_app"]) for d in g["dqs"]] == [("W1 DQ1", 9.0, False), ("W1 DQ2", 7.0, True)]
     assert [(a["label"], a["marks"], a["counted"]) for a in g["assignments"]] == [
         ("Week 1", 8.0, True), ("Week 2", None, True), ("Week 3", None, False)]
-    assert [p["earned"] for p in g["parts"]] == [None, None, None, None]  # no attendance, no class activity
+    assert [p["earned"] for p in g["parts"]] == [51.0, 8.0, 4.8, 9.0]
+    assert g["so_far"] == {"total": 72.8, "max_total": 100.0}
     assert g["attendance"]["marks"] is None and g["attendance"]["percent"] == 75.0
     assert g["attendance"]["class_days"] == 40
     assert (g["grade"], g["session_ended"], g["published"]) == (None, False, False)
-    assert client.get(f"{API}/me/grades", headers=s1).json()[0]["grade"] is None
+    mine = client.get(f"{API}/me/grades", headers=s1).json()[0]
+    assert mine["grade"] is None and mine["so_far"]["total"] == 72.8
 
-    # the teacher sees the parts so far, but no attendance mark and no total
+    # the teacher sees the same, for every student
     book = client.get(f"{API}/offerings/{world.it_n.id}/grades", headers=t1).json()
     assert [p["name"] for p in book["parts"]] == ["Attendance", "DQ", "Assignments", "Class activity"]
     row = book["students"][0]
-    assert row["parts"] == [None, 8.0, 4.8, 9.0] and row["grade"] is None
+    assert row["parts"] == [51.0, 8.0, 4.8, 9.0] and row["so_far"]["total"] == 72.8 and row["grade"] is None
     assert (book["session_ended"], book["published"], book["can_publish"]) == (False, False, False)
     r = client.post(f"{API}/offerings/{world.it_n.id}/grades/publish", json={"publish": True}, headers=t1)
     assert r.status_code == 409  # not before the session ends
-    assert client.get(f"{API}/offerings/{world.it_n.id}/grades/export", headers=t1).text.splitlines()[0].endswith(
-        "Class activity (10)")  # no total columns yet
+    lines = client.get(f"{API}/offerings/{world.it_n.id}/grades/export", headers=t1).text.splitlines()
+    assert lines[0].endswith("Class activity (10),total so far (100)") and lines[1].endswith(",51,8,4.8,9,72.8")
 
     # ---- the admin completes the session: attendance and totals appear for staff ----
     end_session(db, world)
@@ -230,6 +234,121 @@ def test_letters_use_the_exact_percent_and_the_admin_can_change_them(client, db,
     no_zero = [{"letter": "P", "min_percent": 50, "points": 1}]
     assert client.put(f"{API}/admin/grade-scale", json={"rows": no_zero}, headers=admin_headers).status_code == 422
     assert client.put(f"{API}/admin/grade-scale", json={"rows": rows}, headers=auth(client, "T001", "teacher")).status_code == 403
+
+
+# ---------- real marks (no fixed-size part for DQs / assignments) ----------
+def test_real_marks_are_added_up_and_nothing_marked_is_blank(client, db, world, clock):
+    t1, s1 = auth(client, "T001", "teacher"), auth(client, "S001", "student")
+    url = f"{API}/me/grades/{world.it_n.id}"
+
+    g = client.get(url, headers=s1).json()
+    assert [p["name"] for p in g["parts"]] == ["Attendance"]  # no work yet: nothing to earn yet
+    assert g["so_far"] == {"total": None, "max_total": 68.0}
+
+    a1, a2 = work(client, t1, world, week=1), work(client, t1, world, week=2)
+    dq = work(client, t1, world, kind="discussion", due="2027-02-20T10:00:00Z")
+    draft = client.post(f"{API}/offerings/{world.it_n.id}/assignments", headers=t1, json={
+        "kind": "assignment", "week_no": 3, "title": "Draft", "max_marks": 50})
+    assert draft.status_code == 201
+    g = client.get(url, headers=s1).json()
+    assert [(p["name"], p["earned"], p["max_marks"]) for p in g["parts"]] == [
+        ("Attendance", None, 68.0), ("DQs", None, 10.0), ("Assignments", None, 20.0)]  # the draft is not counted
+    assert g["so_far"] == {"total": None, "max_total": 98.0}
+
+    client.post(f"{API}/assignments/{a2}/submission", data={"answer_text": "essay"}, headers=s1)
+    attendance(db, world, ["P"])
+    client.put(f"{API}/assignments/{a1}/students/{world.student1.id}/grade", json={"marks": 8}, headers=t1)
+    g = client.get(url, headers=s1).json()
+    # 1 present of 40 class days = 1.7 of 68, never 68 of 68
+    assert part_of(g, "Attendance")["earned"] == 1.7
+    assert part_of(g, "Assignments")["earned"] == 8.0 and part_of(g, "Assignments")["note"] == "1 of 2 marked"
+    assert g["so_far"] == {"total": 9.7, "max_total": 98.0}
+
+    # closed: the DQ was never answered -> 0. An answer that waits for its mark is not a 0
+    clock.now = datetime(2027, 3, 10, 9, 0)
+    assert part_of(client.get(url, headers=s1).json(), "DQs")["earned"] == 0
+    client.delete(f"{API}/assignments/{a1}/students/{world.student1.id}/grade", headers=t1)
+    client.delete(f"{API}/assignments/{a1}", headers=t1)
+    assert part_of(client.get(url, headers=s1).json(), "Assignments")["earned"] is None
+    assert dq
+
+    end_session(db, world)
+    row = client.get(f"{API}/offerings/{world.it_n.id}/grades", headers=t1).json()["students"][0]
+    assert (row["grade"]["total"], row["grade"]["max_total"]) == (1.7, 88.0)
+
+
+# ---------- extra parts of one class ----------
+def class_parts(client, headers, offering, parts, **more):
+    return client.put(f"{API}/offerings/{offering.id}/grade-parts", json={"parts": parts, **more}, headers=headers)
+
+
+def test_the_teacher_adds_a_part_to_one_class_only(client, db, world, admin_headers):
+    t1, s1 = auth(client, "T001", "teacher"), auth(client, "S001", "student")
+    n = world.it_n
+    r = class_parts(client, t1, n, [{"name": "Class participation", "max_marks": 10}])
+    assert r.status_code == 200, r.text
+    part = r.json()["parts"][-1]
+    assert (part["name"], part["typed"], part["class_only"], r.json()["total_max"]) == ("Class participation", True, True, 78.0)
+
+    # another class of the same subject has nothing new, and may use the same name
+    other = world.it_n_old
+    names = lambda o: [p["name"] for p in client.get(f"{API}/offerings/{o.id}/grade-parts", headers=admin_headers).json()["parts"]]
+    assert names(other) == ["Attendance"]
+    assert class_parts(client, admin_headers, other, [{"name": "Class participation", "max_marks": 5}]).status_code == 200
+    assert client.get(f"{API}/admin/subjects/{world.it.id}/grade-components", headers=admin_headers).json()["total_max"] == 68.0
+
+    # marks: typed as for any other part; not in the other class
+    def mark(offering, marks, headers=t1):
+        return client.put(f"{API}/offerings/{offering.id}/grades", headers=headers, json={
+            "component_id": part["id"], "marks": [{"student_id": world.student1.id, "marks": marks}]})
+    assert mark(n, 8).status_code == 200
+    assert mark(other, 8, admin_headers).status_code == 404
+    assert client.get(f"{API}/me/grades/{n.id}", headers=s1).json()["so_far"] == {"total": 8.0, "max_total": 78.0}
+
+    # rename and add another: the mark stays
+    keep = {"id": part["id"], "name": "Participation", "max_marks": 12}
+    assert class_parts(client, t1, n, [{"name": "Project", "max_marks": 20}, keep]).status_code == 200
+    assert client.get(f"{API}/me/grades/{n.id}", headers=s1).json()["so_far"] == {"total": 8.0, "max_total": 100.0}
+    assert class_parts(client, t1, n, [keep | {"max_marks": 5}]).status_code == 422  # below the 8 already given
+
+    # removing a part with marks needs a clear yes
+    r = class_parts(client, t1, n, [])
+    assert r.status_code == 409 and "already has marks for 1 student" in r.json()["detail"]
+    assert class_parts(client, t1, n, [], remove_marks=True).status_code == 200
+    assert client.get(f"{API}/me/grades/{n.id}", headers=s1).json()["so_far"] == {"total": None, "max_total": 68.0}
+
+
+def test_two_parts_can_swap_names(client, world, admin_headers):
+    parts = class_parts(client, admin_headers, world.it_n, [{"name": "A", "max_marks": 1}, {"name": "B", "max_marks": 2}]).json()["parts"][1:]
+    r = class_parts(client, admin_headers, world.it_n, [{"id": parts[0]["id"], "name": "B", "max_marks": 1}, {"id": parts[1]["id"], "name": "A", "max_marks": 2}])
+    assert r.status_code == 200, r.text
+    assert [p["name"] for p in r.json()["parts"]] == ["Attendance", "B", "A"]
+
+
+def test_who_may_change_class_parts_and_bad_names(client, db, world, admin_headers):
+    new = [{"name": "Project", "max_marks": 10}]
+    assert class_parts(client, auth(client, "T002", "teacher"), world.it_n, new).status_code == 403  # not their class
+    assert class_parts(client, auth(client, "S001", "student"), world.it_n, new).status_code == 403
+    t1 = auth(client, "T001", "teacher")
+    assert class_parts(client, t1, world.it_n_old, new).status_code == 403  # finished session: admin only
+    set_parts(client, admin_headers, world)
+    for name in ("attendance", "DQs", "class activity"):  # already in the total
+        assert class_parts(client, t1, world.it_n, [{"name": name, "max_marks": 10}]).status_code == 422
+    assert class_parts(client, t1, world.it_n, new + new).status_code == 422
+    subject_part = client.get(f"{API}/offerings/{world.it_n.id}/grade-parts", headers=t1).json()["parts"][-1]
+    assert class_parts(client, t1, world.it_n, [{"id": subject_part["id"], "name": "Mine", "max_marks": 1}]).status_code == 422
+    assert class_parts(client, t1, world.it_n, new).status_code == 200
+    r = set_parts(client, admin_headers, world, [{"name": "Project", "type": "exam", "max_marks": 5}])
+    assert r.status_code == 409 and "already has its own part" in r.json()["detail"]
+
+
+def test_an_extra_part_does_not_stop_the_admin_from_deleting_an_empty_class(client, world, admin_headers):
+    new = client.post(f"{API}/admin/offerings", headers=admin_headers, json={
+        "subject_id": world.it.id, "section_id": world.sec_m.id, "academic_session_id": world.current.id})
+    assert new.status_code == 201, new.text
+    url = f"{API}/offerings/{new.json()['id']}/grade-parts"
+    assert client.put(url, headers=admin_headers, json={"parts": [{"name": "Project", "max_marks": 10}]}).status_code == 200
+    assert client.delete(f"{API}/admin/offerings/{new.json()['id']}", headers=admin_headers).status_code == 204
 
 
 # ---------- typed marks ----------

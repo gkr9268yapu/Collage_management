@@ -6,8 +6,8 @@ import { SessionPicker, useSessions } from '../../lib/sessions'
 import type { HistoryOut, MyGradeSummary, StudentGrades } from '../../lib/types'
 import { Button, Empty, Load, Note, PageHead } from '../../ui/kit'
 import { History } from '../shared/History'
-import { ItemTable } from '../shared/ItemTable'
 import { PartsTable } from '../shared/parts'
+import { WeekMarks } from '../shared/WeekMarks'
 import { ClassHead, ClassTabs } from './Work'
 
 export function GradesPage() {
@@ -22,10 +22,10 @@ export function GradesPage() {
             <table className="table">
               <thead><tr><th>Subject</th><th className="n">Total</th><th className="n">Percent</th><th>Grade</th></tr></thead>
               <tbody>
-                {rows.map(({ offering: o, grade: g }) => (
+                {rows.map(({ offering: o, grade: g, so_far: now }) => (
                   <tr key={o.id}>
                     <td><Link to={`/classes/${o.id}/grades`}><b>{o.subject.name}</b></Link><small>{o.subject.code}</small></td>
-                    {g ? <><td className="n">{num(g.total)} / {num(g.max_total)}</td><td className="n">{num(g.percent)}%</td><td><b>{g.letter ?? '–'}</b></td></> : <td colSpan={3} className="mute">Total not published yet. Open to see the marks you have.</td>}
+                    {g ? <><td className="n">{num(g.total)} / {num(g.max_total)}</td><td className="n">{num(g.percent)}%</td><td><b>{g.letter ?? '–'}</b></td></> : <><td className="n">{num(now.total)} / {num(now.max_total)}</td><td colSpan={2} className="mute">So far. The final grade comes after the session.</td></>}
                   </tr>
                 ))}
               </tbody>
@@ -46,15 +46,14 @@ export function ClassGradesPage() {
         <>
           <ClassHead o={g.offering} />
           <ClassTabs id={g.offering.id} />
-          <div className="split">
+          <div className="split total-first">
             <div>
-              <ItemTable title="Assignments" items={g.assignments} link />
-              <ItemTable title="Discussion questions (DQ)" items={g.dqs} link />
+              <WeekMarks g={g} />
             </div>
             <aside>
               <h2>Subject total</h2>
-              <PartsTable parts={g.parts} grade={g.grade} hidden={g.session_ended ? 'Your teacher will publish the total soon.' : 'The attendance mark and the total show after the session ends.'} />
-              {!g.grade && <Note>Your assignment and DQ marks show as soon as your teacher gives them.</Note>}
+              <PartsTable parts={g.parts} soFar={g.so_far} grade={g.grade} />
+              {!g.grade && <Note>{g.session_ended ? 'Your teacher checks the marks and then publishes your final grade.' : 'The total grows with every mark your teacher gives and every day you are present. The final grade comes after the session ends.'}</Note>}
             </aside>
           </div>
         </>

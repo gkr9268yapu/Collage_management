@@ -338,6 +338,7 @@ void main() {
         ];
       final server = await open(tester, Role.student, studentServer(), files: files);
       expect(find.text('Not submitted'), findsOneWidget);
+      expect(find.text('Not added yet'), findsWidgets); // the other weeks are listed too
       await tap(tester, byKey('as_5'));
       expect(find.text('You have not handed in yet.'), findsOneWidget);
       await tap(tester, byKey('hand_in'));

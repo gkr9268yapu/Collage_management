@@ -7,8 +7,9 @@ import type { ComponentOut, Gradebook, GradebookRow, StudentGrades } from '../..
 import { useUnsaved } from '../../lib/unsaved'
 import { useConfirm } from '../../ui/feedback'
 import { Back, Button, Empty, Load, Note, PageHead, Tag } from '../../ui/kit'
-import { ItemTable } from '../shared/ItemTable'
 import { AttendanceBar, PartsTable } from '../shared/parts'
+import { WeekMarks } from '../shared/WeekMarks'
+import { ClassPartsDialog } from './ClassParts'
 import { ClassCrumb, classTitle } from './Classes'
 
 export function GradebookPage() {
@@ -21,34 +22,37 @@ function Book({ g }: { g: Gradebook }) {
   const id = g.offering.id
   const confirm = useConfirm()
   const [typing, setTyping] = useState<ComponentOut | null>(null)
+  const [parts, setParts] = useState(false)
   const publish = useSave((on: boolean) => api(`/offerings/${id}/grades/publish`, { json: { publish: on } }), {
     again: [`/offerings/${id}/grades`], done: (_, on) => (on ? 'Published. Students can see their total now.' : 'Hidden from students'),
   })
   const exported = useSave(() => download(`/offerings/${id}/grades/export`))
   async function ask() {
-    const text = 'Every student of this class sees their own attendance mark, total and grade, and gets a notification.'
+    const text = 'Every student of this class sees their own final total and grade, and gets a notification.'
     if (await confirm({ title: 'Publish the grades?', text, yes: 'Publish' })) publish.mutate(true)
   }
   return (
     <>
       <PageHead crumb={<ClassCrumb o={g.offering} />} title="Gradebook"
         sub={g.published ? <Tag kind="good">Published {g.published_at && when(g.published_at)}</Tag> : g.session_ended ? <Tag kind="warn">Not published</Tag> : undefined}>
+        {g.can_edit && !typing && <Button icon="plus" onClick={() => setParts(true)}>Extra parts</Button>}
         <Button busy={exported.isPending} onClick={() => exported.mutate()}>Export</Button>
         {g.can_publish && (g.published
           ? <Button busy={publish.isPending} onClick={() => publish.mutate(false)}>Hide from students</Button>
           : <Button kind="main" busy={publish.isPending} onClick={ask}>Publish grades</Button>)}
       </PageHead>
-      {!g.session_ended && <Note>Attendance marks and totals are worked out when the college office ends the session. Assignment and DQ marks fill in by themselves.</Note>}
+      {!g.session_ended && <Note>These are the totals so far. They grow by themselves with every mark and every class day. The letter grade comes when the college office ends the session.</Note>}
+      {parts && <ClassPartsDialog id={id} onClose={() => setParts(false)} />}
       {g.students.length === 0 ? <Empty>No students are in this class yet.</Empty> : (
         <div className="scroll">
           <table className="table grades">
             <thead>
               <tr>
                 <th>ID</th><th>Student</th>
-                {g.parts.map((p) => (
-                  <th key={p.name} className="n">{p.name}<small>of {num(p.max_marks)}</small>{p.typed && g.can_edit && !typing && <Button small onClick={() => setTyping(p)}>Type marks</Button>}</th>
+                {g.parts.map((p, i) => (
+                  <th key={i} className="n">{p.name}<small>of {num(p.max_marks)}</small>{p.typed && g.can_edit && !typing && <Button small onClick={() => setTyping(p)}>Type marks</Button>}</th>
                 ))}
-                <th className="n">Total</th><th>Grade</th>
+                <th className="n">{g.session_ended ? 'Total' : 'Total so far'}<small>of {num(g.parts.reduce((n, p) => n + p.max_marks, 0))}</small></th><th>Grade</th>
               </tr>
             </thead>
             {typing ? <TypeMarks g={g} part={typing} onClose={() => setTyping(null)} /> : (
@@ -70,9 +74,9 @@ function Book({ g }: { g: Gradebook }) {
   )
 }
 
-const Total = ({ r: { grade: g } }: { r: GradebookRow }) => (
+const Total = ({ r: { grade: g, so_far: now } }: { r: GradebookRow }) => (
   <>
-    <td className="n">{g ? <><b>{num(g.total)}</b><small>{num(g.percent)}%</small></> : '–'}</td>
+    <td className="n">{g ? <><b>{num(g.total)}</b><small>{num(g.percent)}%</small></> : <b>{num(now.total)}</b>}</td>
     <td><b>{g?.letter ?? '–'}</b></td>
   </>
 )
@@ -140,14 +144,13 @@ export function StudentGradesPage() {
       {(g) => (
         <>
           <PageHead crumb={<Back to={`/classes/${id}/grades`}>Gradebook, {classTitle(g.offering)}</Back>} title={g.student.full_name} sub={g.student.student_no} />
-          <div className="split">
+          <div className="split total-first">
             <div>
-              <ItemTable title="Assignments" items={g.assignments} link />
-              <ItemTable title="Discussion questions (DQ)" items={g.dqs} link />
+              <WeekMarks g={g} />
             </div>
             <aside>
               <h2>Subject total</h2>
-              <PartsTable parts={g.parts} grade={g.grade} hidden="The total shows after the session ends." />
+              <PartsTable parts={g.parts} soFar={g.so_far} grade={g.grade} />
               <AttendanceBar score={g.attendance} />
             </aside>
           </div>

@@ -187,6 +187,36 @@ describe('admin', () => {
     expect(await screen.findByText('1 student will be added')).toBeVisible()
     expect(sent.filter((s) => s.method === 'POST' && s.path.includes('import')).every((s) => s.path.endsWith('preview=true'))).toBe(true)
   })
+  const item = (id: number, kind: 'discussion' | 'assignment', week_no: number, marks: number | null, more: object = {}) => ({ assignment_id: id, kind, label: `W${week_no}`, week_no, title: `Work ${id}`, max_marks: kind === 'assignment' ? 20 : 10, marks, status: marks === null ? 'missing' : 'graded', outside_app: false, counted: marks !== null, ...more })
+  it('shows a student’s marks week by week, a dash without a mark, and the total so far', async () => {
+    const parts = [{ component_id: null, name: 'Attendance', type: 'attendance', max_marks: 50, earned: null, note: null }, { component_id: null, name: 'DQs', type: 'discussion', max_marks: 20, earned: 9, note: '1 of 2 marked' }]
+    serve({ ...routes, 'GET /offerings/7/grades/students/11': { offering: CLASS, student: { id: 11, student_no: '115472', full_name: 'Asha Rai' }, dqs: [item(1, 'discussion', 1, 9), item(2, 'discussion', 1, null)], assignments: [item(3, 'assignment', 1, null, { counted: true }), item(4, 'assignment', 2, null, { counted: true, status: 'submitted' })], parts, attendance: SCORE, so_far: { total: 9, max_total: 110 }, grade: null, session_ended: false, published: false } })
+    open('/classes/7/grades/11')
+    await screen.findByText('Work 1', {}, { timeout: 5000 })
+    const row = (text: string) => within(screen.getByText(text).closest('tr')!).getAllByRole('cell').slice(-2).map((c) => c.textContent)
+    expect(row('Work 2')).toEqual(['20', '9']) // both DQs of week 1 in one row
+    expect(screen.getByText('Work 2').closest('small')).toHaveTextContent('Work 2, – of 10')
+    expect(row('Work 3')).toEqual(['20', '0']) // never handed in, closed
+    expect(row('Work 4')).toEqual(['20', '–']) // handed in, waits for its mark
+    expect(screen.getByText('Week 8')).toBeVisible()
+    expect(row('Total so far')).toEqual(['9', '110'])
+  })
+  it('adds an extra part to one class, and asks before it removes one with marks', async () => {
+    const part = { id: 5, name: 'Class participation', type: 'other', max_marks: 10, typed: true, class_only: true }
+    const book = { offering: CLASS, parts: [{ id: null, name: 'Attendance', type: 'attendance', max_marks: 50, typed: false, class_only: false }, part], students: [{ student: { id: 11, student_no: '1', full_name: 'Asha Rai' }, parts: [null, 8], so_far: { total: 8, max_total: 60 }, grade: null }], can_edit: true, session_ended: false, published: false, published_at: null, can_publish: false }
+    const sent = serve({ ...routes, 'GET /offerings/7/grades': book, 'PUT /offerings/7/grade-parts': {} })
+    open('/classes/7/grades')
+    await userEvent.click(await find('button', 'Extra parts'))
+    await userEvent.click(await find('button', 'Remove Class participation'))
+    await userEvent.click(screen.getByRole('button', { name: 'Add a part' }))
+    await userEvent.type(screen.getByLabelText('Name of part 1'), 'Project')
+    await userEvent.type(screen.getByLabelText('Full marks of part 1'), '15')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText(/already has marks for 1 student/)).toBeVisible()
+    expect(sent.some((s) => s.method === 'PUT')).toBe(false)
+    await userEvent.click(within(await find('dialog', /^Remove Class participation/)).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ remove_marks: true, parts: [{ id: null, name: 'Project', max_marks: '15' }] }))
+  })
   it('makes new passwords only for the people who are ticked, and downloads the file', async () => {
     const save = vi.fn(() => 'blob:x')
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: save, revokeObjectURL: vi.fn() }))

@@ -372,4 +372,4 @@ def test_each_class_can_have_its_own_attendance_marks(client, db, two_students, 
     assert s["students"][0]["marks"] == 3.75  # 3 points of 40 days x 50
     parts = client.get(f"{API}/offerings/{w.it_n.id}/grade-parts", headers=admin_headers).json()
     assert parts["parts"][0] == {"id": None, "name": "Attendance", "type": "attendance", "max_marks": 50.0,
-                                 "typed": False}
+                                 "typed": False, "class_only": False}

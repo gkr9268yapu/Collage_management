@@ -81,7 +81,8 @@ def _class_detail(db: Session, offering: ClassOffering, student: User) -> Studen
     grades = grade_svc.student_grades(db, offering, student)
     return StudentClass(
         offering=offering_out(offering), enrolled=enrollment is not None and enrollment.status == "active",
-        attendance=StudentAttendance(score=score, days=days), work=work, parts=grades.parts, grade=grades.grade,
+        attendance=StudentAttendance(score=score, days=days), work=work, parts=grades.parts,
+        so_far=grades.so_far, grade=grades.grade,
     )
 
 
