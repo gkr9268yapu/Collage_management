@@ -43,6 +43,24 @@ describe('student', () => {
     expect(await screen.findByText('Present 19 of 20 days taken so far. The session has 40 class days.')).toBeVisible()
     expect(await find('link', 'Assignment 7, 9/10')).toHaveAttribute('href', '/work/31')
   })
+  it('has the upcoming activities above the courses, DQs and assignments apart', async () => {
+    const row = (id: number, kind: string, title: string, more = {}) => ({ assignment_id: id, offering_id: 7, subject_code: 'CSE 105', section_name: 'N', title, kind, due_at: '2099-01-01T00:00:00', end_at: '2099-01-04T00:00:00', late: false, ...more })
+    const work = [...[1, 2, 3, 4, 5].map((n) => row(n, 'discussion', `Question ${n}`)), row(9, 'assignment', 'Essay', { due_at: '2020-01-01T00:00:00', late: true })]
+    serve({ ...base(me), 'GET /offerings/mine': [], 'GET /me/home': { work, classes_today: [], classes_total: 0, classes_taken: 0 } })
+    open('/')
+    const card = within(await find('region', 'Upcoming activities'))
+    const essay = within((await card.findByText('Essay', {}, { timeout: 5000 })).closest('li')!)
+    expect(essay.getByText(/^Late, closes/)).toBeVisible()
+    expect(essay.getByRole('link', { name: 'Submit' })).toHaveAttribute('href', '/work/9')
+    expect(card.queryByText('Question 5')).toBeNull() // four, then a link to all
+    expect(card.getByRole('link', { name: 'See all 5' })).toHaveAttribute('href', '/work')
+    expect(screen.getAllByRole('heading').map((h) => h.textContent).slice(0, 5)).toEqual(['Dashboard', 'Upcoming activities', 'DQs', 'Assignments', 'My courses'])
+  })
+  it('says so when there is nothing to hand in', async () => {
+    serve({ ...base(me), 'GET /offerings/mine': [] })
+    open('/')
+    expect(await screen.findByText('No upcoming activity', {}, { timeout: 5000 })).toBeVisible()
+  })
   it('must post an answer before reading the class discussion', async () => {
     const sent = serve({ ...base(me), 'GET /assignments/30': work(), 'GET /offerings/7': CLASS, 'GET /assignments/30/submission/mine': null })
     open('/work/30')

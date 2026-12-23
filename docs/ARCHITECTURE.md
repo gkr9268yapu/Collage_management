@@ -791,6 +791,10 @@ React + TypeScript, built with Vite).
 - **Portal:** a student's grades are one table, week by week: DQs and Assignment, full marks and obtained. The total is top right (on a phone: first). Extra parts: Grades → Extra parts, or the class page → Marks.
 - **App:** the same inside its own cards. Grade → class → Extra parts. Students see every week in Assignments, empty ones as "Not added yet" (staff already did).
 
+## 8za. Student website: dashboard and header
+- Home (`pages/student/Home.tsx`) = **Dashboard** with the blue card **Upcoming activities** (the same data as the app's card, `GET /me/home`: published work not handed in and still open; DQs and Assignments side by side, four of each, then "See all"), and below it **My courses**. It replaces the small "within 24 hours" line; such work now has an orange Submit button.
+- Students have the same fixed **header bar** as teachers and admins (logo, search, light/dark, bell, account); the icon bar starts below it.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

@@ -97,7 +97,7 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 ## The portal (website, http://<this PC>:8000/portal/)
 - [ ] The login page shows the college's photo, logo and motto; a wrong password says so
 - [ ] Reload the page: still logged in. Log out: the Back button shows nothing. A second tab is logged out too
-- [ ] Student: course cards, hand in an answer (paste from Word), attendance calendar, grades, academic history PDF, vote
+- [ ] Student: Dashboard with the upcoming activities on top ("No upcoming activity" when empty), course cards below, hand in an answer (paste from Word), attendance calendar, grades, academic history PDF, vote
 - [ ] Teacher: take attendance, edit a day, publish an assignment, mark an answer, publish grades, send a file in the chat
 - [ ] Admin: find a student, add one, import an Excel file, reset a password, add a class, change a setting
 - [ ] A student who types the address of an admin page gets "not for your account"

@@ -53,7 +53,7 @@ export function Logo({ height = 34, light, paper }: { height?: number; light?: b
   return src ? <img className={dark && !b.logo_light ? 'logo on-white' : 'logo'} src={src} alt={b.short_name} style={{ height }} /> : <b className="logo-text" style={{ fontSize: height * 0.8 }}>{b.short_name}</b>
 }
 
-/** Students: a narrow bar of icons (at the bottom on phones). Teachers and admins: the side menu. */
+/** The header on top of every page. Students: a narrow bar of icons (at the bottom on phones). Teachers and admins: the side menu. */
 export function Shell() {
   const me = useMe()
   const { pathname } = useLocation()
@@ -91,7 +91,6 @@ export function Shell() {
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); main.current?.focus() }}>Skip to the page</a>
       {student ? (
         <nav className="rail" aria-label="Main menu">
-          <Link to="/" className="rail-logo"><Logo height={27} /></Link>
           {links}
           {settings}
         </nav>
@@ -108,7 +107,7 @@ export function Shell() {
         {!student && <IconButton icon="menu" label="Menu" className="menu-btn" onClick={() => setMenu(true)} />}
         <Link to="/" className="brand">
           <Logo />
-          {!student && <span>Portal</span>}
+          <span>Portal</span>
         </Link>
         <TopSearch />
         <LookButton />

@@ -134,22 +134,15 @@ main { padding: 26px 34px 60px; }
 .menu > *:hover { background: var(--soft); }
 
 /* students: a narrow bar of icons */
-.shell.student { --top: 0px; font-family: 'Figtree Variable', 'Segoe UI', sans-serif; font-size: 16px; }
-.rail { position: fixed; z-index: 21; top: 0; bottom: 0; left: 0; width: 90px; display: flex; flex-direction: column; gap: 6px; padding: 16px 6px; border-right: 1px solid var(--line); background: var(--page); overflow-y: auto; }
+.shell.student { font-family: 'Figtree Variable', 'Segoe UI', sans-serif; font-size: 16px; }
+.rail { position: fixed; z-index: 15; top: var(--top); bottom: 0; left: 0; width: 90px; display: flex; flex-direction: column; gap: 6px; padding: 16px 6px; border-right: 1px solid var(--line); background: var(--page); overflow-y: auto; }
 .rail a { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 11px 2px 9px; border-radius: 10px; color: var(--mute); font-size: 13px; font-weight: 600; text-decoration: none; }
 .rail a:hover { background: var(--soft); }
 .rail a.on { background: var(--tint); color: var(--link); }
-.rail .rail-logo { padding: 4px 4px 10px; background: none; }
-.rail-logo .logo { height: auto !important; width: 60px; }
 .rail .corner { margin-top: auto; }
 .rail .count { position: absolute; top: 4px; right: 14px; }
 .student > main { margin-left: 90px; max-width: 1640px; }
-.student > .top { position: absolute; top: 23px; right: 34px; height: 64px; padding: 0; border: 0; background: none; }
-.student .top .brand { display: none; }
-.student .find { width: 340px; }
-.student .who span:not(.avatar), .student .who > .icon { display: none; }
-.student .page-head { min-height: 58px; padding-right: 535px; }
-.student > main > .loading, .student > main > .empty { margin-top: 74px; }
+.student > .top { box-shadow: 0 1px 8px rgb(15 23 42 / .07); }
 .student .btn, .student .field input, .student .field select, .student .field textarea { border-radius: 8px; }
 
 /* parts of every page */

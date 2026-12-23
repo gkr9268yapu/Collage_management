@@ -2,10 +2,9 @@ import { useQueries } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api, query, type ApiError } from '../../lib/api'
 import { keyOf, useGet } from '../../lib/data'
-import { ago, isToday, many, marksText, when, whenIn } from '../../lib/format'
+import { ago, isoDay, isToday, longDay, marksText, toDate, when, whenIn } from '../../lib/format'
 import { SessionPicker, useSessions, weekOf } from '../../lib/sessions'
-import type { AssignmentOut, ChatOut, DueSoonOut, MyClassAttendance, OfferingOut } from '../../lib/types'
-import { Icon } from '../../ui/icons'
+import type { AssignmentOut, ChatOut, HomeOut, MyClassAttendance, OfferingOut, UpcomingWorkOut } from '../../lib/types'
 import { Empty, LinkButton, Load, PageHead } from '../../ui/kit'
 import { AttendanceBar } from '../shared/parts'
 import { SubjectArt, subjectColor, subjectOrder } from './subject'
@@ -26,6 +25,7 @@ export function useMyWork(offerings: OfferingOut[]) {
   return { byClass: new Map(offerings.map((o, i) => [o.id, all[i]?.data])), ready: all.every((q) => q.data), error: all.find((q) => q.error)?.error as ApiError | undefined }
 }
 
+/** The dashboard: what to hand in (like the blue card of the app), then my courses. */
 export function HomePage() {
   const { chosen, param } = useSessions()
   const search = query({ academic_session: param })
@@ -33,30 +33,62 @@ export function HomePage() {
   const week = chosen && weekOf(chosen)
   return (
     <>
-      <PageHead title="My courses" sub={chosen ? (week ? `Week ${week} of ${chosen.weeks}, ${chosen.name}` : chosen.name) : 'Between two sessions'}>
-        <SessionPicker />
-      </PageHead>
-      <DueSoon />
-      <Load q={classes} lines={3}>
-        {(list) => (list.length ? <Cards offerings={subjectOrder(list)} search={search} /> : <Empty>You have no classes in this session yet. The college office adds you to your classes.</Empty>)}
-      </Load>
+      <PageHead title="Dashboard" sub={longDay(isoDay(new Date()))} />
+      <Upcoming />
+      <section aria-labelledby="my-courses">
+        <div className="section-head">
+          <div>
+            <h2 id="my-courses">My courses</h2>
+            <p className="mute">{chosen ? (week ? `Week ${week} of ${chosen.weeks}, ${chosen.name}` : chosen.name) : 'Between two sessions'}</p>
+          </div>
+          <SessionPicker />
+        </div>
+        <Load q={classes} lines={3}>
+          {(list) => (list.length ? <Cards offerings={subjectOrder(list)} search={search} /> : <Empty>You have no classes in this session yet. The college office adds you to your classes.</Empty>)}
+        </Load>
+      </section>
     </>
   )
 }
 
-function DueSoon() {
-  const { data } = useGet<DueSoonOut[]>('/me/due-soon', { every: 300_000 })
-  if (!data?.length) return null
-  const first = data[0]!
+const ROWS = 4
+function Upcoming() {
+  const { data, error } = useGet<HomeOut>('/me/home', { every: 60_000 })
+  const work = data?.work ?? []
+  const lists = [
+    { name: 'DQs', rows: work.filter((w) => w.kind === 'discussion') },
+    { name: 'Assignments', rows: work.filter((w) => w.kind !== 'discussion') },
+  ].filter((l) => l.rows.length)
   return (
-    <Link to={data.length === 1 ? `/work/${first.assignment_id}` : '/work'} className="due-soon">
-      <Icon name="info" />
+    <section className="upcoming" aria-labelledby="upcoming">
+      <h2 id="upcoming">Upcoming activities</h2>
+      {!lists.length && <p className="mute">{data ? 'No upcoming activity' : error ? 'The upcoming activities could not be loaded. Reload the page.' : 'Loading…'}</p>}
+      {lists.length > 0 && (
+        <div className="upcoming-lists">
+          {lists.map((l) => (
+            <div key={l.name}>
+              <h3>{l.name}</h3>
+              <ul>{l.rows.slice(0, ROWS).map((w) => <UpcomingRow key={w.assignment_id} w={w} />)}</ul>
+              {l.rows.length > ROWS && <Link to="/work" className="more">See all {l.rows.length}</Link>}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function UpcomingRow({ w }: { w: UpcomingWorkOut }) {
+  const soon = w.late || toDate(w.due_at).getTime() - Date.now() < 24 * 3600_000
+  return (
+    <li>
       <div>
-        <b>{data.length === 1 ? first.title : `${many(data.length, 'piece')} of work within 24 hours`}</b>
-        <span>{first.stage === 'end' ? 'Late: submitting closes' : 'Due'} {whenIn(first.deadline)}</span>
+        <Link to={`/work/${w.assignment_id}`}>{w.title}</Link>
+        <small>{w.subject_code}</small>
+        <small className={soon ? 'soon' : ''}>{w.late ? `Late, closes ${whenIn(w.end_at ?? w.due_at)}` : `Due ${whenIn(w.due_at)}`}</small>
       </div>
-      <Icon name="right" />
-    </Link>
+      <LinkButton to={`/work/${w.assignment_id}`} small kind={soon ? 'act' : 'plain'}>Submit</LinkButton>
+    </li>
   )
 }
 
