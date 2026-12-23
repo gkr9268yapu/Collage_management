@@ -106,6 +106,7 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Import subjects in a program: a wrong row adds nothing; the second try adds them all
 - [ ] Passwords (Students and Teachers): the Excel has new passwords, the old ones stop working, people with their own password are not listed
 - [ ] A class shows when each student joined and their class days; attendance before "Start session" shows a warning
+- [ ] A new class shows all weeks of its session; a DQ added in week 3 appears for students under Week 3, a draft does not
 - [ ] On a phone: the menu opens, tables scroll sideways, nothing is cut off
 
 ## A new college (before handing it over)

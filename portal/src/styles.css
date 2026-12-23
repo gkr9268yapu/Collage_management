@@ -195,6 +195,17 @@ main { padding: 26px 34px 60px; }
 .person { display: flex; align-items: center; gap: 12px; }
 .person small { display: block; }
 .block { margin-bottom: 30px; }
+/* the weeks of a session, one below the other */
+.week { border-bottom: 1px solid var(--line); padding: 14px 0; }
+.week-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.week-head h2 { margin: 0; min-width: 76px; }
+.week-head h2 a { color: inherit; }
+.week-head .push { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.week > .scroll, .week > .empty { margin-top: 12px; }
+summary.week-head { cursor: pointer; list-style: none; }
+summary.week-head::-webkit-details-marker { display: none; }
+summary.week-head::before { content: ''; width: 7px; height: 7px; border: solid var(--mute); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+details[open] > summary.week-head::before { transform: rotate(45deg); }
 .block > h2, .block-head { margin-bottom: 10px; }
 .block-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .split > * { min-width: 0; }

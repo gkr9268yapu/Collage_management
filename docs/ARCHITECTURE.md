@@ -775,6 +775,11 @@ React + TypeScript, built with Vite).
 - The admin may take attendance in a session that has not started; the page warns that nobody else sees it.
 - `docs/samples/` has files for a complete try-out; `tests/test_samples.py` imports them.
 
+## 8y. The weeks of a session are ready by themselves (portal)
+- A session with 8 weeks gives every class Week 1 to Week 8. The empty weeks are **not saved anywhere**: the page counts them from `academic_session.weeks` (`weekList` in `portal/src/lib/sessions.tsx`), so a change of the session changes them at once. No server or database change.
+- **Teacher, admin:** Assignments → a class → a week (`/classes/{id}/work/week/{n}`). Switch between Assignment and DQs and add as many as wanted; the week and the kind are already known. An empty title becomes "Week 3 DQ 1". The due date starts empty.
+- **Student:** the class page lists every week; one without published work says "Not added yet". Drafts look the same as nothing: the server never sends them.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

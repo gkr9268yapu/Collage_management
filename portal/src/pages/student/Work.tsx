@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { api, formOf, query } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
 import { kindName, lateDays, many, num, when, whenIn } from '../../lib/format'
-import { SessionPicker, useSessions, weekOf } from '../../lib/sessions'
+import { SessionPicker, useSessions, weekDays, weekList, weekOf } from '../../lib/sessions'
 import type { AssignmentOut, FileOut, OfferingOut, SubmissionOut } from '../../lib/types'
 import type { Piece } from '../../rich/model'
 import { lazy, Suspense } from 'react'
@@ -12,7 +12,7 @@ import { RichView } from '../../rich/RichView'
 import { useConfirm, useToast } from '../../ui/feedback'
 import { FILE_KINDS, FileList, MAX_BYTES } from '../../ui/files'
 import { Icon } from '../../ui/icons'
-import { Back, Button, Empty, FileButton, LinkButton, Load, Note, PageHead, Status, TabButtons, Tabs } from '../../ui/kit'
+import { Back, Button, Empty, FileButton, LinkButton, Load, Note, PageHead, Status, TabButtons, Tabs, Tag } from '../../ui/kit'
 import { Discussion, Marks, WorkFacts, WorkText } from '../shared/parts'
 import { isLate, toDo, useMyWork } from './Home'
 import { subjectOrder } from './subject'
@@ -65,7 +65,7 @@ function AllWork({ offerings }: { offerings: OfferingOut[] }) {
   const all = offerings.flatMap((o) => work.byClass.get(o.id)!)
   const name = (a: AssignmentOut) => offerings.find((o) => o.id === a.offering_id)!.subject.name
   const todo = toDo(all)
-  const weeks = Array.from({ length: Math.max(chosen?.weeks ?? 8, ...all.map((a) => a.week_no)) }, (_, i) => i + 1)
+  const weeks = weekList(chosen?.weeks ?? 8, all)
   const now = chosen && weekOf(chosen)
   return (
     <>
@@ -85,6 +85,7 @@ function AllWork({ offerings }: { offerings: OfferingOut[] }) {
                   {weeks.map((w) => (
                     <td key={w} className={w === now ? 'now' : ''}>
                       {work.byClass.get(o.id)!.filter((a) => a.week_no === w).map((a) => <WeekCell key={a.id} a={a} />)}
+                      {!work.byClass.get(o.id)!.some((a) => a.week_no === w) && <span className="mute" title="Not added yet">–</span>}
                     </td>
                   ))}
                 </tr>
@@ -124,11 +125,35 @@ export function ClassPage() {
         <>
           <ClassHead o={c} />
           <ClassTabs id={c.id} />
-          <Load q={work}>{(items) => (items.length ? <WorkTable items={items} /> : <Empty>Your teacher has not added any work yet.</Empty>)}</Load>
+          <Load q={work}>{(items) => <ClassWeeks o={c} items={items} />}</Load>
         </>
       )}
     </Load>
   )
+}
+
+/** Every week of the session, also the ones the teacher has not filled in yet. This week is open. */
+function ClassWeeks({ o, items }: { o: OfferingOut; items: AssignmentOut[] }) {
+  const { sessions } = useSessions()
+  const session = sessions.find((s) => s.id === o.academic_session.id)
+  const now = session && weekOf(session)
+  return weekList(o.academic_session.weeks, items).map((w) => {
+    const list = items.filter((a) => a.week_no === w)
+    const todo = toDo(list).length
+    const n = (kind: string) => list.filter((a) => a.kind === kind).length
+    const what = [n('assignment') && many(n('assignment'), 'assignment'), n('discussion') && many(n('discussion'), 'DQ')].filter(Boolean).join(', ')
+    return (
+      <details key={`${w} ${w === now}`} className="week" open={w === now}>
+        <summary className="week-head">
+          <h2>Week {w}</h2>
+          <span className="mute">{session && weekDays(session, w)}</span>
+          {w === now && <Tag kind="good">This week</Tag>}
+          <span className="push"><span className="mute">{what || 'Not added yet'}</span>{todo > 0 && <span className="soon">{todo} to do</span>}</span>
+        </summary>
+        {list.length ? <WorkTable items={list} /> : <Empty>Your teacher has not added any questions for this week yet.</Empty>}
+      </details>
+    )
+  })
 }
 
 // ---------- one assignment ----------

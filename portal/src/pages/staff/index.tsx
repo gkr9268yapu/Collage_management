@@ -9,7 +9,7 @@ import { GradebookPage, StudentGradesPage } from './Gradebook'
 import { HomePage } from './Home'
 import { MarkingPage } from './Marking'
 import { StudentPage } from './Student'
-import { WorkFormPage, WorkPage } from './Work'
+import { WeekPage, WorkFormPage, WorkPage } from './Work'
 
 const StudentsPage = lazy(() => import('../admin/Students'))
 const TeachersPage = lazy(() => import('../admin/Teachers'))
@@ -29,7 +29,7 @@ export default function StaffPages() {
       <Route path="classes/:id/attendance" element={<AttendanceDayPage />} />
       <Route path="classes/:id/attendance/summary" element={<AttendanceSummaryPage />} />
       <Route path="classes/:id/work" element={<WorkPage />} />
-      <Route path="classes/:id/work/new" element={<WorkFormPage />} />
+      <Route path="classes/:id/work/week/:week" element={<WeekPage />} />
       <Route path="classes/:id/grades" element={<GradebookPage />} />
       <Route path="classes/:id/grades/:student" element={<StudentGradesPage />} />
       <Route path="classes/:id/chat" element={<ChatPage />} />

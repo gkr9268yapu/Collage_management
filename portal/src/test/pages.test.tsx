@@ -49,6 +49,17 @@ describe('student', () => {
     expect(await screen.findByText(/Post your own answer first/, {}, { timeout: 5000 })).toBeVisible()
     expect(sent.some((s) => s.path.includes('/discussion'))).toBe(false)
   })
+  it('sees every week of the session, also a week without questions', async () => {
+    serve({ ...base(me), 'GET /academic-sessions': [{ ...CLASS.academic_session, start_date: '2026-12-07', end_date: '2027-01-29', weeks: 8, class_weekdays: [1, 2, 3, 4, 5], holidays: [], class_days: 40 }], 'GET /offerings/7': CLASS, 'GET /offerings/7/assignments': [work({ week_no: 2 })] })
+    open('/classes/7')
+    expect(await screen.findByText('Week 8', {}, { timeout: 5000 })).toBeVisible()
+    expect(screen.getAllByText('Not added yet')).toHaveLength(7)
+    expect(await screen.findByText('Mon 7 Dec to Sun 13 Dec')).toBeVisible()
+    await userEvent.click(screen.getByText('Week 1'))
+    expect(within(screen.getByText('Week 1').closest('details')!).getByText(/has not added any questions for this week/)).toBeVisible()
+    await userEvent.click(screen.getByText('Week 2'))
+    expect(screen.getByRole('link', { name: 'Normal forms' })).toBeVisible()
+  })
   it('has no way to the teacher’s or admin’s pages', async () => {
     serve(base(me))
     open('/settings/college')
@@ -95,6 +106,24 @@ describe('teacher', () => {
     await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Bikash Lama' })).getByRole('radio', { name: 'Late' }))
     await userEvent.click(save)
     await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ date: '2026-12-21', records: [{ student_id: 11, status: 'P' }, { student_id: 12, status: 'LP' }] }))
+  })
+  it('has all weeks ready, and fills in a DQ without choosing the week', async () => {
+    const list: AssignmentOut[] = []
+    const counts = { students: 2, submitted: 0, late: 0, graded: 0 }
+    const sent = serve({
+      ...base(me), 'GET /academic-sessions': [{ ...CLASS.academic_session, start_date: '2026-12-07', end_date: '2027-01-29', weeks: 8, class_weekdays: [1, 2, 3, 4, 5], holidays: [], class_days: 40 }], 'GET /offerings/7': CLASS, 'GET /offerings/7/assignments': () => [...list],
+      'POST /offerings/7/assignments': () => { const a = work({ week_no: 3, title: 'Week 3 DQ 1', counts, mine: null }); list.push(a); return a },
+    })
+    open('/classes/7/work')
+    await waitFor(() => expect(screen.getAllByText('Not added yet')).toHaveLength(8), { timeout: 5000 })
+    await userEvent.click(within(screen.getByRole('region', { name: 'Week 3' })).getByRole('link', { name: 'Add questions' }))
+    expect(await screen.findByLabelText(/^Question 1/)).toBeVisible()
+    await userEvent.click(screen.getByRole('tab', { name: 'DQs (0)' }))
+    await userEvent.type(await screen.findByLabelText(/^DQ 1/), 'Why?')
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    expect(await find('button', 'Add another DQ')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Week 3 DQ 1' })).toBeVisible()
+    expect(sent.find((s) => s.method === 'POST' && s.path === '/offerings/7/assignments')!.body).toMatchObject({ kind: 'discussion', week_no: 3, title: 'Week 3 DQ 1', questions: ['Why?'], due_at: null, publish: true })
   })
   it('shows days instead of a percent, who joined late, and warns before the session has started', async () => {
     const who = (id: number, more: object) => ({ student_id: id, student_no: String(id), full_name: `Student ${id}`, enrolled: true, photo_id: null, present: 1, late: 0, absent: 0, late_as_absent: 0, points: 1, percent: 2.5, marks: null, days: 1, ...more })
