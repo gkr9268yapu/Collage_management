@@ -331,6 +331,24 @@ void main() {
         );
     }
 
+    for (final (name, work, empty) in [('nothing given yet', 0, 8), ('one assignment in week 3', 1, 7)]) {
+      testWidgets('Course: the subject page lists every week ($name)', (tester) async {
+        final json = assignmentJson(staff: false, due: '2027-01-24T10:00:00');
+        final server = studentServer()..on('GET', '/offerings/21/assignments', (_) => (200, [if (work == 1) json]));
+        await pumpApp(tester, server: server, saved: sessionFor(Role.student));
+        await tap(tester, byKey('tile_course'));
+        await tap(tester, byKey('course_21'));
+        for (var w = 1; w <= 8; w++) {
+          expect(find.text('Week $w'), findsOneWidget);
+        }
+        expect(find.text('Not added yet'), findsNWidgets(empty));
+        expect(
+          find.descendant(of: byKey('week_3'), matching: byKey('course_item_5')),
+          work == 1 ? findsOneWidget : findsNothing,
+        );
+      });
+    }
+
     testWidgets('hands in text and a file', (tester) async {
       final files = FakeAttachments()
         ..next = [

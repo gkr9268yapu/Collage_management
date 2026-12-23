@@ -9,7 +9,7 @@ import '../../data/models.dart';
 import '../admin/admin_common.dart';
 import '../assignments/assignment_providers.dart';
 import '../assignments/assignment_widgets.dart' show StatusChip;
-import '../assignments/class_assignments_screen.dart' show assignmentClassesProvider, roleOf;
+import '../assignments/class_assignments_screen.dart' show WeekCard, assignmentClassesProvider, roleOf;
 import '../attendance/attendance_providers.dart';
 import '../attendance/classes_screen.dart' show SessionPicker;
 
@@ -99,7 +99,7 @@ class _CourseHomeScreenState extends ConsumerState<CourseHomeScreen> {
   );
 }
 
-/// Student: one subject: attendance %, then each assignment's and DQ's mark.
+/// Student: one subject: attendance %, then every week with each assignment's and DQ's mark.
 class MyCourseScreen extends ConsumerWidget {
   const MyCourseScreen({super.key, required this.offeringId});
   final int offeringId;
@@ -153,12 +153,15 @@ class MyCourseScreen extends ConsumerWidget {
             AsyncView(
               value: items,
               onRetry: () => ref.invalidate(classAssignmentsProvider(offeringId)),
-              data: (list) => Column(
-                children: [
-                  if (list.isEmpty) const EmptyNote('Nothing has been given yet.'),
-                  for (final a in list) _WorkTile(a),
-                ],
-              ),
+              data: (list) {
+                final last = list.fold<int>(info?.weeks ?? 8, (m, a) => a.weekNo > m ? a.weekNo : m);
+                return Column(
+                  children: [
+                    for (var w = 1; w <= last; w++)
+                      WeekCard(week: w, items: list.where((a) => a.weekNo == w).toList(), tile: _WorkTile.new),
+                  ],
+                );
+              },
             ),
           ],
         ),
@@ -175,22 +178,20 @@ class _WorkTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = a.mine ?? const Result(status: WorkStatus.missing);
     final marks = r.finalMarks == null ? '–' : marksText(r.finalMarks!);
-    return listCard(
-      context,
-      ListTile(
-        key: Key('course_item_${a.id}'),
-        leading: Icon(a.isDq ? Icons.forum_outlined : Icons.assignment_outlined),
-        title: Text('Week ${a.weekNo} · ${a.kind.label}: ${a.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: Text(
-          [
-            'Marks $marks / ${marksText(a.maxMarks)}',
-            if (r.penaltyPercent > 0) '−${marksText(r.penaltyPercent)}% late',
-            if (r.outsideApp) 'marked outside the app',
-          ].join(' · '),
-        ),
-        trailing: StatusChip.of(r.status),
-        onTap: () => context.push('/assignments/${a.id}'),
+    return ListTile(
+      key: Key('course_item_${a.id}'),
+      contentPadding: const EdgeInsets.only(right: 8),
+      leading: Icon(a.isDq ? Icons.forum_outlined : Icons.assignment_outlined),
+      title: Text('${a.kind.label}: ${a.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        [
+          'Marks $marks / ${marksText(a.maxMarks)}',
+          if (r.penaltyPercent > 0) '−${marksText(r.penaltyPercent)}% late',
+          if (r.outsideApp) 'marked outside the app',
+        ].join(' · '),
       ),
+      trailing: StatusChip.of(r.status),
+      onTap: () => context.push('/assignments/${a.id}'),
     );
   }
 }

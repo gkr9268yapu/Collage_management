@@ -127,7 +127,7 @@ class ClassAssignmentsScreen extends ConsumerWidget {
                     child: Text('Each week: ${rules.weekPlan}.', key: const Key('week_plan')),
                   ),
                 for (var w = 1; w <= last; w++)
-                  _WeekCard(
+                  WeekCard(
                     week: w,
                     items: list.where((a) => a.weekNo == w).toList(),
                     staff: staff,
@@ -143,13 +143,23 @@ class ClassAssignmentsScreen extends ConsumerWidget {
   }
 }
 
-class _WeekCard extends StatelessWidget {
-  const _WeekCard({required this.week, required this.items, required this.staff, required this.rules, this.onAdd});
+/// One week with its assignment and DQs; a week without work says so.
+class WeekCard extends StatelessWidget {
+  const WeekCard({
+    super.key,
+    required this.week,
+    required this.items,
+    this.staff = false,
+    this.rules = const AssignmentRules(),
+    this.onAdd,
+    this.tile,
+  });
   final int week;
   final List<Assignment> items;
   final bool staff;
   final AssignmentRules rules;
   final VoidCallback? onAdd;
+  final Widget Function(Assignment a)? tile; // how one item looks; null = as in the Assignments list
 
   @override
   Widget build(BuildContext context) {
@@ -190,7 +200,7 @@ class _WeekCard extends StatelessWidget {
                   style: TextStyle(color: Theme.of(context).colorScheme.outline),
                 ),
               ),
-            for (final a in items) _ItemTile(a, staff: staff),
+            for (final a in items) tile?.call(a) ?? _ItemTile(a, staff: staff),
           ],
         ),
       ),
