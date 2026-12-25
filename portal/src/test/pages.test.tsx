@@ -201,6 +201,19 @@ describe('admin', () => {
     await userEvent.click(within(await find('dialog', 'Reset password?')).getByRole('button', { name: 'Reset' }))
     expect(await screen.findByText('Kite-River-42')).toBeVisible()
   })
+  it('shows active, inactive or all accounts', async () => {
+    const off = { ...student, id: 12, full_name: 'Bina Karki', is_active: false }
+    const by: Record<string, StudentOut[]> = { active: [student], inactive: [off], all: [student, off] }
+    serve({ ...routes, 'GET /admin/students': (s: { path: string }) => by[new URLSearchParams(s.path.split('?')[1]).get('accounts')!] })
+    open('/students')
+    await find('button', 'Asha Rai')
+    await userEvent.selectOptions(screen.getByLabelText('Accounts'), 'Inactive')
+    expect(await find('button', 'Bina Karki')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Asha Rai' })).toBeNull()
+    expect(within(screen.getByRole('table')).getByText('Inactive')).toBeVisible()
+    await userEvent.selectOptions(screen.getByLabelText('Accounts'), 'All')
+    expect(await screen.findByText('2 students')).toBeVisible()
+  })
   it('imports only after the check, and lists every wrong row', async () => {
     let good = false
     const sent = serve({ ...routes, 'POST /admin/students/import': () => (good ? { created: [{ id: null, login_id: '1', full_name: 'New One', temporary_password: null, temporary_password_expires_at: null }], preview: true, columns: { student_no: 'Roll No' } } : fail(422, { message: 'Nothing was imported', errors: [{ line: 2, error: 'No program XYZ' }] })) })

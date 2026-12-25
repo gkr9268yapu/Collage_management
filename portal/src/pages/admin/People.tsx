@@ -17,7 +17,7 @@ const PAGE = 50
 const ONE = { students: 'student', teachers: 'teacher' }
 
 const accountTag = (p: PersonOut) =>
-  !p.is_active ? <span className="bad-text">Off</span> : p.must_change_password ? <span className="soon">Temporary password</span> : 'Active'
+  !p.is_active ? <span className="bad-text">Inactive</span> : p.must_change_password ? <span className="soon">Temporary password</span> : 'Active'
 const isStudent = (p: PersonOut): p is StudentOut => 'student_no' in p
 
 export function usePeople(kind: Kind, search: Record<string, string | number | boolean>) {
@@ -43,7 +43,7 @@ export function PeoplePage({ kind, bulk, panel }: Props) {
   const [find, setFind] = useState('')
   const [program, setProgram] = useState('')
   const [section, setSection] = useState('')
-  const [all, setAll] = useState(false)
+  const [accounts, setAccounts] = useState('active')
   const [page, setPage] = useState(0)
   const [picked, setPicked] = useState<number[]>([])
   const [adding, setAdding] = useState(false)
@@ -52,7 +52,7 @@ export function PeoplePage({ kind, bulk, panel }: Props) {
   const [account, setAccount] = useState<Account | null>(null)
   const programs = useGet<ProgramOut[]>('/admin/programs').data ?? []
   const sections = useGet<SectionOut[]>(kind === 'students' && program ? `/admin/programs/${program}/sections` : null).data ?? []
-  const people = usePeople(kind, { search: useSettled(find.trim()), program_id: program, section_id: section, include_inactive: all, limit: PAGE, offset: page * PAGE })
+  const people = usePeople(kind, { search: useSettled(find.trim()), program_id: program, section_id: section, accounts, limit: PAGE, offset: page * PAGE })
   const open = params.get('open')
   const show = (id: number | null) => setParams(id ? { open: String(id) } : {}, { replace: true })
   const filter = (set: (v: string) => void) => (v: string) => { set(v); setPage(0); setPicked([]) }
@@ -79,12 +79,12 @@ export function PeoplePage({ kind, bulk, panel }: Props) {
               <option value="">All</option>{sections.map((s) => <option key={s.id} value={s.id}>{s.name}{s.batch_year ? ` (${s.batch_year})` : ''}</option>)}
             </Filter>
           )}
-          <Filter label="Accounts" value={all ? 'all' : ''} onChange={(e) => { setAll(e.target.value === 'all'); setPage(0) }}><option value="">Active</option><option value="all">All</option></Filter>
+          <Filter label="Accounts" value={accounts} onChange={(e) => filter(setAccounts)(e.target.value)}><option value="active">Active</option><option value="inactive">Inactive</option><option value="all">All</option></Filter>
           <span className="mute total">{people.data && many(total, ONE[kind])}</span>
         </div>
         {bulk && picked.length > 0 && <div className="bulk"><b>{picked.length} selected</b><span>{bulk(picked, () => setPicked([]))}<Button small kind="quiet" onClick={() => setPicked([])}>Clear</Button></span></div>}
         <Load q={people as UseQueryResult<{ people: PersonOut[]; total: number }, ApiError>} lines={8}>
-          {() => list.length === 0 ? <Empty>{find || program ? `No ${ONE[kind]} matches.` : `No ${kind} yet. Add one, or import them all from Excel.`}</Empty> : (
+          {() => list.length === 0 ? <Empty>{find || program ? `No ${ONE[kind]} matches.` : accounts === 'inactive' ? `No inactive ${kind}. Every account is on.` : `No ${kind} yet. Add one, or import them all from Excel.`}</Empty> : (
             <div className="scroll">
               <table className="table pick">
                 <thead>

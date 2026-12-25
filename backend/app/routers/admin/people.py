@@ -38,7 +38,11 @@ def _get_user(db: Session, user_id: int, role: str | None = None) -> User:
     return user
 
 
-def _search_stmt(role: str, profile, search, program_id, include_inactive):
+# which accounts a list shows. The app sends include_inactive (everybody or only the active ones)
+Accounts = Literal["active", "inactive", "all"]
+
+
+def _search_stmt(role: str, profile, search, program_id, accounts: Accounts):
     stmt = select(User).join(profile, profile.user_id == User.id).where(User.role == role)
     if search:
         stmt = stmt.where(or_(
@@ -48,8 +52,8 @@ def _search_stmt(role: str, profile, search, program_id, include_inactive):
         ))
     if program_id is not None:
         stmt = stmt.where(profile.program_id == program_id)
-    if not include_inactive:
-        stmt = stmt.where(User.is_active.is_(True))
+    if accounts != "all":
+        stmt = stmt.where(User.is_active.is_(accounts == "active"))
     return stmt.order_by(User.full_name, User.id)
 
 
@@ -67,11 +71,12 @@ def list_teachers(
     search: str | None = Query(None, max_length=100),
     program_id: int | None = None,
     include_inactive: bool = False,
+    accounts: Accounts = "active",
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ):
-    stmt = _search_stmt("teacher", TeacherProfile, search, program_id, include_inactive)
+    stmt = _search_stmt("teacher", TeacherProfile, search, program_id, "all" if include_inactive else accounts)
     return [svc.teacher_out(u) for u in _page(db, response, stmt, limit, offset)]
 
 
@@ -115,11 +120,12 @@ def list_students(
     program_id: int | None = None,
     section_id: int | None = None,
     include_inactive: bool = False,
+    accounts: Accounts = "active",
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ):
-    stmt = _search_stmt("student", StudentProfile, search, program_id, include_inactive)
+    stmt = _search_stmt("student", StudentProfile, search, program_id, "all" if include_inactive else accounts)
     if section_id is not None:
         stmt = stmt.where(StudentProfile.section_id == section_id)
     return [svc.student_out(u) for u in _page(db, response, stmt, limit, offset)]

@@ -1,4 +1,6 @@
 """Admin: teachers, students, CSV import, passwords, activation."""
+import pytest
+
 from app.models import User
 from tests.conftest import PASSWORD, auth, login
 
@@ -101,6 +103,24 @@ def test_delete_enrolled_student_deactivates_instead(client, db, world, admin_he
     assert r.status_code == 403
     r = client.get(f"{API}/students", params={"include_inactive": True, "search": "S001"}, headers=admin_headers)
     assert r.json()[0]["is_active"] is False
+
+
+@pytest.mark.parametrize("kind, off", [("students", "S001"), ("teachers", "T001")])
+def test_filter_active_inactive_all(client, db, world, admin_headers, kind, off):
+    def ids(**params):
+        r = client.get(f"{API}/{kind}", params=params, headers=admin_headers)
+        assert r.status_code == 200, r.text
+        assert r.headers["X-Total-Count"] == str(len(r.json()))
+        return {p["login_id"] for p in r.json()}
+
+    everybody = ids()
+    assert off in everybody and ids(accounts="inactive") == set()
+    db.query(User).filter(User.login_id == off).update({"is_active": False})
+    db.commit()
+    assert ids() == ids(accounts="active") == everybody - {off}
+    assert ids(accounts="inactive") == {off}
+    assert ids(accounts="all") == ids(include_inactive=True) == everybody
+    assert client.get(f"{API}/{kind}", params={"accounts": "x"}, headers=admin_headers).status_code == 422
 
 
 def test_reset_password(client, world, admin_headers):
