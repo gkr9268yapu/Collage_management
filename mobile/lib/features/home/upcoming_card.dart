@@ -142,6 +142,8 @@ class _UpcomingCardState extends ConsumerState<UpcomingCard> {
               rows: [for (final w in card.work) _workRow(w, now, student: false)],
             ),
         ];
+      case Role.staff: // has no classes: Home doesn't show the card
+        return const [];
     }
   }
 

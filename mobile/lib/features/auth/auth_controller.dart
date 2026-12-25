@@ -60,6 +60,22 @@ final apiClientProvider = Provider<ApiClient>((ref) {
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) => AuthRepository(ref.read(apiClientProvider)));
 
+/// Did the person show who they are since the app was opened: with their password, or with the lock of the
+/// phone? Only the office people are asked (see LockGate).
+class Proved extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void set(bool value) => state = value;
+}
+
+final provedProvider = NotifierProvider<Proved, bool>(Proved.new);
+
+/// true = the app shows the lock and nothing else.
+final lockedProvider = Provider<bool>((ref) {
+  final auth = ref.watch(authControllerProvider);
+  return auth is LoggedIn && auth.user.seesChanges && !ref.watch(provedProvider);
+});
+
 const sessionEndedMessage = 'Your session has ended. Please log in again.';
 
 /// Login, logout, password change, and opening the app with a saved session.
@@ -115,11 +131,21 @@ class AuthController extends Notifier<AuthState> {
     try {
       final session = await _repo.login(loginId.trim(), password);
       await _store.write(session);
-      if (ref.mounted) state = LoggedIn(session);
+      if (ref.mounted) {
+        ref.read(provedProvider.notifier).set(true); // the password was typed just now
+        state = LoggedIn(session);
+      }
       return null;
     } on ApiException catch (e) {
       return e.message;
     }
+  }
+
+  /// The lock of a phone without a screen lock: the password again. It is a normal login, so the server counts
+  /// wrong passwords as always.
+  Future<String?> provePassword(String password) async {
+    final current = state;
+    return current is LoggedIn ? login(current.user.loginId, password) : null;
   }
 
   /// Returns an error message to show, or null when the password was changed.
@@ -157,13 +183,16 @@ class AuthController extends Notifier<AuthState> {
       }
     }
     await _store.clear();
-    if (ref.mounted) state = const LoggedOut();
+    if (!ref.mounted) return;
+    state = const LoggedOut();
+    ref.read(provedProvider.notifier).set(false);
   }
 
   /// Called when the server refuses our refresh token (expired, revoked, deactivated).
   void sessionEnded() {
     unawaited(_store.clear());
     state = const LoggedOut(sessionEndedMessage);
+    ref.read(provedProvider.notifier).set(false);
   }
 }
 

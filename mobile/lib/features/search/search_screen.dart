@@ -75,7 +75,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   String _hint(Role role) => switch (role) {
     Role.student => 'Subjects, assignments, DQs',
     Role.teacher => 'Classes, assignments, DQs, your students',
-    Role.admin => 'Students, teachers, subjects, classes',
+    Role.admin || Role.staff => 'Students, teachers, subjects, classes',
   };
 
   @override

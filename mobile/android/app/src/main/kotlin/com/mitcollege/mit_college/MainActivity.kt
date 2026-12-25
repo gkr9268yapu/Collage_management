@@ -1,5 +1,6 @@
 package com.mitcollege.mit_college
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// (the fingerprint window needs a FragmentActivity)
+class MainActivity : FlutterFragmentActivity()

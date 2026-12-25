@@ -36,6 +36,7 @@ class SearchHit {
       Role.student => '/course/my/$id',
       Role.teacher => '/assignments/class/$id',
       Role.admin => '/admin/classes/$id',
+      Role.staff => null,
     },
     'subject' when programId != null => '/admin/programs/$programId',
     'assignment' || 'dq' => '/assignments/$id',

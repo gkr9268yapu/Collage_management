@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mit_college/app.dart';
+import 'package:mit_college/core/device_lock.dart';
 import 'package:mit_college/core/session_store.dart';
 import 'package:mit_college/core/theme.dart';
 import 'package:mit_college/data/models.dart';
@@ -83,12 +84,32 @@ class FakeServer implements HttpClientAdapter {
 
 Map<String, dynamic> bodyOf(RequestOptions r) => (r.data as Map).cast<String, dynamic>();
 
+/// The phone's own lock. Says yes, unless a test wants something else.
+class FakeLock implements DeviceLock {
+  FakeLock([this.answer = LockAnswer.yes]);
+  LockAnswer answer;
+  int asked = 0;
+
+  @override
+  Future<LockAnswer> ask() async {
+    asked++;
+    return answer;
+  }
+}
+
 // ---------- sample data ----------
 Map<String, dynamic> userJson(Role role, {bool mustChange = false, String? name}) => {
-  'id': {Role.admin: 1, Role.teacher: 2, Role.student: 3}[role],
+  'id': {Role.admin: 1, Role.teacher: 2, Role.student: 3, Role.staff: 4}[role],
   'role': role.name,
-  'login_id': {Role.admin: 'admin', Role.teacher: 'T001', Role.student: '115472'}[role],
-  'full_name': name ?? {Role.admin: 'Gobinda Admin', Role.teacher: 'Sita Sharma', Role.student: 'Asha Rai'}[role],
+  'login_id': {Role.admin: 'admin', Role.teacher: 'T001', Role.student: '115472', Role.staff: 'E-1001'}[role],
+  'full_name':
+      name ??
+      {
+        Role.admin: 'Gobinda Admin',
+        Role.teacher: 'Sita Sharma',
+        Role.student: 'Asha Rai',
+        Role.staff: 'Hari Founder',
+      }[role],
   'email': role == Role.student ? 'asha@example.com' : null,
   'phone': null,
   'must_change_password': mustChange,
@@ -158,6 +179,7 @@ Future<TestApp> pumpApp(
   FakeServer? server,
   Session? saved,
   DateTime? now,
+  DeviceLock? lock,
   Map<String, Object> prefs = const {},
   List<Override> overrides = const [],
 }) async {
@@ -176,6 +198,7 @@ Future<TestApp> pumpApp(
         sharedPreferencesProvider.overrideWithValue(sharedPrefs),
         sessionStoreProvider.overrideWithValue(store),
         httpAdapterProvider.overrideWithValue(fake),
+        deviceLockProvider.overrideWithValue(lock ?? FakeLock()),
         if (now != null) clockProvider.overrideWithValue(() => now),
         ...overrides,
       ],

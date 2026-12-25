@@ -39,6 +39,8 @@ import '../features/profile/edit_profile_screen.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/search/my_teachers_screen.dart';
 import '../features/search/search_screen.dart';
+import '../features/office/access_screens.dart';
+import '../features/office/changes_screens.dart';
 import '../features/profile/profile_screen.dart';
 
 /// Decides which screen is allowed, based on the login state:
@@ -47,12 +49,13 @@ import '../features/profile/profile_screen.dart';
 /// - temporary password               -> "set your password" only
 /// - logged in                        -> everything except login
 /// - /admin/... screens                -> admins only (the server checks this too)
+/// - /office/... (People and access, Change history) -> people with that level only
 /// - /attendance/class/... (taking)    -> teachers and admin only
 /// - creating/editing/marking work     -> teachers and admin only; handing in -> students only
 /// - /attendance/my/... (own marks)    -> students only
 /// What [redirectFor] looks at. The router re-checks only when this changes.
 Object redirectInputs(AuthState? auth) => switch (auth) {
-  LoggedIn(:final user) => (user.id, user.role, user.mustChangePassword),
+  LoggedIn(:final user) => (user.id, user.role, user.mustChangePassword, user.givesAccess, user.seesChanges),
   LoggedOut() => 'out',
   _ => 'loading',
 };
@@ -67,6 +70,9 @@ String? redirectFor(AuthState auth, String location) {
       if (user.mustChangePassword) return location == '/set-password' ? null : '/set-password';
       const authOnly = {'/login', '/splash', '/set-password'};
       if (authOnly.contains(location)) return '/';
+      if (location.startsWith('/office/access') && !user.givesAccess) return '/';
+      if (location.startsWith('/office/changes') && !user.seesChanges) return '/';
+      if (user.role == Role.staff && location != '/' && !_officePages.any(location.startsWith)) return '/';
       if (location.startsWith('/admin') && user.role != Role.admin) return '/';
       if (location.startsWith('/attendance/class') && user.role == Role.student) return '/';
       if (location.startsWith('/attendance/my') && user.role != Role.student) return '/';
@@ -88,8 +94,13 @@ String? redirectFor(AuthState auth, String location) {
   }
 }
 
+/// All that a person of the office can open: no classes, students or marks.
+const _officePages = ['/office/', '/feature/', '/profile', '/notifications'];
+
 /// Tiles that have real screens for every role.
 const tileRoutes = {
+  'access': '/office/access',
+  'changes': '/office/changes',
   'attendances': '/attendance',
   'assignments': '/assignments',
   'grade': '/grades',
@@ -127,6 +138,7 @@ final _noBar = {
   '/admin/grade-scale',
   '/attendance/class/:id',
   '/admin/attendance-settings',
+  '/office/access/:id',
 };
 
 List<GoRoute> _withBars(List<GoRoute> routes) {
@@ -324,6 +336,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, s) => MyClassScreen(offeringId: _id(s)),
       ),
       GoRoute(path: '/admin/attendance-settings', builder: (_, _) => const AttendanceSettingsScreen()),
+      GoRoute(path: '/office/access', builder: (_, _) => const AccessScreen()),
+      GoRoute(
+        path: '/office/access/:id',
+        builder: (_, s) => PersonAccessScreen(id: _id(s)),
+      ),
+      GoRoute(path: '/office/changes', builder: (_, _) => const ChangesScreen()),
+      GoRoute(
+        path: '/office/changes/:id',
+        builder: (_, s) => ChangeScreen(id: _id(s)),
+      ),
       GoRoute(path: '/admin/course', builder: (_, _) => const CourseAdminScreen()),
       GoRoute(
         path: '/admin/programs/:id',

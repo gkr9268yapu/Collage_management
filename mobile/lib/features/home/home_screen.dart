@@ -50,7 +50,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     if (auth is! LoggedIn) return const SizedBox.shrink();
     final dark = Theme.of(context).brightness == Brightness.dark;
     final role = auth.user.role;
-    final tiles = tilesFor(role);
+    final tiles = tilesOf(auth.user);
     final squares = [
       for (final t in tiles)
         if (!t.wide) t,
@@ -82,21 +82,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                 key: const Key('home_list'),
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                 children: [
-                  if (!auth.offline) ...[UpcomingCard(role: role), const SizedBox(height: 18)],
-                  GridView.count(
-                    key: const Key('tile_grid'),
-                    // no padding of its own: without this a grid adds the phone's status-bar height on top
-                    // (the header already handles that), which left a gap under the card on real phones
-                    padding: EdgeInsets.zero,
-                    crossAxisCount: columnsFor(role),
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 14,
-                    crossAxisSpacing: 14,
-                    childAspectRatio: 1.05,
-                    children: [for (final tile in squares) _TileCard(tile: tile)],
-                  ),
-                  for (final tile in rows) ...[const SizedBox(height: 14), _WideRow(tile: tile)],
+                  if (!auth.offline && role != Role.staff) ...[UpcomingCard(role: role), const SizedBox(height: 18)],
+                  if (squares.isNotEmpty)
+                    GridView.count(
+                      key: const Key('tile_grid'),
+                      // no padding of its own: without this a grid adds the phone's status-bar height on top
+                      // (the header already handles that), which left a gap under the card on real phones
+                      padding: EdgeInsets.zero,
+                      crossAxisCount: columnsFor(role),
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      mainAxisSpacing: 14,
+                      crossAxisSpacing: 14,
+                      childAspectRatio: 1.05,
+                      children: [for (final tile in squares) _TileCard(tile: tile)],
+                    ),
+                  for (final (i, tile) in rows.indexed) ...[
+                    if (i > 0 || squares.isNotEmpty) const SizedBox(height: 14),
+                    _WideRow(tile: tile),
+                  ],
+                  if (tiles.isEmpty)
+                    const Padding(
+                      key: Key('website_only'),
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'Please use the website. The phone app has no pages for your work.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -351,6 +364,11 @@ class HomeNavBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final count = ref.watch(unreadCountProvider).value ?? 0;
+    // the search is about classes: nothing in it for a person of the office
+    final searches = switch (ref.watch(authControllerProvider)) {
+      LoggedIn(:final user) => user.role != Role.staff,
+      _ => true,
+    };
     final unread = current == NavTab.bell ? 0 : count; // open: you are looking at them
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? Colors.white : Colors.black;
@@ -424,7 +442,7 @@ class HomeNavBar extends ConsumerWidget {
             child: Row(
               children: [
                 item('nav_home', Icons.home_rounded, 'Home', NavTab.home),
-                item('nav_search', Icons.search_rounded, 'Search', NavTab.search),
+                if (searches) item('nav_search', Icons.search_rounded, 'Search', NavTab.search),
                 item('nav_bell', Icons.notifications_rounded, 'Notifications', NavTab.bell, badge: unread),
                 item('nav_profile', Icons.person_rounded, 'Profile', null),
               ],

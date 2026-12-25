@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/config.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'features/auth/lock_gate.dart';
 import 'features/notifications/push_controller.dart';
 
 class MitApp extends ConsumerWidget {
@@ -21,6 +22,7 @@ class MitApp extends ConsumerWidget {
       darkTheme: buildTheme(Brightness.dark),
       localizationsDelegates: FlutterQuillLocalizations.localizationsDelegates, // the answer editor needs them
       themeMode: ref.watch(themeModeProvider),
+      builder: (_, child) => LockGate(child: child!),
       routerConfig: ref.watch(routerProvider),
     );
   }

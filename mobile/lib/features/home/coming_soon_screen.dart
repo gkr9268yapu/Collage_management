@@ -13,7 +13,7 @@ class ComingSoonScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authControllerProvider);
-    final tile = auth is LoggedIn ? findTile(auth.user.role, tileKey) : null;
+    final tile = auth is LoggedIn ? findTile(auth.user, tileKey) : null;
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(tile?.label ?? 'Not found')),

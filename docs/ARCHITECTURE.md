@@ -818,7 +818,7 @@ React + TypeScript, built with Vite).
 - **People and access** (`/access`, website): the founder, or management with the right `decide_access`. `why_not_give`: nobody gives or takes a level that is above their own access; only the founder gives founder, management and head of program. `why_not_handle`: who may give a person a new password or turn the login off. Without it an admin could give the founder a new password and log in as the founder; the admin's own pages use the same check.
 - **Always one founder:** the last founder who can log in can't lose the level. A second founder can't change the first; the one who gave the level can take it back. The first founder is made on the server: `python -m scripts.create_founder`.
 - **Nobody agrees to their own work:** `decide_salaries` not together with HR, `decide_section` not together with admin.
-- **Logins** of staff are `E-1001`, `E-1002`, ... with a first password for 7 days. They work only on the website; the phone app answers "Please use the website".
+- **Logins** of staff are `E-1001`, `E-1002`, ... with a first password for 7 days. Which of them also work in the phone app: section 8zf.
 - **Tests:** `tests/test_access_levels.py` (each test has the number of its rule) and part 5 of `tests/test_permission_table.py`, which asks every address with every level.
 - Later parts: 8ze change history (11b), 11c who may still correct after 7 days, 11d second step at the login.
 
@@ -831,6 +831,13 @@ React + TypeScript, built with Vite).
 - **Who:** the founder sees everything; the admin and management (with `decide_access`) see what their own level did. An action of a founder is reverted only by that founder, or by another founder when the first one can't log in any more. The same rules as on the pages count: always one founder, nobody gives more than they may, attendance and marks must still fit.
 - **Tests:** `tests/test_changes.py`: each kind of change is done, reverted and compared with the start, and each rule has its number in the name.
 
+## 8zf. The office pages in the phone app (Stage 11b)
+- **Rule for every later stage:** a page that changes or approves something is built on the website and in the app. A page that only shows something (reception, Level 1, Level 2) and the work of inquiry, admission and enrollment is only on the website.
+- **Who may log in** (`levels.may_use_app`): students, teachers, admins, the founder, and management with `decide_access`. Everybody else gets "Please use the website". `/auth/refresh` asks the same, so a phone is logged out when the level goes. Add `hr` (Stage 16) and the other `decide_*` ticks here when their pages exist.
+- **The app** knows the levels from `/me` (`AppUser.givesAccess`, `seesChanges`), only to choose the tiles and pages. The server checks each request. The pages are in `lib/features/office/`: `access_screens.dart`, `changes_screens.dart`. Words and rules are the same as on the website.
+- **The lock** (`lib/features/auth/lock_gate.dart`, package `local_auth`): who has an office page shows a fingerprint, a face or the PIN of the phone when the app opens, and again after a minute away. The phone checks it; the app only hears yes or no. A phone without a screen lock asks for the password, which the server checks like a login. The page behind the lock keeps what was typed. Students and teachers never see it.
+- **Android** needs `FlutterFragmentActivity`, an AppCompat theme and the permission `USE_BIOMETRIC` for this. An iPhone project will need `NSFaceIDUsageDescription` in `Info.plist`.
+- **Tests:** `mobile/test/office_test.dart`; `test_the_app_is_for_who_changes_or_approves` in `backend/tests/test_access_levels.py`.
 
 ## 9. Checking the schema
 

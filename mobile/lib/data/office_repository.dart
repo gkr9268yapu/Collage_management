@@ -1,0 +1,100 @@
+import 'package:dio/dio.dart';
+
+import '../core/api_client.dart';
+import 'admin_models.dart';
+import 'office_models.dart';
+
+/// Calls of the office pages: People and access, and Change history. The server checks on every call that
+/// this person has the level for it (403 otherwise).
+class OfficeRepository {
+  OfficeRepository(this._api);
+
+  static const pageSize = 50;
+  final ApiClient _api;
+
+  Future<T> _call<T>(
+    String method,
+    String path,
+    T Function(dynamic body) read, {
+    Object? body,
+    Map<String, dynamic>? query,
+  }) async {
+    try {
+      final r = await _api.dio.request<dynamic>(
+        path,
+        data: body,
+        queryParameters: query,
+        options: Options(method: method),
+      );
+      return read(r.data);
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  // ---------- People and access ----------
+  Future<AccessPage> access() => _call('GET', '/access', (b) => AccessPage.fromJson(b as Map<String, dynamic>));
+
+  Future<NewAccount> addPerson(String fullName, String jobTitle) => _call(
+    'POST',
+    '/access/people',
+    (b) => NewAccount.fromJson({...b as Map<String, dynamic>, ...b['person'] as Map<String, dynamic>}),
+    body: {'full_name': fullName, 'job_title': jobTitle},
+  );
+
+  Future<void> changePerson(int id, String fullName, String jobTitle) =>
+      _call('PUT', '/access/people/$id', (_) {}, body: {'full_name': fullName, 'job_title': jobTitle});
+
+  /// [headOf]: the program and the ticks, only with the level head.
+  Future<void> setAccess(
+    int id, {
+    required Set<String> levels,
+    required Set<String> rights,
+    ({int programId, Set<String> may})? headOf,
+  }) => _call(
+    'PUT',
+    '/access/people/$id/levels',
+    (_) {},
+    body: {
+      'levels': levels.toList(),
+      'rights': rights.toList(),
+      'head': headOf == null ? null : {'program_id': headOf.programId, 'may': headOf.may.toList()},
+    },
+  );
+
+  Future<({String password, DateTime? validUntil})> newPassword(int id) => _call(
+    'POST',
+    '/access/people/$id/reset-password',
+    (b) => (password: (b as Map<String, dynamic>)['temporary_password'] as String, validUntil: validUntilFromJson(b)),
+  );
+
+  Future<void> setLogin(int id, {required bool on}) =>
+      _call('PATCH', '/access/people/$id/active', (_) {}, body: {'is_active': on});
+
+  Future<void> chooseAnswers({required bool onlyManagement}) =>
+      _call('PUT', '/access/answers', (_) {}, body: {'answered_by': onlyManagement ? 'management' : 'both'});
+
+  // ---------- Change history ----------
+  Future<List<Change>> changes({String search = '', String? kind, DateTime? first, DateTime? last, int offset = 0}) =>
+      _call(
+        'GET',
+        '/changes',
+        (b) => [for (final c in b as List) Change.fromJson(c as Map<String, dynamic>)],
+        query: {
+          if (search.isNotEmpty) 'search': search,
+          'kind': ?kind,
+          if (first != null) 'first': _day(first),
+          if (last != null) 'last': _day(last),
+          'limit': pageSize,
+          'offset': offset,
+        },
+      );
+
+  Future<ChangeDetail> change(int id) =>
+      _call('GET', '/changes/$id', (b) => ChangeDetail.fromJson(b as Map<String, dynamic>));
+
+  Future<void> revert(int id, String reason) => _call('POST', '/changes/$id/revert', (_) {}, body: {'reason': reason});
+
+  static String _day(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}

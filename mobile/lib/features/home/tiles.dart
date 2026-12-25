@@ -84,18 +84,43 @@ const _myTeachers = HomeTile(
   wide: true,
 );
 
+const _access = HomeTile(
+  'access',
+  'People and access',
+  Icons.admin_panel_settings_rounded,
+  stage: '11b', // built: /office/access
+  about: 'Logins for the people of the college, and what each of them may do.',
+  wide: true,
+);
+const _changes = HomeTile(
+  'changes',
+  'Change history',
+  Icons.history_rounded,
+  stage: '11b', // built: /office/changes
+  about: 'Who changed what and when, and a way to revert it.',
+  wide: true,
+);
+
+/// Everything on this person's home screen: the features of the role, then the office pages of their levels.
+List<HomeTile> tilesOf(AppUser user) => [
+  ...tilesFor(user.role),
+  if (user.givesAccess) _access,
+  if (user.seesChanges) _changes,
+];
+
 /// Features per role, in the order of the home-screen design (Stage 10a). Wide rows come last.
 List<HomeTile> tilesFor(Role role) => switch (role) {
   Role.admin => const [_attendances, _assignments, _grade, _courseAdmin, _announcement, _students, _teachers],
   Role.teacher => const [_attendances, _assignments, _grade, _course, _announcement],
   Role.student => const [_attendances, _assignments, _grade, _course, _announcement, _myTeachers],
+  Role.staff => const [],
 };
 
 /// Square tiles per row (the same for every role in the new design).
 int columnsFor(Role role) => 3;
 
-HomeTile? findTile(Role role, String key) {
-  for (final t in tilesFor(role)) {
+HomeTile? findTile(AppUser user, String key) {
+  for (final t in tilesOf(user)) {
     if (t.key == key) return t;
   }
   return null;

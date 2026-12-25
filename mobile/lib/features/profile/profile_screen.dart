@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config.dart';
+import '../../data/models.dart';
 
 import '../auth/auth_controller.dart';
 import '../home/home_screen.dart';
@@ -70,6 +71,7 @@ class ProfileScreen extends ConsumerWidget {
         ('Section', s.section?.name),
         ('Batch year', s.batchYear?.toString()),
       ],
+      if (user.role == Role.staff) ('Position', user.jobTitle),
       if (user.teacher case final t?) ...[
         ('Employee number', t.employeeNo),
         ('Program', t.program?.label),
@@ -87,7 +89,7 @@ class ProfileScreen extends ConsumerWidget {
           Text(user.fullName, textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
           const SizedBox(height: 6),
           Center(
-            child: Chip(key: const Key('role_chip'), label: Text(user.role.label)),
+            child: Chip(key: const Key('role_chip'), label: Text(user.roleName)),
           ),
           if (auth.offline)
             const Padding(

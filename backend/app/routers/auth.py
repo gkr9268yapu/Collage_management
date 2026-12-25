@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db, utcnow
+from app.core.levels import may_use_app
 from app.core.security import (
     create_access_token,
     hash_token,
@@ -57,7 +58,7 @@ def issue_tokens(
 
 @router.post("/login", response_model=LoginOut)
 def app_login(body: LoginIn, db: Session = Depends(get_db)):
-    """The phone app: students, teachers and admins. Everybody else has pages only on the website."""
+    """The phone app. Office people without a page in the app are sent to the website (levels.may_use_app)."""
     return login(body, db, app=True)
 
 
@@ -90,7 +91,7 @@ def login(body: LoginIn, db: Session, app: bool = False) -> LoginOut:
             status.HTTP_403_FORBIDDEN,
             "Your temporary password has expired. Ask the college office for a new one.",
         )
-    if app and user.role == "staff":
+    if app and not may_use_app(user):
         db.commit()
         raise HTTPException(status.HTTP_403_FORBIDDEN, WEBSITE_ONLY)
     if new_hash:
@@ -114,7 +115,7 @@ def refresh(body: RefreshIn, db: Session = Depends(get_db)):
         db.commit()
         raise _BAD_REFRESH
     user = db.get(User, row.user_id)
-    if row.expires_at <= utcnow() or user is None or not user.is_active or user.role == "staff":
+    if row.expires_at <= utcnow() or user is None or not user.is_active or not may_use_app(user):
         raise _BAD_REFRESH
     row.revoked_at = utcnow()
     tokens = issue_tokens(db, user, row.device_name, expires_at=row.expires_at)

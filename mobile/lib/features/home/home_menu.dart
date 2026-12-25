@@ -58,7 +58,7 @@ class HomeMenu extends ConsumerWidget {
                         style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 2),
-                      Text('${user.role.label} · ${user.loginId}', style: const TextStyle(color: Colors.white70)),
+                      Text('${user.roleName} · ${user.loginId}', style: const TextStyle(color: Colors.white70)),
                       Text(collegeName, style: const TextStyle(color: Colors.white70, fontSize: 12)),
                     ],
                   ),
@@ -67,7 +67,7 @@ class HomeMenu extends ConsumerWidget {
             ),
           ),
           heading('Features'),
-          for (final tile in tilesFor(user.role))
+          for (final tile in tilesOf(user))
             ListTile(
               key: Key('menu_${tile.key}'),
               leading: FeatureIcon(icon: tile.icon, size: 36),
@@ -83,12 +83,13 @@ class HomeMenu extends ConsumerWidget {
             value: dark,
             onChanged: (_) => ref.read(themeModeProvider.notifier).toggle(),
           ),
-          ListTile(
-            key: const Key('menu_notification_settings'),
-            leading: const Icon(Icons.notifications_outlined),
-            title: const Text('Notification settings'),
-            onTap: () => go('/settings/notifications'),
-          ),
+          if (user.role != Role.staff) // the pop-ups are about classes
+            ListTile(
+              key: const Key('menu_notification_settings'),
+              leading: const Icon(Icons.notifications_outlined),
+              title: const Text('Notification settings'),
+              onTap: () => go('/settings/notifications'),
+            ),
           ListTile(
             key: const Key('menu_edit_profile'),
             leading: const Icon(Icons.edit_outlined),

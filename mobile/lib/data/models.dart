@@ -71,7 +71,11 @@ class TeacherInfo {
 enum Role {
   admin,
   teacher,
-  student;
+  student,
+
+  /// Office people who are not admin, teacher or student: founder, management ... What they may do comes from
+  /// their levels (Stage 11a).
+  staff;
 
   static Role parse(String value) => Role.values.byName(value);
 
@@ -79,8 +83,24 @@ enum Role {
     Role.admin => 'Admin',
     Role.teacher => 'Teacher',
     Role.student => 'Student',
+    Role.staff => 'Office',
   };
 }
+
+/// The names of the access levels, in short.
+const levelNames = {
+  'founder': 'Founder',
+  'management': 'Management',
+  'admin': 'Admin',
+  'head': 'Head of program',
+  'numbers': 'Level 1',
+  'records': 'Level 2',
+  'inquiry': 'Inquiry',
+  'admission': 'Admission',
+  'enrollment': 'Enrollment',
+  'reception': 'Reception',
+  'hr': 'HR',
+};
 
 class AppUser {
   const AppUser({
@@ -94,6 +114,9 @@ class AppUser {
     this.mustChangePassword = false,
     this.student,
     this.teacher,
+    this.levels = const [],
+    this.rights = const [],
+    this.jobTitle,
   });
 
   final int id;
@@ -108,6 +131,28 @@ class AppUser {
   final bool mustChangePassword;
   final StudentInfo? student;
   final TeacherInfo? teacher;
+
+  /// What this person may do (Stage 11a). Only for menus and buttons: the server checks every request by itself.
+  final List<String> levels;
+  final List<String> rights;
+
+  /// The position of a person in the office, e.g. "Front office".
+  final String? jobTitle;
+
+  bool get isFounder => levels.contains('founder');
+
+  /// The page People and access: the founder, or management with this tick.
+  bool get givesAccess => isFounder || (levels.contains('management') && rights.contains('decide_access'));
+
+  /// The page Change history. These are also the people who prove who they are when they open the app.
+  bool get seesChanges => role == Role.admin || levels.contains('admin') || givesAccess;
+
+  /// "Founder, Admin", or just the role.
+  String get roleName {
+    if (role == Role.student || role == Role.teacher) return role.label;
+    final names = [for (final x in levels) levelNames[x] ?? x];
+    return names.isEmpty ? (jobTitle ?? role.label) : names.join(', ');
+  }
 
   /// Up to two capital letters for the round avatar: "Asha Rai" -> "AR".
   String get initials {
@@ -129,6 +174,9 @@ class AppUser {
     mustChangePassword: mustChangePassword ?? this.mustChangePassword,
     student: student,
     teacher: teacher,
+    levels: levels,
+    rights: rights,
+    jobTitle: jobTitle,
   );
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
@@ -142,6 +190,9 @@ class AppUser {
     mustChangePassword: j['must_change_password'] as bool? ?? false,
     student: j['student'] == null ? null : StudentInfo.fromJson(j['student'] as Map<String, dynamic>),
     teacher: j['teacher'] == null ? null : TeacherInfo.fromJson(j['teacher'] as Map<String, dynamic>),
+    levels: ((j['levels'] as List?) ?? const []).cast<String>(), // missing in a login saved by an older app
+    rights: ((j['rights'] as List?) ?? const []).cast<String>(),
+    jobTitle: j['job_title'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -155,6 +206,9 @@ class AppUser {
     'must_change_password': mustChangePassword,
     'student': student?.toJson(),
     'teacher': teacher?.toJson(),
+    'levels': levels,
+    'rights': rights,
+    'job_title': jobTitle,
   };
 }
 
