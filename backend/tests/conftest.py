@@ -31,9 +31,11 @@ from app.models import (
     TeacherAssignment,
     TeacherProfile,
     User,
+    UserLevel,
 )
 
 PASSWORD = "Test-pass-123"  # test-only password for users made by the fixtures
+PASSWORD_HASH = hash_password(PASSWORD)  # slow on purpose (0.1 s), so once for all tests
 
 
 @pytest.fixture(scope="session")
@@ -106,10 +108,10 @@ def client(session_factory) -> Iterator[TestClient]:
 
 
 # ---------- helpers ----------
-def make_user(db: Session, role: str, login_id: str, *, must_change: bool = False,
+def make_user(db: Session, role: str, login_id: str, *, must_change: bool = False, levels: tuple[str, ...] = (),
               program: Program | None = None, section: Section | None = None, **extra) -> User:
     user = User(role=role, login_id=login_id, full_name=extra.pop("full_name", f"{role} {login_id}"),
-                password_hash=hash_password(PASSWORD), must_change_password=must_change,
+                password_hash=PASSWORD_HASH, must_change_password=must_change,
                 is_active=extra.pop("is_active", True), email=extra.pop("email", None))
     if role == "student":
         user.student_profile = StudentProfile(
@@ -117,6 +119,8 @@ def make_user(db: Session, role: str, login_id: str, *, must_change: bool = Fals
         )
     elif role == "teacher":
         user.teacher_profile = TeacherProfile(employee_no=login_id, program_id=program.id if program else None)
+    # like in the real college: a login with the role admin always has the level admin
+    user.level_rows = [UserLevel(level=x) for x in {*levels, *(("admin",) if role == "admin" else ())}]
     db.add(user)
     db.commit()
     return user

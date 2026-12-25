@@ -17,7 +17,8 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.access import visible_offerings_stmt
+from app.core.access import SEE, visible_offerings_stmt
+from app.core.levels import is_admin
 from app.core.config import get_settings
 from app.models import ClassOffering, Enrollment, StoredFile, TeacherAssignment, User
 
@@ -120,7 +121,7 @@ def remove_photo(db: Session, user: User) -> None:
 
 # ---------- who may see whose photo ----------
 def _share_a_class(db: Session, viewer: User, target: User) -> bool:
-    mine = visible_offerings_stmt(viewer).with_only_columns(ClassOffering.id)
+    mine = visible_offerings_stmt(viewer, SEE).with_only_columns(ClassOffering.id)
     theirs = or_(
         ClassOffering.id.in_(select(TeacherAssignment.class_offering_id).where(TeacherAssignment.teacher_id == target.id)),
         ClassOffering.id.in_(select(Enrollment.class_offering_id).where(
@@ -133,7 +134,7 @@ def photo_path(db: Session, viewer: User, user_id: int) -> Path:
     target = db.get(User, user_id)
     if target is None or target.avatar_file_id is None:
         raise _error(status.HTTP_404_NOT_FOUND, "No photo")
-    allowed = viewer.role == "admin" or viewer.id == target.id or target.role == "admin" \
+    allowed = is_admin(viewer) or viewer.id == target.id or target.role == "admin" \
         or _share_a_class(db, viewer, target)
     if not allowed:
         raise _error(status.HTTP_403_FORBIDDEN, "You do not have access to this photo")

@@ -17,7 +17,8 @@ from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.access import get_offering_for_user, in_academic_session, visible_offerings_stmt
+from app.core.access import get_offering_for_user, in_academic_session, my_offerings_stmt
+from app.core.levels import is_admin
 from app.core.database import utcnow
 from app.models import ChatRead, ClassOffering, Message, Poll, PollOption, PollVote, User
 from app.schemas.academics import offering_out
@@ -87,7 +88,7 @@ def poll_out(user: User, poll: Poll, offering: ClassOffering, removed: bool) -> 
 def _can_delete(user: User, m: Message, offering: ClassOffering) -> bool:
     if m.deleted_at is not None or not _is_current(offering):
         return False
-    if user.role == "admin" or m.sender_id == user.id:
+    if is_admin(user) or m.sender_id == user.id:
         return True
     return user.role == "teacher" and m.sender.role == "student"
 
@@ -119,7 +120,7 @@ def _preview(m: Message) -> str:
 
 # ---------- the chat list ----------
 def chats(db: Session, user: User, academic_session: str) -> list[ChatOut]:
-    stmt = in_academic_session(visible_offerings_stmt(user), academic_session)
+    stmt = in_academic_session(my_offerings_stmt(user), academic_session)
     offerings = list(db.scalars(stmt).unique())
     ids = [o.id for o in offerings] or [0]
     reads = {r.class_offering_id: r.last_read_message_id for r in db.scalars(

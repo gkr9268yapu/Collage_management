@@ -173,7 +173,8 @@ class Gradebook(OutModel):
     offering: OfferingOut
     parts: list[ComponentOut]
     students: list[GradebookRow]
-    can_edit: bool
+    can_edit: bool  # type or correct marks
+    can_change_parts: bool  # add or remove the extra parts of the class
     session_ended: bool  # the admin marked the session completed: attendance and totals are in
     published: bool  # students can see the final total and the letter
     published_at: datetime | None

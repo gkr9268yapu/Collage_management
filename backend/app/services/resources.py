@@ -16,7 +16,8 @@ from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.access import get_offering_for_user, visible_offerings_stmt
+from app.core.access import SEE, get_offering_for_user, may, visible_offerings_stmt
+from app.core.levels import is_admin
 from app.core.config import get_settings
 from app.core.database import utcnow
 from app.models import ClassOffering, Resource, StoredFile, User
@@ -37,8 +38,10 @@ def _error(code: int, message: str) -> HTTPException:
     return HTTPException(code, message)
 
 
-def can_edit(user: User, offering: ClassOffering) -> bool:
-    return user.role == "admin" or (user.role == "teacher" and offering.academic_session.status == "current")
+def can_edit(db: Session, user: User, offering: ClassOffering) -> bool:
+    """The admin always; the teacher of the class while its session is current."""
+    return is_admin(user) or (user.role == "teacher" and offering.academic_session.status == "current"
+                              and may(db, user, offering))
 
 
 # ---------- checking what was typed ----------
@@ -86,13 +89,13 @@ def _other_classes(db: Session, user: User, offering: ClassOffering) -> list[Cla
     others = db.scalars(visible_offerings_stmt(user).where(
         ClassOffering.subject_id == offering.subject_id, ClassOffering.id != offering.id,
         ClassOffering.academic_session_id == offering.academic_session_id)).unique()
-    return sorted((o for o in others if can_edit(user, o)), key=lambda o: o.section.name)
+    return sorted((o for o in others if can_edit(db, user, o)), key=lambda o: o.section.name)
 
 
 def resources_of(db: Session, user: User, offering: ClassOffering) -> ResourcesOut:
     rows = db.scalars(select(Resource).where(Resource.class_offering_id == offering.id)
                       .order_by(Resource.created_at.desc(), Resource.id.desc())).all()
-    edit = can_edit(user, offering)
+    edit = can_edit(db, user, offering)
     return ResourcesOut(
         documents=[resource_out(r) for r in rows if r.file_id is not None],
         links=[resource_out(r) for r in rows if r.url is not None],
@@ -168,4 +171,4 @@ def remove(db: Session, user: User, resource_id: int) -> None:
 def resource_file_readable(db: Session, user: User, file_id: int) -> bool:
     """Anyone who may open a class that has this file."""
     classes = select(Resource.class_offering_id).where(Resource.file_id == file_id)
-    return db.scalar(visible_offerings_stmt(user).where(ClassOffering.id.in_(classes)).limit(1)) is not None
+    return db.scalar(visible_offerings_stmt(user, SEE).where(ClassOffering.id.in_(classes)).limit(1)) is not None

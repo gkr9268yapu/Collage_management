@@ -66,6 +66,13 @@ class TeacherInfo(OutModel):
     designation: str | None
 
 
+class HeadInfo(OutModel):
+    """A head of program: which one, and what the founder ticked (see, correct, teachers, move)."""
+
+    program: ProgramBrief
+    may: list[str]
+
+
 class MeOut(OutModel):
     id: int
     role: str
@@ -77,6 +84,11 @@ class MeOut(OutModel):
     must_change_password: bool
     student: StudentInfo | None = None
     teacher: TeacherInfo | None = None
+    job_title: str | None = None  # of a person who is not a teacher
+    # what this person may do (Stage 11a); the server checks it again on every request
+    levels: list[str] = []
+    rights: list[str] = []
+    head: HeadInfo | None = None
 
 
 class LoginOut(TokenOut):

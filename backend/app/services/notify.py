@@ -39,6 +39,7 @@ from app.models import (
     Resource,
     TeacherAssignment,
     User,
+    UserLevel,
 )
 
 session_factory = SessionLocal  # tests point this at the test database
@@ -144,7 +145,8 @@ def class_students(db: Session, offering_id: int) -> list[int]:
 
 
 def admins(db: Session) -> list[int]:
-    return list(db.scalars(select(User.id).where(User.role == "admin", User.is_active.is_(True))))
+    return list(db.scalars(select(User.id).join(UserLevel, UserLevel.user_id == User.id)
+                           .where(UserLevel.level == "admin", User.is_active.is_(True))))
 
 
 def class_teachers(db: Session, offering_id: int) -> list[int]:

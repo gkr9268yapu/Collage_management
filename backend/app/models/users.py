@@ -1,4 +1,4 @@
-"""Users (all three roles), their profiles and refresh tokens."""
+"""Users, their profiles and refresh tokens. What a person may do: app/core/levels.py."""
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -8,17 +8,19 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.academics import Program, Section
 from app.models.base import Base, TimestampMixin
+from app.models.levels import ManagementRight, ProgramHead, UserLevel
 
 
 class User(TimestampMixin, Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    role: Mapped[str] = mapped_column(String(10))  # admin / teacher / student
+    role: Mapped[str] = mapped_column(String(10))  # admin / teacher / student / staff (everybody else)
     login_id: Mapped[str] = mapped_column(String(50))
     email: Mapped[str | None] = mapped_column(String(190))
     password_hash: Mapped[str] = mapped_column(String(255))
     full_name: Mapped[str] = mapped_column(String(150))
+    job_title: Mapped[str | None] = mapped_column(String(100))  # a teacher's is teacher_profile.designation
     phone: Mapped[str | None] = mapped_column(String(30))
     avatar_file_id: Mapped[int | None] = mapped_column(BigInteger)
     is_active: Mapped[bool] = mapped_column(server_default=FetchedValue())
@@ -34,6 +36,16 @@ class User(TimestampMixin, Base):
     def photo_id(self) -> int | None:
         """The profile photo (Stage 10d); the app asks for /users/<id>/photo?v=<photo_id>."""
         return self.avatar_file_id
+
+    @property
+    def levels(self) -> frozenset[str]:
+        """The access levels. A student never has one, so no question to the database is needed."""
+        return frozenset() if self.role == "student" else frozenset(r.level for r in self.level_rows)
+
+    # read only when somebody asks (that is: for the person who is logged in, not for a whole class list)
+    level_rows: Mapped[list[UserLevel]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
+    right_rows: Mapped[list[ManagementRight]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
+    head_row: Mapped[ProgramHead | None] = relationship(cascade="all, delete-orphan", passive_deletes=True)
 
     # passive_deletes: the database removes the profile itself (ON DELETE CASCADE)
     student_profile: Mapped[StudentProfile | None] = relationship(

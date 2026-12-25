@@ -35,7 +35,7 @@ function Book({ g }: { g: Gradebook }) {
     <>
       <PageHead crumb={<ClassCrumb o={g.offering} />} title="Gradebook"
         sub={g.published ? <Tag kind="good">Published {g.published_at && when(g.published_at)}</Tag> : g.session_ended ? <Tag kind="warn">Not published</Tag> : undefined}>
-        {g.can_edit && !typing && <Button icon="plus" onClick={() => setParts(true)}>Extra parts</Button>}
+        {g.can_change_parts && !typing && <Button icon="plus" onClick={() => setParts(true)}>Extra parts</Button>}
         <Button busy={exported.isPending} onClick={() => exported.mutate()}>Export</Button>
         {g.can_publish && (g.published
           ? <Button busy={publish.isPending} onClick={() => publish.mutate(false)}>Hide from students</Button>

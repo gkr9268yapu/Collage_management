@@ -11,7 +11,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
-from app.core.access import get_offering_for_user, in_academic_session, visible_offerings_stmt
+from app.core.access import CORRECT, SEE, get_offering_for_user, in_academic_session, visible_offerings_stmt
 from app.core.database import get_db
 from app.core.deps import require_role
 from app.models import User
@@ -44,7 +44,7 @@ def get_day(
 ):
     """The class list for one day with each student's P / LP / A (null = not marked yet),
     and whether you may still change it (`can_edit`, `reason`)."""
-    offering = get_offering_for_user(db, user, offering_id)
+    offering = get_offering_for_user(db, user, offering_id, SEE)
     return svc.get_day(db, user, offering, day or svc.today())
 
 
@@ -52,7 +52,7 @@ def get_day(
 def save_day(offering_id: int, body: DayIn, user: User = Depends(staff), db: Session = Depends(get_db)):
     """Save marks for one day. Teachers: today or the last `past_edit_days` days of a
     current session. Admin: any day of the session. Never a future date."""
-    offering = get_offering_for_user(db, user, offering_id)
+    offering = get_offering_for_user(db, user, offering_id, CORRECT)
     return svc.save_day(db, user, offering, body.date, body.records)
 
 
@@ -65,20 +65,20 @@ def history(
     db: Session = Depends(get_db),
 ):
     """Every saved day ("See all"), newest first, with P / LP / A counts."""
-    offering = get_offering_for_user(db, user, offering_id)
+    offering = get_offering_for_user(db, user, offering_id, SEE)
     return svc.history(db, offering, date_from, date_to)
 
 
 @router.get("/offerings/{offering_id}/attendance/summary", response_model=SummaryOut)
 def summary(offering_id: int, user: User = Depends(staff), db: Session = Depends(get_db)):
     """Per student: days, P / LP / A, percent and attendance marks."""
-    return svc.summary(db, get_offering_for_user(db, user, offering_id))
+    return svc.summary(db, get_offering_for_user(db, user, offering_id, SEE))
 
 
 @router.get("/offerings/{offering_id}/attendance/export")
 def export(offering_id: int, user: User = Depends(staff), db: Session = Depends(get_db)):
     """The whole attendance of the class as a CSV file (opens in Excel)."""
-    offering = get_offering_for_user(db, user, offering_id)
+    offering = get_offering_for_user(db, user, offering_id, SEE)
     name = f"attendance_{offering.subject.code}_{offering.section.name}_{offering.academic_session.name}"
     safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in name)
     return Response(

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
 import { many, num, sectionName } from '../../lib/format'
-import type { EnrollImportResult, EnrollResult, OfferingOut, SettingOut, SummaryOut } from '../../lib/types'
+import type { EnrollImportResult, EnrollResult, OfferingOut, SettingOut, SummaryOut, UserBrief } from '../../lib/types'
 import { useConfirm } from '../../ui/feedback'
 import { FormDialog, numOrNull } from '../../ui/form'
 import { Button, Dialog, Empty, IconButton, Load, Person, SearchBox, useSettled } from '../../ui/kit'
@@ -17,7 +17,7 @@ export function ManageClass({ o }: { o: OfferingOut }) {
   const base = `/admin/offerings/${o.id}`
   const go = useNavigate()
   const confirm = useConfirm()
-  const [open, setOpen] = useState<'teacher' | 'students' | 'import' | 'marks' | null>(null)
+  const [open, setOpen] = useState<'students' | 'import' | 'marks' | null>(null)
   const [find, setFind] = useState('')
   const close = () => setOpen(null)
   const again = ['/offerings', '/admin/offerings', '/students']
@@ -25,8 +25,6 @@ export function ManageClass({ o }: { o: OfferingOut }) {
   const enrolled = roster.data?.students.filter((s) => s.enrolled) ?? []
   const said = (r: EnrollResult) => `${many(r.enrolled, 'student')} enrolled${r.already_enrolled ? `, ${r.already_enrolled} were already in the class` : ''}`
 
-  const addTeacher = useSave((id: number) => api(`${base}/teachers`, { json: { teacher_id: id } }), { again, done: 'Teacher added', then: close })
-  const dropTeacher = useSave((id: number) => api(`${base}/teachers/${id}`, { method: 'DELETE' }), { again, done: 'Teacher removed' })
   const addStudent = useSave((id: number) => api<EnrollResult>(`${base}/enrollments`, { json: { student_ids: [id] } }), { again, done: said })
   const whole = useSave(() => api<EnrollResult>(`${base}/enrollments/whole-section`, { method: 'POST' }), { again, done: said })
   const dropStudent = useSave((id: number) => api(`${base}/enrollments/${id}`, { method: 'DELETE' }), { again, done: 'Removed from the class' })
@@ -67,22 +65,13 @@ export function ManageClass({ o }: { o: OfferingOut }) {
         </Load>
       </section>
       <aside>
-        <div className="block-head"><h2>Teachers</h2><Button small icon="plus" onClick={() => setOpen('teacher')}>Add teacher</Button></div>
-        {o.teachers.length === 0 && <p className="soon">No teacher yet.</p>}
-        <ul className="lines">
-          {o.teachers.map((t) => (
-            <li key={t.id} className="spread"><Person person={t} sub={t.login_id} />
-              <IconButton icon="x" label={`Remove ${t.full_name}`} onClick={async () => { if (await confirm({ title: `Remove ${t.full_name} from this class?`, text: 'They will no longer see this class.', yes: 'Remove', danger: true })) dropTeacher.mutate(t.id) }} />
-            </li>
-          ))}
-        </ul>
+        <ClassTeachers o={o} base={base} />
         <MarksOfClass o={o} canEdit />
         <h2>Attendance marks</h2>
         <p>Full attendance gives {num(o.attendance_max_marks ?? Number(usual))} marks{o.attendance_max_marks === null ? ', like every class' : ' in this class'}.</p>
         <Button small onClick={() => setOpen('marks')}>Change</Button>
         <div className="danger-zone"><Button kind="quiet" className="bad-text" busy={remove.isPending} onClick={async () => { if (await confirm({ title: 'Delete this class?', text: 'Only a class without students and records can be deleted. This can’t be undone.', yes: 'Delete', danger: true })) remove.mutate() }}>Delete class</Button></div>
       </aside>
-      {open === 'teacher' && <PickPerson kind="teachers" title="Add teacher" taken={o.teachers.map((t) => t.id)} onPick={(id) => addTeacher.mutate(id)} onClose={close} />}
       {open === 'students' && <PickPerson kind="students" title={`Add students to ${o.subject.name}`} taken={enrolled.map((s) => s.student_id)} onPick={(id) => addStudent.mutate(id)} onClose={close} />}
       {open === 'import' && (
         <ImportDialog<EnrollImportResult> title={`Enrol students, ${sectionName(o)}`} path={`${base}/enrollments/import`} columns="student_no" example="115472"
@@ -97,20 +86,59 @@ export function ManageClass({ o }: { o: OfferingOut }) {
   )
 }
 
+/** The teachers of one class. The admin searches all teachers; a head of program (`choices`) chooses from a list. */
+export function ClassTeachers({ o, base, choices }: { o: OfferingOut; base: string; choices?: boolean }) {
+  const confirm = useConfirm()
+  const [open, setOpen] = useState(false)
+  const again = ['/offerings', '/admin/offerings', '/students']
+  const add = useSave((id: number) => api(`${base}/teachers`, { json: { teacher_id: id } }), { again, done: 'Teacher added', then: () => setOpen(false) })
+  const drop = useSave((id: number) => api(`${base}/teachers/${id}`, { method: 'DELETE' }), { again, done: 'Teacher removed' })
+  const pick = { title: 'Add teacher', taken: o.teachers.map((t) => t.id), onPick: (id: number) => add.mutate(id), onClose: () => setOpen(false) }
+  return (
+    <section>
+      <div className="block-head"><h2>Teachers</h2><Button small icon="plus" onClick={() => setOpen(true)}>Add teacher</Button></div>
+      {o.teachers.length === 0 && <p className="soon">No teacher yet.</p>}
+      <ul className="lines">
+        {o.teachers.map((t) => (
+          <li key={t.id} className="spread"><Person person={t} sub={t.login_id} />
+            <IconButton icon="x" label={`Remove ${t.full_name}`} onClick={async () => { if (await confirm({ title: `Remove ${t.full_name} from this class?`, text: 'They will no longer see this class.', yes: 'Remove', danger: true })) drop.mutate(t.id) }} />
+          </li>
+        ))}
+      </ul>
+      {open && (choices ? <PickTeacher path={`${base}/teacher-choices`} {...pick} /> : <PickPerson kind="teachers" {...pick} />)}
+    </section>
+  )
+}
+
+interface Pick { title: string; taken: number[]; onPick: (id: number) => void; onClose: () => void }
+function PickTeacher({ path, title, taken, onPick, onClose }: Pick & { path: string }) {
+  const [find, setFind] = useState('')
+  const q = useGet<UserBrief[]>(path)
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <SearchBox value={find} onChange={setFind} placeholder="Name or ID" />
+      <Load q={q}>{(all) => <PickList people={all.filter((p) => `${p.full_name} ${p.login_id}`.toLowerCase().includes(find.trim().toLowerCase())).map((p) => ({ ...p, sub: p.login_id }))} taken={taken} onPick={onPick} />}</Load>
+      <div className="dialog-actions"><Button kind="main" onClick={onClose}>Done</Button></div>
+    </Dialog>
+  )
+}
+
+const PickList = ({ people, taken, onPick }: { people: { id: number; full_name: string; photo_id?: number | null; sub: string }[] } & Omit<Pick, 'title' | 'onClose'>) => (
+  <ul className="lines pick-list">
+    {people.map((p) => <li key={p.id} className="spread"><Person person={p} sub={p.sub} />{taken.includes(p.id) ? <span className="mute">In the class</span> : <Button small onClick={() => onPick(p.id)}>Add</Button>}</li>)}
+    {!people.length && <li className="mute">Nobody found.</li>}
+  </ul>
+)
+
 /** Search a person and add them; the window stays open so several can be added. */
-function PickPerson({ kind, title, taken, onPick, onClose }: { kind: Kind; title: string; taken: number[]; onPick: (id: number) => void; onClose: () => void }) {
+function PickPerson({ kind, title, taken, onPick, onClose }: Pick & { kind: Kind }) {
   const [find, setFind] = useState('')
   const q = usePeople(kind, { search: useSettled(find.trim()), limit: 30 })
   return (
     <Dialog title={title} onClose={onClose}>
       <SearchBox value={find} onChange={setFind} placeholder="Name or ID" />
       <Load q={q}>
-        {({ people }) => (
-          <ul className="lines pick-list">
-            {people.map((p) => <li key={p.id} className="spread"><Person person={p} sub={`${p.login_id}${p.program ? `, ${p.program.code}` : ''}`} />{taken.includes(p.id) ? <span className="mute">In the class</span> : <Button small onClick={() => onPick(p.id)}>Add</Button>}</li>)}
-            {!people.length && <li className="mute">Nobody found.</li>}
-          </ul>
-        )}
+        {({ people }) => <PickList people={people.map((p) => ({ ...p, sub: `${p.login_id}${p.program ? `, ${p.program.code}` : ''}` }))} taken={taken} onPick={onPick} />}
       </Load>
       <div className="dialog-actions"><Button kind="main" onClick={onClose}>Done</Button></div>
     </Dialog>

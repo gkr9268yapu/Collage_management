@@ -1,6 +1,7 @@
 /** Settings, opened from the bottom-left corner. The admin also finds the rules of the college here. */
 import { lazy } from 'react'
 import { Link } from 'react-router-dom'
+import { isAdmin, isTeacher } from '../../lib/access'
 import type { ApiError } from '../../lib/api'
 import { useAuth, useMe } from '../../lib/session'
 import { setLook, useLook, type Look } from '../../lib/theme'
@@ -30,7 +31,7 @@ function SettingsTab({ to, children }: { to: string; children: string }) {
 }
 
 export function CollegeSettingsPage() {
-  if (useMe().role !== 'admin') return <NotFound />
+  if (!isAdmin(useMe())) return <NotFound />
   return <CollegeRules tabs={<Tabs />} />
 }
 
@@ -42,7 +43,7 @@ export function SettingsPage() {
   return (
     <>
       <PageHead title="Settings" />
-      {me.role === 'admin' && <Tabs />}
+      {isAdmin(me) && <Tabs />}
       <div className="narrow-page">
         <section className="block">
           <h2 id="look">Look</h2>
@@ -62,7 +63,7 @@ export function SettingsPage() {
             <Row to="/profile/password" icon="lock" title="Change password" text="Your phone and other browsers will be logged out" />
           </div>
         </section>
-        {me.role !== 'admin' && <PhoneNotices />}
+        {(me.role === 'student' || isTeacher(me)) && <PhoneNotices />}
         <section className="block">
           <h2>More</h2>
           <div className="rows">

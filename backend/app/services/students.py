@@ -5,13 +5,15 @@ Who may open a student (checked here, on the server):
 - Teacher: only a student who is (or was) in one of THEIR classes, and only the data of those
   classes - current and completed sessions, read-only. Anyone else -> 403.
   Teachers never get the private details (date of birth, guardian, address).
+- Head of program with the tick "see": also the students of the classes of that program.
 - Students: never (they see their own data in their tiles).
 """
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.access import in_academic_session, visible_offerings_stmt
+from app.core.access import SEE, in_academic_session, visible_offerings_stmt
+from app.core.levels import is_admin
 from app.models import AcademicSession, Assignment, ClassOffering, Enrollment, Submission, User
 from app.schemas.academics import offering_out
 from app.schemas.common import AcademicSessionBrief, ProgramBrief, SectionBrief
@@ -39,14 +41,14 @@ def _student(db: Session, student_id: int) -> User:
 def _classes_of(db: Session, user: User, student: User) -> list[ClassOffering]:
     """Classes the student is (or was) in that `user` may see."""
     theirs = select(Enrollment.class_offering_id).where(Enrollment.student_id == student.id)
-    stmt = visible_offerings_stmt(user).where(ClassOffering.id.in_(theirs))
+    stmt = visible_offerings_stmt(user, SEE).where(ClassOffering.id.in_(theirs))
     return list(db.scalars(stmt).unique())
 
 
 def profile(user: User, student: User) -> StudentProfile:
     p = student.student_profile
     private = None
-    if user.role == "admin":
+    if is_admin(user):
         private = StudentPrivate(date_of_birth=p.date_of_birth, guardian_name=p.guardian_name,
                                  guardian_phone=p.guardian_phone, address=p.address)
     return StudentProfile(
@@ -89,7 +91,7 @@ def _class_detail(db: Session, offering: ClassOffering, student: User) -> Studen
 def detail(db: Session, user: User, student_id: int, academic_session: str) -> StudentDetail:
     student = _student(db, student_id)
     every = _classes_of(db, user, student)
-    if user.role == "teacher" and not every:
+    if not is_admin(user) and not every:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This student is not in any of your classes")
 
     sessions = {o.academic_session_id: o.academic_session for o in every}

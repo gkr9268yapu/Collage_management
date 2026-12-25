@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Body, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app.core.access import get_offering_for_user, in_academic_session, visible_offerings_stmt
+from app.core.access import CORRECT, SEE, get_offering_for_user, in_academic_session, visible_offerings_stmt
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_role
 from app.models import User
@@ -27,7 +27,7 @@ def grade_scale(user: User = Depends(get_current_user), db: Session = Depends(ge
 @router.get("/offerings/{offering_id}/grade-parts", response_model=PartsOut)
 def class_parts(offering_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """The parts of this class's total (attendance first)."""
-    offering = get_offering_for_user(db, user, offering_id)
+    offering = get_offering_for_user(db, user, offering_id, SEE)
     return svc.parts_out(db, offering.subject_id, offering)
 
 
@@ -42,13 +42,13 @@ def save_class_parts(offering_id: int, body: ClassPartsIn, user: User = Depends(
 @router.get("/offerings/{offering_id}/grades", response_model=Gradebook)
 def gradebook(offering_id: int, user: User = Depends(staff), db: Session = Depends(get_db)):
     """One row per student: each part, total, percent and letter."""
-    return svc.gradebook(db, user, get_offering_for_user(db, user, offering_id))
+    return svc.gradebook(db, user, get_offering_for_user(db, user, offering_id, SEE))
 
 
 @router.put("/offerings/{offering_id}/grades", response_model=Gradebook)
 def save_marks(offering_id: int, body: MarksIn, user: User = Depends(staff), db: Session = Depends(get_db)):
     """Type the marks of one part (e.g. Class activity) for many students. marks=null clears one."""
-    return svc.save_marks(db, user, get_offering_for_user(db, user, offering_id), body)
+    return svc.save_marks(db, user, get_offering_for_user(db, user, offering_id, CORRECT), body)
 
 
 @router.post("/offerings/{offering_id}/grades/publish", response_model=Gradebook)
@@ -66,7 +66,7 @@ def publish(offering_id: int, background: BackgroundTasks, publish: bool = Body(
 
 @router.get("/offerings/{offering_id}/grades/export")
 def export(offering_id: int, user: User = Depends(staff), db: Session = Depends(get_db)):
-    offering = get_offering_for_user(db, user, offering_id)
+    offering = get_offering_for_user(db, user, offering_id, SEE)
     name = f"grades_{offering.subject.code}_{offering.section.name}.csv".replace(" ", "_")
     return Response(svc.export_csv(db, user, offering), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
@@ -75,7 +75,7 @@ def export(offering_id: int, user: User = Depends(staff), db: Session = Depends(
 @router.get("/offerings/{offering_id}/grades/students/{student_id}", response_model=StudentGrades)
 def student_grades(offering_id: int, student_id: int, user: User = Depends(staff), db: Session = Depends(get_db)):
     """Everything behind one student's total in this class."""
-    offering = get_offering_for_user(db, user, offering_id)
+    offering = get_offering_for_user(db, user, offering_id, SEE)
     return svc.student_grades(db, offering, svc.student_in_class(db, offering, student_id))
 
 

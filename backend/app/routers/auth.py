@@ -23,6 +23,7 @@ from app.services.people import me_out, revoke_all_refresh_tokens, temp_password
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 _BAD_LOGIN = HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong login ID or password")
+WEBSITE_ONLY = "Please use the website. The phone app has no pages for your work."
 _BAD_REFRESH = HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired, please log in again")
 
 
@@ -55,7 +56,12 @@ def issue_tokens(
 
 
 @router.post("/login", response_model=LoginOut)
-def login(body: LoginIn, db: Session = Depends(get_db)):
+def app_login(body: LoginIn, db: Session = Depends(get_db)):
+    """The phone app: students, teachers and admins. Everybody else has pages only on the website."""
+    return login(body, db, app=True)
+
+
+def login(body: LoginIn, db: Session, app: bool = False) -> LoginOut:
     user = db.scalar(select(User).where(User.login_id == body.login_id))
     if user is None:
         verify_dummy(body.password)
@@ -84,6 +90,9 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
             status.HTTP_403_FORBIDDEN,
             "Your temporary password has expired. Ask the college office for a new one.",
         )
+    if app and user.role == "staff":
+        db.commit()
+        raise HTTPException(status.HTTP_403_FORBIDDEN, WEBSITE_ONLY)
     if new_hash:
         user.password_hash = new_hash
     user.last_login_at = utcnow()
@@ -105,7 +114,7 @@ def refresh(body: RefreshIn, db: Session = Depends(get_db)):
         db.commit()
         raise _BAD_REFRESH
     user = db.get(User, row.user_id)
-    if row.expires_at <= utcnow() or user is None or not user.is_active:
+    if row.expires_at <= utcnow() or user is None or not user.is_active or user.role == "staff":
         raise _BAD_REFRESH
     row.revoked_at = utcnow()
     tokens = issue_tokens(db, user, row.device_name, expires_at=row.expires_at)

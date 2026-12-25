@@ -810,6 +810,18 @@ React + TypeScript, built with Vite).
 - Not built: LTI tools (websites that log the student in by themselves). Each needs an agreement with its maker.
 - Fixed on the way: a form with a file (hand-in, chat photo, resource) failed in the app when the 15-minute access token ran out just before sending; the retry now sends a copy of the form.
 
+## 8zd. Access levels and logins for everybody at the college (Stage 11a)
+- **What counts:** `users.role` is only the kind of login (student, teacher, admin, staff). What a person may do comes from the table `user_levels`, read on every request (`app/core/levels.py`), so a change works at once. The role `admin` always goes together with the level `admin`. A teacher's title gives nothing.
+- **Tables** (migration `0019`): `user_levels` (with who gave it and when), `management_rights` (the ticks of one person in management), `program_heads` (the program of a head and its ticks), `users.job_title`.
+- **Classes:** `app/core/access.py` has four questions: `OWN` (the default), `SEE`, `CORRECT` and `TEACHERS`. A head of program is refused everywhere, except where an endpoint names the tick that opens it. Class chats stay with the teachers of the class and the admin.
+- **Lists** show a teacher only their own classes. The website adds `everything=true` to see what the other levels open; the phone app doesn't, so it looks the same as before.
+- **People and access** (`/access`, website): the founder, or management with the right `decide_access`. `why_not_give`: nobody gives or takes a level that is above their own access; only the founder gives founder, management and head of program. `why_not_handle`: who may give a person a new password or turn the login off. Without it an admin could give the founder a new password and log in as the founder; the admin's own pages use the same check.
+- **Always one founder:** the last founder who can log in can't lose the level. A second founder can't change the first; the one who gave the level can take it back. The first founder is made on the server: `python -m scripts.create_founder`.
+- **Nobody agrees to their own work:** `decide_salaries` not together with HR, `decide_section` not together with admin.
+- **Logins** of staff are `E-1001`, `E-1002`, ... with a first password for 7 days. They work only on the website; the phone app answers "Please use the website".
+- **Tests:** `tests/test_access_levels.py` (each test has the number of its rule) and part 5 of `tests/test_permission_table.py`, which asks every address with every level.
+- Later parts: 11b change history, 11c who may still correct after 7 days, 11d second step at the login.
+
 
 ## 9. Checking the schema
 

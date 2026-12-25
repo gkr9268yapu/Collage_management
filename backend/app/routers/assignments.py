@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.access import get_offering_for_user
+from app.core.access import CORRECT, SEE, get_offering_for_user
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_role
 from app.models import Submission, User
@@ -39,7 +39,7 @@ def assignment_rules(user: User = Depends(get_current_user), db: Session = Depen
 @router.get("/offerings/{offering_id}/assignments", response_model=list[AssignmentOut])
 def list_assignments(offering_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """By week. Teachers/admin see drafts too (with counts); students see published ones (with their result)."""
-    return svc.list_for_class(db, user, get_offering_for_user(db, user, offering_id))
+    return svc.list_for_class(db, user, get_offering_for_user(db, user, offering_id, SEE))
 
 
 @router.post("/offerings/{offering_id}/assignments", response_model=AssignmentOut, status_code=201)
@@ -54,7 +54,7 @@ def create_assignment(offering_id: int, body: AssignmentIn, background: Backgrou
 
 @router.get("/assignments/{assignment_id}", response_model=AssignmentOut)
 def get_assignment(assignment_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    a, offering = svc.get_assignment(db, user, assignment_id)
+    a, offering = svc.get_assignment(db, user, assignment_id, SEE)
     return svc.assignment_out(db, user, a, offering)
 
 
@@ -93,14 +93,14 @@ def delete_assignment(assignment_id: int, user: User = Depends(staff), db: Sessi
 @router.get("/assignments/{assignment_id}/submissions", response_model=list[RosterRow])
 def list_submissions(assignment_id: int, user: User = Depends(staff), db: Session = Depends(get_db)):
     """Every student of the class: not submitted / submitted / late / marked."""
-    a, offering = svc.get_assignment(db, user, assignment_id)
+    a, offering = svc.get_assignment(db, user, assignment_id, SEE)
     return svc.roster_rows(db, a, offering)
 
 
 @router.get("/submissions/{submission_id}", response_model=SubmissionOut)
 def get_submission(submission_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Teachers/admin of the class, or the student who wrote it."""
-    sub, a, _ = svc.get_submission(db, user, submission_id)
+    sub, a, _ = svc.get_submission(db, user, submission_id, SEE)
     return svc.submission_out(db, user, sub, a)
 
 
@@ -114,7 +114,7 @@ def grade_submission(submission_id: int, body: GradeIn, background: BackgroundTa
     """Give marks and feedback. The late penalty is subtracted automatically unless
     waive_penalty is true (with a reason). The student is told (bell + pop-up) when the mark or
     feedback is new or changed."""
-    sub, a, offering = svc.get_submission(db, user, submission_id)
+    sub, a, offering = svc.get_submission(db, user, submission_id, CORRECT)
     before = _marked_result(sub)
     sub = svc.grade(db, user, sub, a, offering, body)
     if _marked_result(sub) != before:
@@ -127,7 +127,7 @@ def grade_student(assignment_id: int, student_id: int, body: GradeIn, background
                   user: User = Depends(staff), db: Session = Depends(get_db)):
     """Mark a student from the class list. If they handed in nothing in the app, this is a mark
     for work sent outside the app (e.g. WhatsApp): no late penalty. The student is told."""
-    a, offering = svc.get_assignment(db, user, assignment_id)
+    a, offering = svc.get_assignment(db, user, assignment_id, CORRECT)
     before = _marked_result(db.scalar(select(Submission).where(
         Submission.assignment_id == a.id, Submission.student_id == student_id)))
     sub = svc.grade_student(db, user, a, offering, student_id, body)
@@ -140,7 +140,7 @@ def grade_student(assignment_id: int, student_id: int, body: GradeIn, background
 def clear_outside_mark(assignment_id: int, student_id: int, user: User = Depends(staff),
                        db: Session = Depends(get_db)):
     """Remove a mark typed for outside work."""
-    a, offering = svc.get_assignment(db, user, assignment_id)
+    a, offering = svc.get_assignment(db, user, assignment_id, CORRECT)
     svc.clear_outside_mark(db, user, a, offering, student_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -186,7 +186,7 @@ def my_submission(assignment_id: int, user: User = Depends(student_only), db: Se
 @router.get("/assignments/{assignment_id}/discussion", response_model=list[SubmissionOut])
 def discussion(assignment_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Every answer with its replies. Students: only after posting their own answer."""
-    a, _ = svc.get_assignment(db, user, assignment_id)
+    a, _ = svc.get_assignment(db, user, assignment_id, SEE)
     return svc.forum(db, user, a)
 
 

@@ -8,6 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.levels import is_admin, may_manage_access
 from app.core.security import decode_access_token
 from app.models import User
 
@@ -56,4 +57,15 @@ def require_role(*roles: str):
     return dependency
 
 
-require_admin = require_role("admin")
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    """The level Admin (a teacher or the founder can have it too, 1.23)."""
+    if not is_admin(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def require_access(user: User = Depends(get_current_user)) -> User:
+    """The page People and access: the founder, or management with this right."""
+    if not may_manage_access(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user

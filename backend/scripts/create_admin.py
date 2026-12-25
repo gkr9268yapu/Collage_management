@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from app.core.database import SessionLocal
 from app.core.security import hash_password
-from app.models import User
+from app.models import User, UserLevel
 from app.schemas.auth import PASSWORD_MAX, PASSWORD_MIN
 
 
@@ -23,14 +23,19 @@ def ask(prompt: str) -> str:
     return value
 
 
-def main() -> None:
-    login_id = ask("Admin login ID (e.g. admin): ")
-    full_name = ask("Full name: ")
+def ask_password() -> str:
     password = getpass.getpass(f"Password ({PASSWORD_MIN}+ characters, hidden): ")
     if not PASSWORD_MIN <= len(password) <= PASSWORD_MAX:
         sys.exit(f"Password must be {PASSWORD_MIN}-{PASSWORD_MAX} characters.")
     if getpass.getpass("Repeat password: ") != password:
         sys.exit("Passwords do not match.")
+    return password
+
+
+def main() -> None:
+    login_id = ask("Admin login ID (e.g. admin): ")
+    full_name = ask("Full name: ")
+    password = ask_password()
 
     with SessionLocal() as db:
         exists = db.scalar(select(User).where(User.login_id == login_id))
@@ -39,6 +44,7 @@ def main() -> None:
         db.add(User(
             role="admin", login_id=login_id, full_name=full_name,
             password_hash=hash_password(password), must_change_password=False, is_active=True,
+            level_rows=[UserLevel(level="admin")],
         ))
         db.commit()
     print(f"Admin {login_id!r} created.")

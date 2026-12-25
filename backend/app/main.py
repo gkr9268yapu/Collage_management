@@ -11,7 +11,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from app.core.config import BACKEND_DIR, get_settings
 from app.portal import add_portal
-from app.routers import (admin, announcements, assignments, attendance, auth, college, grades, history, me, offerings, privacy,
+from app.routers import (access, admin, announcements, assignments, attendance, auth, college, grades, history, me, offerings, privacy,
                          photos, resources, search, students, web_auth)
 
 settings = get_settings()
@@ -59,6 +59,7 @@ api.include_router(announcements.router)
 api.include_router(resources.router)
 api.include_router(search.router)
 api.include_router(photos.router)
+api.include_router(access.router)
 api.include_router(admin.router)
 app.include_router(api)
 app.include_router(privacy.router)  # /privacy, outside /api/v1: a normal web page

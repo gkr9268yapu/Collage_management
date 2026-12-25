@@ -32,9 +32,11 @@ from fastapi import HTTPException, status
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.access import CORRECT, OWN, may
 from app.core.csv_safe import safe_cell
 from app.core.database import local_day
 from app.core.errors import commit_or_409
+from app.core.levels import is_admin
 from app.models import (
     Assignment,
     AttendanceRecord,
@@ -164,7 +166,7 @@ def _max_fits(db: Session, c: GradeComponent, max_marks) -> None:
 
 def save_class_parts(db: Session, user: User, offering: ClassOffering, body: ClassPartsIn) -> PartsOut:
     """The extra parts of one class. Nothing else of the class changes: other marks stay as they are."""
-    if not can_edit(user, offering):
+    if not can_edit(db, user, offering):
         raise HTTPException(status.HTTP_403_FORBIDDEN,
                             f"This session is {offering.academic_session.status}; only the admin can change the parts")
     everything = components(db, offering.subject_id, offering)
@@ -413,8 +415,11 @@ def set_published(db: Session, user: User, offering: ClassOffering, publish: boo
     db.commit()
 
 
-def can_edit(user: User, offering: ClassOffering) -> bool:
-    return user.role == "admin" or (user.role == "teacher" and offering.academic_session.status == "current")
+def can_edit(db: Session, user: User, offering: ClassOffering, what: str = OWN) -> bool:
+    """The admin always. The teacher of the class (or, to correct marks, a head of program with that tick)
+    while the session is current."""
+    return is_admin(user) or (user.role == "teacher" and offering.academic_session.status == "current"
+                              and may(db, user, offering, what))
 
 
 def gradebook(db: Session, user: User, offering: ClassOffering) -> Gradebook:
@@ -425,9 +430,10 @@ def gradebook(db: Session, user: User, offering: ClassOffering) -> Gradebook:
         _, _, parts, _, so_far, grade = student_parts(db, data, u.id)
         rows.append(GradebookRow(student=_student_brief(u), parts=[p.earned for p in parts], so_far=so_far,
                                  grade=grade))
-    return Gradebook(offering=offering_out(offering), parts=header, students=rows, can_edit=can_edit(user, offering),
+    return Gradebook(offering=offering_out(offering), parts=header, students=rows, can_edit=can_edit(db, user, offering, CORRECT),
+                     can_change_parts=can_edit(db, user, offering),
                      session_ended=session_ended(offering), published=is_published(offering),
-                     published_at=offering.grades_published_at, can_publish=session_ended(offering))
+                     published_at=offering.grades_published_at, can_publish=session_ended(offering) and may(db, user, offering))
 
 
 def student_in_class(db: Session, offering: ClassOffering, student_id: int) -> User:
@@ -438,7 +444,7 @@ def student_in_class(db: Session, offering: ClassOffering, student_id: int) -> U
 
 
 def save_marks(db: Session, user: User, offering: ClassOffering, body: MarksIn) -> Gradebook:
-    if not can_edit(user, offering):
+    if not can_edit(db, user, offering, CORRECT):
         raise HTTPException(status.HTTP_403_FORBIDDEN,
                             f"This session is {offering.academic_session.status}; only the admin can change marks")
     part = db.get(GradeComponent, body.component_id)

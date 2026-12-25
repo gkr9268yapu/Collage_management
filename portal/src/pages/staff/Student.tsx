@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { isAdmin, isTeacher, seesMore } from '../../lib/access'
 import { query } from '../../lib/api'
 import { useGet } from '../../lib/data'
 import { dayMonth, fullDate, kindName, num } from '../../lib/format'
@@ -30,7 +31,7 @@ export function StudentPage() {
             <div>
               <h1>{s.full_name}</h1>
               <p className="mute">{s.student_no}, {s.program.code}{s.section && ` section ${s.section.name}`} {!s.is_active && <Tag kind="bad">Account is off</Tag>}</p>
-              {me.role === 'admin' && <Link to={`/students?open=${s.id}`}>Open in Students</Link>}
+              {isAdmin(me) && <Link to={`/students?open=${s.id}`}>Open in Students</Link>}
             </div>
           </div>
           <Facts rows={[['Phone', s.phone], ['Email', s.email], ...(s.private ? privateRows(s.private) : [])]} />
@@ -39,7 +40,7 @@ export function StudentPage() {
               <Filter label="Session" value={academic_session_id ?? ''} onChange={(e) => setSession(e.target.value)}>{sessions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Filter>
             </div>
           )}
-          {!classes.length && <Empty>{me.role === 'teacher' ? 'None of your classes in this session.' : 'No classes in this session.'}</Empty>}
+          {!classes.length && <Empty>{isTeacher(me) && !seesMore(me) ? 'None of your classes in this session.' : 'No classes in this session.'}</Empty>}
           {classes.map((c) => (
             <section key={c.offering.id} className="block">
               <div className="block-head"><h2><Link to={`/classes/${c.offering.id}`}>{c.offering.subject.name}</Link></h2>{!c.enrolled && <Tag kind="grey">Left the class</Tag>}</div>

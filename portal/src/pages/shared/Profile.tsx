@@ -1,10 +1,10 @@
 import { useNavigate } from 'react-router-dom'
 import { useState } from 'react'
+import { roleName } from '../../lib/access'
 import { api, formOf, type ApiError } from '../../lib/api'
 import { fullDate } from '../../lib/format'
 import { useAuth, useMe } from '../../lib/session'
 import type { MeOut } from '../../lib/types'
-import { ROLE } from '../../shell/Shell'
 import { useConfirm, useToast } from '../../ui/feedback'
 import { FormDialog, orNull } from '../../ui/form'
 import { Avatar, Back, Button, FileButton, PageHead } from '../../ui/kit'
@@ -49,7 +49,7 @@ export function ProfilePage() {
           <Avatar person={me} size={104} />
           <div>
             <h2>{me.full_name}</h2>
-            <p className="mute">{ROLE[me.role]}, {me.login_id}</p>
+            <p className="mute">{roleName(me)}, {me.login_id}</p>
             <div className="actions left">
               <FileButton icon="photo" small busy={busy} accept="image/jpeg,image/png,image/webp"
                 onFiles={([f]) => f!.size > 5 * 1024 * 1024 ? toast('The photo can be at most 5 MB.', 'bad') : void change(() => api('/me/photo', { method: 'PUT', form: formOf({ file: f }) }), 'Photo saved')}>
@@ -67,7 +67,7 @@ export function ProfilePage() {
           <div className="block-head"><h2>Contact</h2><Button small icon="edit" onClick={() => setEdit(true)}>Edit</Button></div>
           <Facts rows={[['Phone', me.phone], ['Email', me.email]]} />
         </section>
-        {(s || t) && (
+        {(s || t || me.job_title) && (
           <section className="block">
             <h2>College record</h2>
             {s && <Facts rows={[
@@ -75,6 +75,7 @@ export function ProfilePage() {
               ['Date of birth', s.date_of_birth && fullDate(s.date_of_birth)], ['Guardian', s.guardian_name], ['Guardian phone', s.guardian_phone], ['Address', s.address],
             ]} />}
             {t && <Facts rows={[['Program', t.program?.name], ['Position', t.designation]]} />}
+            {me.job_title && <Facts rows={[['Position', me.job_title]]} />}
             <p className="mute">Something wrong here? The college office can correct it.</p>
           </section>
         )}

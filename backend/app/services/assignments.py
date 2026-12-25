@@ -31,9 +31,10 @@ from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.access import get_offering_for_user
+from app.core.access import OWN, SEE, get_offering_for_user
 from app.core.config import get_settings
 from app.core.database import utcnow
+from app.core.levels import is_admin
 from app.models import (
     Assignment,
     AssignmentQuestion,
@@ -116,21 +117,22 @@ def _error(code: int, message: str) -> HTTPException:
 
 
 # ---------- finding things the user may see ----------
-def get_assignment(db: Session, user: User, assignment_id: int) -> tuple[Assignment, ClassOffering]:
+def get_assignment(db: Session, user: User, assignment_id: int, what: str = OWN) -> tuple[Assignment, ClassOffering]:
     a = db.get(Assignment, assignment_id)
     if a is None:
         raise _error(status.HTTP_404_NOT_FOUND, "Assignment not found")
-    offering = get_offering_for_user(db, user, a.class_offering_id)  # 403 if not your class
+    offering = get_offering_for_user(db, user, a.class_offering_id, what)  # 403 if not your class
     if user.role == "student" and a.published_at is None:
         raise _error(status.HTTP_404_NOT_FOUND, "Assignment not found")  # drafts don't exist for students
     return a, offering
 
 
-def get_submission(db: Session, user: User, submission_id: int) -> tuple[Submission, Assignment, ClassOffering]:
+def get_submission(db: Session, user: User, submission_id: int,
+                   what: str = OWN) -> tuple[Submission, Assignment, ClassOffering]:
     sub = db.get(Submission, submission_id)
     if sub is None:
         raise _error(status.HTTP_404_NOT_FOUND, "Submission not found")
-    a, offering = get_assignment(db, user, sub.assignment_id)
+    a, offering = get_assignment(db, user, sub.assignment_id, what)
     if user.role == "student" and sub.student_id != user.id:
         raise _error(status.HTTP_403_FORBIDDEN, "You can only open your own work")
     return sub, a, offering
@@ -147,7 +149,7 @@ def db_submission_for_reply(db: Session, user: User, submission_id: int) -> Subm
 def require_staff_can_change(user: User, offering: ClassOffering) -> None:
     if user.role == "student":
         raise _error(status.HTTP_403_FORBIDDEN, "You do not have access to this")
-    if user.role == "teacher" and offering.academic_session.status != "current":
+    if not is_admin(user) and offering.academic_session.status != "current":
         raise _error(status.HTTP_403_FORBIDDEN,
                      f"This session is {offering.academic_session.status}; only the admin can change it")
 
@@ -536,12 +538,12 @@ def readable_file(db: Session, user: User, file_id: int) -> tuple[StoredFile, Pa
     f = db.get(StoredFile, file_id)
     if f is None:
         raise _error(status.HTTP_404_NOT_FOUND, "File not found")
-    allowed = user.role == "admin" or f.uploaded_by == user.id
+    allowed = is_admin(user) or f.uploaded_by == user.id
     if not allowed:
         subs = db.scalars(select(Submission).where(Submission.files.any(StoredFile.id == f.id))).all()
         for sub in subs:
             try:
-                a, _ = get_assignment(db, user, sub.assignment_id)
+                a, _ = get_assignment(db, user, sub.assignment_id, SEE)
             except HTTPException:
                 continue
             if user.role == "teacher" or (a.kind == "discussion" and _posted(db, a, user)):

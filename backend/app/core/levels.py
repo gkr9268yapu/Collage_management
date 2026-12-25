@@ -1,0 +1,92 @@
+"""Who may do what: the access levels of the college (Stage 11a).
+
+A person can have several levels. They are read from the database on every request, so a change by the
+founder works at once. The numbers (1.1 ...) are the rules of the college paper.
+
+`users.role` only says which kind of login it is: student, teacher, admin, or staff (everybody else).
+What a person may do comes from the levels, never from the role or from a teacher's title (rule 1.21).
+"""
+from app.models.levels import ProgramHead
+from app.models.users import User
+
+FOUNDER, MANAGEMENT, ADMIN, HEAD, HR = "founder", "management", "admin", "head", "hr"
+# key -> name on the page
+LEVELS: dict[str, str] = {
+    FOUNDER: "Founder", MANAGEMENT: "Management", ADMIN: "Admin", HEAD: "Head of program",
+    "numbers": "Level 1: numbers", "records": "Level 2: student records", "inquiry": "Inquiry department",
+    "admission": "Admission department", "enrollment": "Enrollment department", "reception": "Reception",
+    HR: "HR department",
+}
+RIGHTS = ("see_reports", "see_students", "see_employees", "see_salaries", "see_ratings",
+          "decide_leave", "decide_section", "decide_salaries", "decide_access")
+HEAD_TICKS = ("see", "correct", "teachers", "move")
+
+# What a person in management must have before they can give a level (1.9: nobody gives more than they have).
+_NEEDS = {
+    "numbers": ("see_reports",), "records": ("see_students",), "inquiry": ("see_students",),
+    "admission": ("see_students",), "enrollment": ("see_students",), "reception": ("see_students",),
+    HR: ("see_employees", "see_salaries"),
+}
+_RIGHT_NAME = {"see_reports": "reports", "see_students": "student records", "see_employees": "employees",
+               "see_salaries": "salaries"}
+
+
+def is_founder(user: User) -> bool:
+    return FOUNDER in user.levels
+
+
+def is_admin(user: User) -> bool:
+    return ADMIN in user.levels
+
+
+def rights_of(user: User) -> frozenset[str]:
+    """The ticks of a person in management. The founder has them all (1.2)."""
+    if FOUNDER in user.levels:
+        return frozenset(RIGHTS)
+    return frozenset(r.right_key for r in user.right_rows) if MANAGEMENT in user.levels else frozenset()
+
+
+def head_of(user: User) -> ProgramHead | None:
+    """The program this teacher is head of. A title alone is not enough (1.21): the founder must give the level."""
+    return user.head_row if user.role == "teacher" and HEAD in user.levels else None
+
+
+def may_manage_access(user: User) -> bool:
+    """The page People and access: the founder, or management with this tick (1.2, 1.5)."""
+    return "decide_access" in rights_of(user)
+
+
+def why_not_give(actor: User, level: str) -> str | None:
+    """None if `actor` may give and take away this level, or the reason why not (1.9)."""
+    if is_founder(actor):
+        return None
+    if level in (FOUNDER, MANAGEMENT, HEAD):
+        return "Only the founder gives this level"
+    if level == ADMIN:
+        return None if is_admin(actor) else "You can’t give this level, because you are not an admin"
+    missing = [r for r in _NEEDS[level] if r not in rights_of(actor)]
+    return f"You can’t give this level, because you can’t see {_RIGHT_NAME[missing[0]]}" if missing else None
+
+
+def why_not_handle(actor: User, target: User) -> str | None:
+    """May `actor` give this person a new password, or turn the login off and on? None = yes.
+    Without this check an admin could give the founder a new password and then log in as the founder."""
+    theirs = target.levels
+    if FOUNDER in theirs:
+        given = next(r for r in target.level_rows if r.level == FOUNDER)
+        if actor.id == target.id or (is_founder(actor) and given.given_by == actor.id):
+            return None
+        return "Only the founder who gave this person the level Founder can do this"  # 1.11, 1.24
+    if is_founder(actor):
+        return None
+    if MANAGEMENT in theirs:
+        return "Only the founder can do this for a person in management"
+    if target.role in ("student", "teacher"):  # the admin's work (1.20)
+        if is_admin(actor) and theirs <= {ADMIN, HEAD}:
+            return None
+        return "This person has more access than you. Ask the founder" if is_admin(actor) else "Only the admin can do this"
+    if is_admin(actor) and theirs == {ADMIN}:
+        return None
+    if not may_manage_access(actor):
+        return "Only the founder or management can do this for this person"
+    return next((why for why in (why_not_give(actor, x) for x in sorted(theirs)) if why), None)

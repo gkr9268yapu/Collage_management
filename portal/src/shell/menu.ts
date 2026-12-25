@@ -1,0 +1,20 @@
+/** The links of the side menu (teachers and everybody who works at the college). Which ones: pagesOf(). */
+import type { Page } from '../lib/access'
+import type { IconName } from '../ui/icons'
+
+export interface Item { to: string; icon: IconName; label: string; on?: RegExp }
+export const CHAT = /\/chat/
+const ITEMS: Record<Page, Item> = {
+  home: { to: '/', icon: 'home', label: 'Home', on: /^\/$/ },
+  students: { to: '/students', icon: 'cap', label: 'Students' },
+  teachers: { to: '/teachers', icon: 'users', label: 'Teachers' },
+  courses: { to: '/courses', icon: 'book', label: 'Courses', on: /^\/courses|^\/classes\/\d+$|^\/students/ },
+  attendance: { to: '/attendance', icon: 'check', label: 'Attendance', on: /\/attendance/ },
+  work: { to: '/work', icon: 'doc', label: 'Assignments', on: /\/work/ },
+  grades: { to: '/grades', icon: 'chart', label: 'Gradebook', on: /\/grades/ },
+  chats: { to: '/chats', icon: 'chat', label: 'Announcements', on: CHAT },
+  access: { to: '/access', icon: 'key', label: 'People and access' },
+}
+export const menuLabel = (page: Page, admin: boolean) => (page === 'grades' && admin ? 'Grades' : ITEMS[page].label)
+/** With a page Students of its own, a student belongs to that link and not to Courses. */
+export const menuItem = (page: Page, admin: boolean): Item => ({ ...ITEMS[page], label: menuLabel(page, admin), ...(page === 'courses' && admin && { on: /^\/courses|^\/classes\/\d+$/ }) })

@@ -7,22 +7,26 @@
   (student2) must never get class it_n's data, its assignments, submissions, files or students.
 
 Who:  public = no login · any = any logged-in user · admin · staff = admin or teacher ·
-      student
+      student · access = the founder, or management with this right
 Scope (what the ids in the path belong to, for the "other person" test):
       class = class it_n · work = an assignment of it_n · sub = student1's DQ answer in it_n ·
       file = a file of that answer · reply = student1's reply · person = student1 ·
       message = student1's chat message in it_n · poll = a poll in it_n's chat ·
-      resource = a link in it_n's Resources · None
+      resource = a link in it_n's Resources · teachers = the teachers of class it_n · None
+
+Part 5 asks every address again with every access level of Stage 11a.
 """
 from datetime import date, datetime
 
 import pytest
 
 from app.core.config import get_settings
+from app.core.levels import RIGHTS
 from app.main import app
+from app.models import ManagementRight, ProgramHead, UserLevel
 from app.services import assignments as assignment_svc
 from app.services import attendance as attendance_svc
-from tests.conftest import auth
+from tests.conftest import PASSWORD, auth, make_user
 
 API = "/api/v1"
 
@@ -116,6 +120,18 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("POST", "/offerings/{offering_id}/resources"): ("staff", "class"),
     ("PUT", "/resources/{resource_id}"): ("staff", "resource"),
     ("DELETE", "/resources/{resource_id}"): ("staff", "resource"),
+    # ---- choosing the teachers of a class (head of program, admin) ----
+    ("GET", "/offerings/{offering_id}/teacher-choices"): ("staff", "teachers"),
+    ("POST", "/offerings/{offering_id}/teachers"): ("staff", "teachers"),
+    ("DELETE", "/offerings/{offering_id}/teachers/{teacher_id}"): ("staff", "teachers"),
+    # ---- people and access (founder, or management with this right) ----
+    ("GET", "/access"): ("access", None),
+    ("POST", "/access/people"): ("access", None),
+    ("PUT", "/access/people/{user_id}"): ("access", None),
+    ("PUT", "/access/people/{user_id}/levels"): ("access", None),
+    ("POST", "/access/people/{user_id}/reset-password"): ("access", None),
+    ("PATCH", "/access/people/{user_id}/active"): ("access", None),
+    ("PUT", "/access/answers"): ("access", None),
     # ---- admin ----
     **{(m, p): ("admin", None) for m, p in [
         ("GET", "/admin/academic-sessions"), ("POST", "/admin/academic-sessions"),
@@ -161,6 +177,7 @@ ALLOWED_ROLES = {
     "staff": {"admin", "teacher"},
     "student": {"student"},
     "teacher": {"teacher"},
+    "access": set(),
 }
 ALL_IDS = ["offering_id", "assignment_id", "submission_id", "reply_id", "file_id", "student_id", "session_id",
            "user_id", "program_id", "section_id", "subject_id", "teacher_id", "message_id", "poll_id",
@@ -237,7 +254,7 @@ def records(client, db, world, admin_headers, monkeypatch, tmp_path):
         "offering_id": world.it_n.id, "assignment_id": dq["id"], "submission_id": sub["id"],
         "file_id": sub["files"][0]["id"], "reply_id": reply["id"], "student_id": world.student1.id,
         "component_id": parts["parts"][1]["id"], "message_id": message["id"], "poll_id": poll["id"],
-        "option_id": poll["options"][0]["id"],
+        "option_id": poll["options"][0]["id"], "teacher_id": world.teacher1.id,
     }
 
 
@@ -267,6 +284,8 @@ def body_for(method: str, path: str, r: dict, world) -> dict:
         return {"data": {"title": "x", "url": "https://example.com"}}
     if path == "/resources/{resource_id}" and method == "PUT":
         return {"json": {"title": "x"}}
+    if path.endswith("/teachers") and method == "POST":
+        return {"json": {"teacher_id": world.teacher1.id}}
     if path.endswith("/polls"):
         return {"json": {"question": "Ok?", "options": ["Yes", "No"]}}
     if path.endswith("/messages/read"):
@@ -293,7 +312,7 @@ def test_other_people_never_get_class_data(client, world, records, method, path,
         assert r.status_code in (403, 404), f"{login[0]} {method} {path}: {r.status_code} {r.text}"
 
 
-READS = sorted((p, who) for (m, p), (who, scope) in TABLE.items() if scope and m == "GET")
+READS = sorted((p, who) for (m, p), (who, scope) in TABLE.items() if scope not in (None, "teachers") and m == "GET")
 
 
 @pytest.mark.parametrize(("path", "who"), READS)
@@ -306,3 +325,77 @@ def test_the_right_people_do_get_it(client, world, records, path, who):
             continue
         r = client.get(fill(path, records), headers=auth(client, *login))
         assert r.status_code == 200, f"{login[0]} GET {path}: {r.status_code} {r.text}"
+
+
+# ---------- 5. every address with every access level (Stage 11a) ----------
+def ask(client, headers, records, world, method, path):
+    """Somebody who is let in may still hear 404 "no mark to remove"; that is not a closed door."""
+    ids = {**dict.fromkeys(ALL_IDS, world.it_n.id), **records}
+    return client.request(method, fill(path, ids), headers=headers, **body_for(method, path, records, world))
+
+
+def web_headers(client, login_id):
+    r = client.post(f"{API}/auth/web/login", json={"login_id": login_id, "password": PASSWORD})
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+# what everybody who is logged in may ask; none of it shows a class or another person
+FOR_EVERYBODY = {k for k, (who, scope) in TABLE.items() if who == "any" and scope is None}
+OFFICE = ["none", "founder", "management", "access", "numbers", "records", "inquiry", "admission", "enrollment",
+          "reception", "hr"]
+
+
+@pytest.mark.parametrize("level", OFFICE)
+def test_every_address_with_every_level(client, db, world, records, level):
+    """A person of the office reaches no class, no student and no page of the admin. Only the founder, and
+    management with the right "access", reach People and access."""
+    levels = {"none": (), "access": ("management",)}.get(level, (level,))
+    user = make_user(db, "staff", "X1", levels=levels)
+    if level in ("access", "management"):
+        db.add_all(ManagementRight(user_id=user.id, right_key=r) for r in RIGHTS
+                   if level == "access" or r != "decide_access")
+        db.commit()
+    headers, wrong = web_headers(client, "X1"), []
+    for (method, path), (who, scope) in TABLE.items():
+        if who == "public" or path == "/me/password" or (method, path) == ("PUT", "/access/people/{user_id}/levels"):
+            continue
+        status = ask(client, headers, records, world, method, path).status_code
+        if (method, path) in FOR_EVERYBODY or (who == "access" and level in ("founder", "access")):
+            if status in (401, 403) and not (level == "access" and who == "access" and method != "GET"):
+                wrong.append((method, path, status, "should be open"))
+        elif status not in (403, 404):
+            wrong.append((method, path, status, "should be closed"))
+    assert not wrong
+
+
+SEES = {(m, p) for (m, p), (who, scope) in TABLE.items()
+        if m == "GET" and who in ("any", "staff") and scope in ("class", "work", "sub", "person", "file")
+        and "messages" not in p}
+CORRECTS = {("PUT", "/offerings/{offering_id}/attendance/day"), ("PUT", "/offerings/{offering_id}/grades"),
+            ("PUT", "/submissions/{submission_id}/grade"),
+            ("PUT", "/assignments/{assignment_id}/students/{student_id}/grade"),
+            ("DELETE", "/assignments/{assignment_id}/students/{student_id}/grade")}
+CHOOSES = {k for k, (_, scope) in TABLE.items() if scope == "teachers"}
+TICKS = {"nothing": set(), "see": SEES, "correct": SEES | CORRECTS, "teachers": SEES | CHOOSES, "move": SEES}
+
+
+@pytest.mark.parametrize("tick", TICKS)
+@pytest.mark.parametrize("program", ["bit", "mba"])
+def test_every_address_for_a_head_of_program(client, db, world, records, tick, program):
+    """teacher2 does not teach it_n. As the head of its program (BIT) they reach exactly what was ticked, never
+    the class chat; as the head of another program (MBA) nothing at all."""
+    world.teacher2.level_rows.append(UserLevel(level="head"))
+    world.teacher2.head_row = ProgramHead(
+        program_id=getattr(world, program).id, may_see=tick != "nothing", may_correct=tick == "correct",
+        may_teachers=tick == "teachers", may_move=tick == "move")
+    db.commit()
+    headers, wrong = auth(client, "T002", "teacher"), []
+    open_to_them = TICKS[tick] if program == "bit" else set()
+    for (method, path), (who, scope) in sorted(TABLE.items()):
+        if who not in ("any", "staff") or scope is None:
+            continue
+        r = ask(client, headers, records, world, method, path)
+        let_in = r.status_code not in (403, 404) or "no outside-app mark" in r.text
+        if ((method, path) in open_to_them) != let_in:
+            wrong.append((method, path, r.status_code))
+    assert not wrong

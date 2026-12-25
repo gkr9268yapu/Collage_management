@@ -11,11 +11,10 @@ from app.models import (
     Enrollment,
     StudentProfile,
     Subject,
-    TeacherAssignment,
-    User,
 )
 from app.schemas.academics import OfferingIn, OfferingOut, TeacherAssignIn, TimetableResultOut, offering_out
 from app.schemas.people import EnrollIdsIn, EnrollImportResult, EnrollmentOut, EnrollResult
+from app.services import class_teachers
 from app.services import enrollments as svc
 from app.services.timetable import import_timetable
 from app.services.table_import import MAX_IMPORT_BYTES, read_table
@@ -100,26 +99,13 @@ def import_timetable_csv(file: UploadFile = File(...), preview: bool = Query(Fal
 @router.post("/offerings/{offering_id}/teachers", response_model=OfferingOut, status_code=201)
 def assign_teacher(offering_id: int, body: TeacherAssignIn, db: Session = Depends(get_db)):
     offering = _get_offering(db, offering_id)
-    teacher = db.get(User, body.teacher_id)
-    if teacher is None or teacher.role != "teacher":
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Teacher not found")
-    if not teacher.is_active:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Teacher account is deactivated")
-    db.add(TeacherAssignment(class_offering_id=offering.id, teacher_id=teacher.id))
-    commit_or_409(db, "Teacher is already assigned to this class")
-    db.refresh(offering)
-    return offering_out(offering)
+    return offering_out(class_teachers.add(db, offering, body.teacher_id))
 
 
 @router.delete("/offerings/{offering_id}/teachers/{teacher_id}", status_code=NO_CONTENT)
 def unassign_teacher(offering_id: int, teacher_id: int, db: Session = Depends(get_db)):
     _get_offering(db, offering_id)
-    result = db.execute(delete(TeacherAssignment).where(
-        TeacherAssignment.class_offering_id == offering_id, TeacherAssignment.teacher_id == teacher_id
-    ))
-    if result.rowcount == 0:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Teacher is not assigned to this class")
-    db.commit()
+    class_teachers.remove(db, offering_id, teacher_id)
     return Response(status_code=NO_CONTENT)
 
 

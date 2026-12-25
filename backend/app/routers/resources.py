@@ -2,7 +2,7 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app.core.access import get_offering_for_user
+from app.core.access import SEE, get_offering_for_user
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_role
 from app.models import User
@@ -16,7 +16,7 @@ staff = require_role("admin", "teacher")
 
 @router.get("/offerings/{offering_id}/resources", response_model=ResourcesOut)
 def class_resources(offering_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return svc.resources_of(db, user, get_offering_for_user(db, user, offering_id))
+    return svc.resources_of(db, user, get_offering_for_user(db, user, offering_id, SEE))
 
 
 @router.post("/offerings/{offering_id}/resources", response_model=ResourceOut, status_code=201)

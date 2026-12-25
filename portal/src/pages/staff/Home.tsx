@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { givesAccess, roleName } from '../../lib/access'
 import { useGet } from '../../lib/data'
 import { ago, isoDay, kindName, longDay, many, when } from '../../lib/format'
 import { useMe } from '../../lib/session'
@@ -11,7 +12,7 @@ import { keyOf } from '../../lib/data'
 
 export function HomePage() {
   const me = useMe()
-  const admin = me.role === 'admin'
+  const admin = me.role === 'admin' // a teacher with the level Admin starts with their own classes
   const { sessions } = useSessions()
   const current = sessions.find((s) => s.status === 'current')
   const week = current && weekOf(current)
@@ -59,6 +60,25 @@ export function HomePage() {
           </div>
         )}
       </Load>
+    </>
+  )
+}
+
+/** Somebody of the office (founder, management, HR, ...). Their own pages come with the next stages. */
+export function OfficeHomePage() {
+  const me = useMe()
+  return (
+    <>
+      <PageHead title={longDay(isoDay(new Date()))} sub={`Welcome, ${me.full_name}`} />
+      {givesAccess(me) ? (
+        <section className="block">
+          <h2>People and access</h2>
+          <p>Add the people who work at the college, and choose what each of them may see and change.</p>
+          <p className="office-link"><LinkButton kind="main" icon="key" to="/access">Open People and access</LinkButton></p>
+          <p className="mute">Reports, requests and the other pages for your work come with the next stages.</p>
+        </section>
+      ) : me.levels.length ? <Empty>Your login works. The pages for {roleName(me)} come with the next stages.</Empty>
+        : <Empty>Your login works, but you have no access yet. Ask the founder to choose what you may do.</Empty>}
     </>
   )
 }

@@ -22,6 +22,11 @@ All commands are run in PowerShell from this `backend` folder.
    ```powershell
    .\.venv\Scripts\python.exe -m scripts.create_admin
    ```
+6. **Create the first founder** (Stage 11a). The founder gives everybody else their access, on the website page
+   *People and access*. You can make a new login, or make the admin the founder too:
+   ```powershell
+   .\.venv\Scripts\python.exe -m scripts.create_founder
+   ```
 
 **Forgot a password?** (sets a new one for any account, e.g. the admin):
 ```powershell

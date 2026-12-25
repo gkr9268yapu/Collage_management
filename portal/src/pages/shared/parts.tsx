@@ -61,7 +61,7 @@ export function Marks({ r, max }: { r: Result; max: number }) {
 }
 
 /** The answers of a DQ with their replies. */
-export function Discussion({ assignment }: { assignment: AssignmentOut }) {
+export function Discussion({ assignment, readOnly }: { assignment: AssignmentOut; readOnly?: boolean }) {
   const me = useMe()
   const q = useGet<SubmissionOut[]>(`/assignments/${assignment.id}/discussion`, { every: 30_000 })
   return (
@@ -77,7 +77,7 @@ export function Discussion({ assignment }: { assignment: AssignmentOut }) {
                 </div>
                 <RichView text={p.answer_text} format={p.answer_format} />
                 <FileList files={p.files} />
-                <Replies post={p} assignment={assignment} />
+                <Replies post={p} assignment={assignment} readOnly={readOnly} />
               </li>
             ))}
           </ol>
@@ -87,7 +87,7 @@ export function Discussion({ assignment }: { assignment: AssignmentOut }) {
   )
 }
 
-function Replies({ post, assignment }: { post: SubmissionOut; assignment: AssignmentOut }) {
+function Replies({ post, assignment, readOnly }: { post: SubmissionOut; assignment: AssignmentOut; readOnly?: boolean }) {
   const me = useMe()
   const confirm = useConfirm()
   const [writing, setWriting] = useState(false)
@@ -95,7 +95,7 @@ function Replies({ post, assignment }: { post: SubmissionOut; assignment: Assign
   const again = [`/assignments/${assignment.id}`]
   const send = useSave(() => api(`/submissions/${post.id}/replies`, { json: { body: text.trim() } }), { again, then: () => { setText(''); setWriting(false) } })
   const remove = useSave((r: ReplyOut) => api(`/replies/${r.id}`, { method: 'DELETE' }), { again, done: 'Reply removed' })
-  const canReply = me.role !== 'student' || assignment.open
+  const canReply = !readOnly && (me.role !== 'student' || assignment.open)
   return (
     <div className="replies">
       {post.replies.map((r) => (
@@ -105,7 +105,7 @@ function Replies({ post, assignment }: { post: SubmissionOut; assignment: Assign
             <b>{r.author.full_name}</b> <small>{r.author.role !== 'student' && `${r.author.role}, `}{ago(r.created_at)}</small>
             <p className="pre">{r.body}</p>
           </div>
-          {(r.author.id === me.id || me.role !== 'student') && (
+          {!readOnly && (r.author.id === me.id || me.role !== 'student') && (
             <Button small kind="quiet" onClick={async () => { if (await confirm({ title: 'Remove this reply?', text: r.body.slice(0, 200), yes: 'Remove', danger: true })) remove.mutate(r) }}>Remove</Button>
           )}
         </div>

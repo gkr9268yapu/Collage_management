@@ -1,0 +1,39 @@
+/** What the logged-in person may do. Only for menus and buttons: the server checks every request by itself. */
+import type { MeOut, OfferingOut } from './types'
+
+export const isAdmin = (me: MeOut) => me.levels.includes('admin')
+export const isTeacher = (me: MeOut) => me.role === 'teacher'
+/** The page People and access: the founder, or management with this tick. */
+export const givesAccess = (me: MeOut) => me.rights.includes('decide_access')
+/** A teacher who may open more classes than the ones they teach. */
+export const seesMore = (me: MeOut) => isTeacher(me) && (isAdmin(me) || !!me.head?.may.length)
+/** Added to a list's address: show also the classes of my other levels, not only the ones I teach. */
+export const everything = (me: MeOut) => (seesMore(me) ? 'true' : '')
+
+const teaches = (me: MeOut, o: OfferingOut) => o.teachers.some((t) => t.id === me.id)
+/** Add work, publish and write to the class: its teachers and the admin. */
+export const mayRun = (me: MeOut, o: OfferingOut) => isAdmin(me) || teaches(me, o)
+/** What the founder ticked for a head of program, in the classes of that program. */
+const ticked = (me: MeOut, o: OfferingOut, tick: 'correct' | 'teachers') => me.head?.program.id === o.program.id && me.head.may.includes(tick)
+export const mayCorrect = (me: MeOut, o: OfferingOut) => mayRun(me, o) || ticked(me, o, 'correct')
+export const mayChooseTeachers = (me: MeOut, o: OfferingOut) => isAdmin(me) || (ticked(me, o, 'teachers') && o.academic_session.status !== 'completed')
+
+export const SHORT: Record<string, string> = {
+  founder: 'Founder', management: 'Management', admin: 'Admin', head: 'Head of program', numbers: 'Level 1', records: 'Level 2',
+  inquiry: 'Inquiry', admission: 'Admission', enrollment: 'Enrollment', reception: 'Reception', hr: 'HR',
+}
+/** "Teacher, head of BIT", "Founder, Admin", "Student": below the name on top of every page. */
+export function roleName(me: MeOut): string {
+  if (me.role === 'student') return 'Student'
+  const names = me.levels.map((x) => (x === 'head' && me.head ? `Head of ${me.head.program.code}` : (SHORT[x] ?? x)))
+  return [...(isTeacher(me) ? ['Teacher'] : []), ...names].join(', ') || me.job_title || 'No access yet'
+}
+
+type Shape = Pick<MeOut, 'role' | 'levels' | 'rights'>
+export type Page = 'home' | 'students' | 'teachers' | 'courses' | 'attendance' | 'work' | 'grades' | 'chats' | 'access'
+/** The pages in the side menu. More come with the next stages; a page that isn't built is not promised here. */
+export function pagesOf({ role, levels, rights }: Shape): Page[] {
+  const classes: Page[] = levels.includes('admin') ? ['students', 'teachers', 'courses', 'attendance', 'work', 'grades', 'chats']
+    : role === 'teacher' ? ['attendance', 'work', 'courses', 'grades', 'chats'] : []
+  return ['home', ...classes, ...(levels.includes('founder') || (levels.includes('management') && rights.includes('decide_access')) ? ['access' as Page] : [])]
+}

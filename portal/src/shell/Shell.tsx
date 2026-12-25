@@ -4,47 +4,26 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useBrand } from '../lib/brand'
 import { api, query, type ApiError } from '../lib/api'
 import { keyOf, useGet } from '../lib/data'
+import { everything, isAdmin, isTeacher, pagesOf, roleName } from '../lib/access'
 import { useAuth, useMe } from '../lib/session'
 import { setLook, useDark } from '../lib/theme'
-import type { ChatOut, NotificationsOut, SearchOut, UnreadOut } from '../lib/types'
+import type { ChatOut, MeOut, NotificationsOut, SearchOut, UnreadOut } from '../lib/types'
 import { useToast } from '../ui/feedback'
-import { Icon, type IconName } from '../ui/icons'
+import { Icon } from '../ui/icons'
 import { Avatar, IconButton, useSettled } from '../ui/kit'
 import { hitLink, KIND_NAME } from '../pages/shared/Search'
 import { NotificationRows } from '../pages/shared/Notifications'
+import { CHAT, menuItem, type Item } from './menu'
 
-type Item = { to: string; icon: IconName; label: string; on?: RegExp }
-const CHAT = /\/chat/
-export const MENUS: Record<string, Item[]> = {
-  student: [
-    { to: '/', icon: 'home', label: 'Home', on: /^\/$|^\/classes\/\d+$/ },
-    { to: '/attendance', icon: 'check', label: 'Attendance', on: /\/attendance/ },
-    { to: '/work', icon: 'doc', label: 'Work', on: /^\/work/ },
-    { to: '/grades', icon: 'chart', label: 'Grades', on: /\/grades/ },
-    { to: '/chats', icon: 'chat', label: 'Chats', on: CHAT },
-    { to: '/history', icon: 'history', label: 'History' },
-    { to: '/teachers', icon: 'users', label: 'Teachers' },
-  ],
-  teacher: [
-    { to: '/', icon: 'home', label: 'Home', on: /^\/$/ },
-    { to: '/attendance', icon: 'check', label: 'Attendance', on: /\/attendance/ },
-    { to: '/work', icon: 'doc', label: 'Assignments', on: /\/work/ },
-    { to: '/courses', icon: 'book', label: 'Courses', on: /^\/courses|^\/classes\/\d+$|^\/students/ },
-    { to: '/grades', icon: 'chart', label: 'Gradebook', on: /\/grades/ },
-    { to: '/chats', icon: 'chat', label: 'Announcements', on: CHAT },
-  ],
-  admin: [
-    { to: '/', icon: 'home', label: 'Home', on: /^\/$/ },
-    { to: '/students', icon: 'cap', label: 'Students' },
-    { to: '/teachers', icon: 'users', label: 'Teachers' },
-    { to: '/courses', icon: 'book', label: 'Courses', on: /^\/courses|^\/classes\/\d+$/ },
-    { to: '/attendance', icon: 'check', label: 'Attendance', on: /\/attendance/ },
-    { to: '/work', icon: 'doc', label: 'Assignments', on: /\/work/ },
-    { to: '/grades', icon: 'chart', label: 'Grades', on: /\/grades/ },
-    { to: '/chats', icon: 'chat', label: 'Announcements', on: CHAT },
-  ],
-}
-export const ROLE: Record<string, string> = { student: 'Student', teacher: 'Teacher', admin: 'Admin' }
+const STUDENT: Item[] = [
+  { to: '/', icon: 'home', label: 'Home', on: /^\/$|^\/classes\/\d+$/ },
+  { to: '/attendance', icon: 'check', label: 'Attendance', on: /\/attendance/ },
+  { to: '/work', icon: 'doc', label: 'Work', on: /^\/work/ },
+  { to: '/grades', icon: 'chart', label: 'Grades', on: /\/grades/ },
+  { to: '/chats', icon: 'chat', label: 'Chats', on: CHAT },
+  { to: '/history', icon: 'history', label: 'History' },
+  { to: '/teachers', icon: 'users', label: 'Teachers' },
+]
 
 export function Logo({ height = 34, light, paper }: { height?: number; light?: boolean; paper?: boolean }) {
   const b = useBrand()
@@ -59,16 +38,18 @@ export function Shell() {
   const { pathname } = useLocation()
   const [menu, setMenu] = useState(false)
   const main = useRef<HTMLElement>(null)
-  const { data: chats } = useGet<ChatOut[]>('/announcements', { every: 60_000 })
+  const works = me.role === 'student' || isTeacher(me) || isAdmin(me) // has classes
+  const { data: chats } = useGet<ChatOut[]>(works ? '/announcements' : null, { every: 60_000 })
   const unread = chats?.reduce((n, c) => n + c.unread, 0) ?? 0
   const student = me.role === 'student'
+  useFreshMe()
 
   useEffect(() => {
     setMenu(false)
     window.scrollTo(0, 0)
   }, [pathname])
 
-  const links = MENUS[me.role]!.map((m) => {
+  const links = (student ? STUDENT : pagesOf(me).map((x) => menuItem(x, isAdmin(me)))).map((m) => {
     const on = m.on ? m.on.test(pathname) : pathname.startsWith(m.to)
     return (
       <Link key={m.to} to={m.to} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined}>
@@ -109,7 +90,7 @@ export function Shell() {
           <Logo />
           <span>Portal</span>
         </Link>
-        <TopSearch />
+        {works ? <TopSearch /> : <div className="find" />}
         <LookButton />
         <Bell />
         <Account />
@@ -138,11 +119,16 @@ function useAway(open: boolean, close: () => void) {
   return ref
 }
 
-const SEARCH_HINT: Record<string, string> = {
-  student: 'Search subjects and work',
-  teacher: 'Search students, subjects, assignments',
-  admin: 'Search students, teachers, subjects',
+/** The founder can change what I may do at any moment: then the menu changes too, without a new login. */
+function useFreshMe() {
+  const { setUser } = useAuth()
+  const { data } = useGet<MeOut>('/me', { every: 60_000 })
+  useEffect(() => {
+    if (data) setUser(data)
+  }, [data, setUser])
 }
+
+const searchHint = (me: MeOut) => me.role === 'student' ? 'Search subjects and work' : isAdmin(me) ? 'Search students, teachers, subjects' : 'Search students, subjects, assignments'
 
 function TopSearch() {
   const me = useMe()
@@ -150,7 +136,7 @@ function TopSearch() {
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
   const settled = useSettled(text.trim())
-  const { data } = useGet<SearchOut>(open && settled.length > 1 ? `/search${query({ q: settled })}` : null, { keep: true })
+  const { data } = useGet<SearchOut>(open && settled.length > 1 ? `/search${query({ q: settled, everything: everything(me) })}` : null, { keep: true })
   const ref = useAway(open, () => setOpen(false))
   const leave = () => {
     setOpen(false)
@@ -160,14 +146,14 @@ function TopSearch() {
     <div className="find" ref={ref}>
       <form role="search" onSubmit={(e) => { e.preventDefault(); if (text.trim().length > 1) { go(`/search${query({ q: text.trim() })}`); leave() } }}>
         <Icon name="search" />
-        <input type="search" aria-label={SEARCH_HINT[me.role]} placeholder={SEARCH_HINT[me.role]} value={text}
+        <input type="search" aria-label={searchHint(me)} placeholder={searchHint(me)} value={text}
           onFocus={() => setOpen(true)} onChange={(e) => { setText(e.target.value); setOpen(true) }} />
       </form>
       {open && settled.length > 1 && data && (
         <div className="pop hits">
           {data.hits.length === 0 && <p className="mute pad">Nothing found for “{data.query}”.</p>}
           {data.hits.slice(0, 8).map((h) => (
-            <Link key={h.kind + h.id} to={hitLink(h, me.role)} onClick={leave}>
+            <Link key={h.kind + h.id} to={hitLink(h, isAdmin(me))} onClick={leave}>
               <div><b>{h.title}</b><small>{h.subtitle}</small></div>
               <small>{KIND_NAME[h.kind]}</small>
             </Link>
@@ -226,7 +212,7 @@ function Account() {
     <div className="account" ref={ref}>
       <button type="button" className="who" aria-expanded={open} aria-label={`${me.full_name}, my account`} onClick={() => setOpen(!open)}>
         <Avatar person={me} size={40} />
-        <span><b>{me.full_name}</b><small>{ROLE[me.role]}</small></span>
+        <span><b>{me.full_name}</b><small>{roleName(me)}</small></span>
         <Icon name="down" size={18} />
       </button>
       {open && (

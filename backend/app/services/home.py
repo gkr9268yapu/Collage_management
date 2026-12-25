@@ -6,14 +6,14 @@
   today's attendance is taken.
 - Admin: the same for every class (how many taken, and the ones not taken yet), plus work due in the
   next 7 days across all classes.
-Every list starts from access.visible_offerings_stmt, so nobody sees a class that isn't theirs.
+Every list starts from access.my_offerings_stmt, so nobody sees a class that isn't theirs.
 """
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.core.access import visible_offerings_stmt
+from app.core.access import my_offerings_stmt
 from app.models import AcademicSession, Assignment, AttendanceSheet, ClassOffering, Submission, User
 from app.schemas.home import HomeOut, TodayClassOut, UpcomingWorkOut
 from app.services.calendar import not_a_class_day
@@ -30,7 +30,7 @@ def _work_out(a: Assignment, offering: ClassOffering, now: datetime) -> Upcoming
 
 
 def _current_offerings(user: User):
-    return visible_offerings_stmt(user).where(AcademicSession.status == "current")
+    return my_offerings_stmt(user).where(AcademicSession.status == "current")
 
 
 def student_work(db: Session, user: User, now: datetime) -> list[UpcomingWorkOut]:

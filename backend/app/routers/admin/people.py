@@ -26,7 +26,6 @@ from app.schemas.people import (
     WaitingUser,
 )
 from app.services import people as svc
-from app.services.notify import forget_all_devices
 from app.services.table_import import MAX_IMPORT_BYTES
 
 router = APIRouter()
@@ -161,26 +160,25 @@ def delete_student(user_id: int, db: Session = Depends(get_db)):
 # ---------- any user ----------
 @router.get("/users/temporary-passwords", response_model=list[WaitingUser], tags=["admin: users"])
 def who_has_a_temporary_password(role: Literal["teacher", "student"], program_id: int | None = None,
-                                 section_id: int | None = None, db: Session = Depends(get_db)):
+                                 section_id: int | None = None,
+                                 admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Who has not chosen their own password yet (the passwords themselves can't be read back)."""
     return [WaitingUser(id=u.id, login_id=u.login_id, full_name=u.full_name,
                         temporary_password_expires_at=u.temp_password_expires_at)
-            for u in svc.waiting_users(db, role, program_id, section_id)]
+            for u in svc.waiting_users(db, admin, role, program_id, section_id)]
 
 
 @router.post("/users/temporary-passwords", response_model=list[ImportedUser], tags=["admin: users"])
-def make_new_temporary_passwords(body: NewPasswordsIn, db: Session = Depends(get_db)):
+def make_new_temporary_passwords(body: NewPasswordsIn, admin: User = Depends(require_admin),
+                                 db: Session = Depends(get_db)):
     """New temporary passwords for these people; their old ones stop working."""
-    return svc.new_passwords(db, body.user_ids)
+    return svc.new_passwords(db, admin, body.user_ids)
 
 
 @router.post("/users/{user_id}/reset-password", response_model=TemporaryPasswordOut, tags=["admin: users"])
-def reset_password(user_id: int, db: Session = Depends(get_db)):
+def reset_password(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Gives the user a new temporary password and logs them out everywhere."""
-    user = _get_user(db, user_id)
-    temp = svc.give_temp_password(db, user)
-    db.commit()
-    return TemporaryPasswordOut(temporary_password=temp, temporary_password_expires_at=user.temp_password_expires_at)
+    return svc.reset_password(db, admin, _get_user(db, user_id))
 
 
 @router.patch("/users/{user_id}/active", response_model=ActiveIn, tags=["admin: users"])
@@ -188,11 +186,5 @@ def set_active(
     user_id: int, body: ActiveIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)
 ):
     user = _get_user(db, user_id)
-    if user.id == admin.id and not body.is_active:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "You cannot deactivate your own account")
-    user.is_active = body.is_active
-    if not body.is_active:
-        svc.revoke_all_refresh_tokens(db, user.id)
-        forget_all_devices(db, user.id)
-    db.commit()
+    svc.set_active(db, admin, user, body.is_active)
     return ActiveIn(is_active=user.is_active)

@@ -33,8 +33,23 @@ export interface AcademicSessionUpdate {
   class_weekdays?: number[] | null
   holidays?: HolidayIn[] | null
 }
+export interface AccessIn {
+  levels: ('founder' | 'management' | 'admin' | 'head' | 'numbers' | 'records' | 'inquiry' | 'admission' | 'enrollment' | 'reception' | 'hr')[]
+  rights?: ('see_reports' | 'see_students' | 'see_employees' | 'see_salaries' | 'see_ratings' | 'decide_leave' | 'decide_section' | 'decide_salaries' | 'decide_access')[]
+  head?: HeadIn | null
+}
+export interface AccessOut {
+  people: PersonAccess[]
+  levels: LevelOut[]
+  programs: ProgramBrief[]
+  answered_by: string
+  can_choose_answers: boolean
+}
 export interface ActiveIn {
   is_active: boolean
+}
+export interface AnswersIn {
+  answered_by: 'both' | 'management'
 }
 export interface AssignmentIn {
   kind: 'assignment' | 'discussion'
@@ -226,6 +241,7 @@ export interface Gradebook {
   parts: ComponentOut[]
   students: GradebookRow[]
   can_edit: boolean
+  can_change_parts: boolean
   session_ended: boolean
   published: boolean
   published_at: string | null
@@ -236,6 +252,18 @@ export interface GradebookRow {
   parts: (number | null)[]
   so_far: SoFar
   grade: Grade | null
+}
+export interface HeadIn {
+  program_id: number
+  may?: ('see' | 'correct' | 'teachers' | 'move')[]
+}
+export interface HeadInfo {
+  program: ProgramBrief
+  may: string[]
+}
+export interface HeadOut {
+  program: ProgramBrief
+  may: string[]
 }
 export interface HistoryCourse {
   code: string
@@ -322,6 +350,11 @@ export interface LastMessage {
   preview: string
   at: string
 }
+export interface LevelOut {
+  key: string
+  name: string
+  why_not: string | null
+}
 export interface LoginIn {
   login_id: string
   password: string
@@ -363,6 +396,10 @@ export interface MeOut {
   must_change_password: boolean
   student: StudentInfo | null
   teacher: TeacherInfo | null
+  job_title: string | null
+  levels: string[]
+  rights: string[]
+  head: HeadInfo | null
 }
 export interface MessageOut {
   id: number
@@ -423,6 +460,11 @@ export interface MyTeacherOut {
 export interface NewPasswordsIn {
   user_ids: number[]
 }
+export interface NewPersonOut {
+  person: PersonAccess
+  temporary_password: string
+  temporary_password_expires_at: string
+}
 export interface NotificationOut {
   id: number
   kind: string
@@ -478,6 +520,24 @@ export interface PartsOut {
   subject_id: number
   parts: ComponentOut[]
   total_max: number
+}
+export interface PersonAccess {
+  id: number
+  login_id: string
+  full_name: string
+  role: string
+  job_title: string | null
+  is_active: boolean
+  must_change_password: boolean
+  levels: string[]
+  rights: string[]
+  head: HeadOut | null
+  why_not_change: string | null
+  why_not_login: string | null
+}
+export interface PersonIn {
+  full_name: string
+  job_title: string
 }
 export interface PersonOut {
   id: number

@@ -6,12 +6,13 @@ from fastapi import HTTPException, status
 from pydantic import ValidationError
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import utcnow
+from app.core.levels import HEAD_TICKS, LEVELS, RIGHTS, head_of, rights_of, why_not_handle
 from app.core.security import generate_temporary_password, hash_password
 from app.models import Program, RefreshToken, Section, StudentProfile, TeacherProfile, User
-from app.schemas.auth import MeOut, StudentInfo, TeacherInfo
+from app.schemas.auth import HeadInfo, MeOut, StudentInfo, TeacherInfo
 from app.schemas.common import ProgramBrief, SectionBrief
 from app.schemas.people import (
     ImportedUser,
@@ -19,6 +20,7 @@ from app.schemas.people import (
     StudentOut,
     TeacherCreate,
     TeacherOut,
+    TemporaryPasswordOut,
 )
 from app.services import settings as settings_service
 from app.services.notify import forget_all_devices
@@ -56,6 +58,11 @@ def student_out(user: User) -> StudentOut:
 
 def me_out(user: User) -> MeOut:
     me = MeOut.model_validate(user)
+    me.levels = [x for x in LEVELS if x in user.levels]
+    me.rights = [r for r in RIGHTS if r in rights_of(user)]
+    if (head := head_of(user)) is not None:
+        me.head = HeadInfo(program=ProgramBrief.model_validate(head.program),
+                           may=[t for t in HEAD_TICKS if getattr(head, f"may_{t}")])
     if user.student_profile is not None:
         me.student = StudentInfo.model_validate(user.student_profile)
     if user.teacher_profile is not None:
@@ -115,17 +122,17 @@ def temp_password_expired(user: User) -> bool:
             and utcnow() >= user.temp_password_expires_at)
 
 
-def waiting_users(db: Session, role: str, program_id: int | None, section_id: int | None) -> list[User]:
+def waiting_users(db: Session, actor: User, role: str, program_id: int | None, section_id: int | None) -> list[User]:
     """Active people who still have a temporary password."""
     profile = TeacherProfile if role == "teacher" else StudentProfile
     stmt = (select(User).join(profile, profile.user_id == User.id)
             .where(User.role == role, User.is_active.is_(True), User.must_change_password.is_(True))
-            .order_by(User.login_id))
+            .order_by(User.login_id).options(selectinload(User.level_rows)))
     if program_id is not None:
         stmt = stmt.where(profile.program_id == program_id)
     if section_id is not None and role == "student":
         stmt = stmt.where(StudentProfile.section_id == section_id)
-    return list(db.scalars(stmt))
+    return [u for u in db.scalars(stmt) if why_not_handle(actor, u) is None]
 
 
 def give_temp_password(db: Session, user: User) -> str:
@@ -141,13 +148,36 @@ def give_temp_password(db: Session, user: User) -> str:
     return temp
 
 
-def new_passwords(db: Session, user_ids: list[int]) -> list[ImportedUser]:
+def reset_password(db: Session, actor: User, target: User) -> TemporaryPasswordOut:
+    if why := why_not_handle(actor, target):
+        raise _http(status.HTTP_403_FORBIDDEN, why)
+    temp = give_temp_password(db, target)
+    db.commit()
+    return TemporaryPasswordOut(temporary_password=temp, temporary_password_expires_at=target.temp_password_expires_at)
+
+
+def set_active(db: Session, actor: User, target: User, on: bool) -> None:
+    """A login that is off can't log in; nothing is deleted, and it can be turned on again."""
+    if target.id == actor.id and not on:
+        raise _http(status.HTTP_422_UNPROCESSABLE_CONTENT, "You cannot deactivate your own account")
+    if why := why_not_handle(actor, target):
+        raise _http(status.HTTP_403_FORBIDDEN, why)
+    target.is_active = on
+    if not on:
+        revoke_all_refresh_tokens(db, target.id)
+        forget_all_devices(db, target.id)
+    db.commit()
+
+
+def new_passwords(db: Session, actor: User, user_ids: list[int]) -> list[ImportedUser]:
     """New temporary passwords for people who have not chosen their own yet (the old ones can't be
     read back: only a scrambled form is stored). Whoever chose their own is never touched."""
     ids = set(user_ids)
     users = list(db.scalars(
         select(User).where(User.id.in_(ids), User.role.in_(("teacher", "student")), User.is_active.is_(True),
                            User.must_change_password.is_(True)).order_by(User.login_id).with_for_update()))
+    if why := next((w for u in users if (w := why_not_handle(actor, u))), None):
+        raise _http(status.HTTP_403_FORBIDDEN, why)
     if len(users) != len(ids):
         raise _http(status.HTTP_409_CONFLICT,
                     "Someone in this list has chosen their own password meanwhile. Open the list again.")
@@ -246,6 +276,9 @@ def delete_or_deactivate_user(db: Session, user: User) -> str:
     """Delete the user. If they already have records (enrollments, attendance...),
     the database refuses, and we deactivate them instead so no history is lost."""
     user_id = user.id
+    if user.levels:  # deleting would also delete the access, and that can't come back
+        raise _http(status.HTTP_409_CONFLICT,
+                    "This person has an access level. The founder takes it away first, or turn the account off")
     try:
         with db.begin_nested():
             db.execute(delete(User).where(User.id == user_id))

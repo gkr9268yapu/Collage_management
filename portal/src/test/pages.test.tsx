@@ -239,7 +239,7 @@ describe('admin', () => {
   })
   it('adds an extra part to one class, and asks before it removes one with marks', async () => {
     const part = { id: 5, name: 'Class participation', type: 'other', max_marks: 10, typed: true, class_only: true }
-    const book = { offering: CLASS, parts: [{ id: null, name: 'Attendance', type: 'attendance', max_marks: 50, typed: false, class_only: false }, part], students: [{ student: { id: 11, student_no: '1', full_name: 'Asha Rai' }, parts: [null, 8], so_far: { total: 8, max_total: 60 }, grade: null }], can_edit: true, session_ended: false, published: false, published_at: null, can_publish: false }
+    const book = { offering: CLASS, parts: [{ id: null, name: 'Attendance', type: 'attendance', max_marks: 50, typed: false, class_only: false }, part], students: [{ student: { id: 11, student_no: '1', full_name: 'Asha Rai' }, parts: [null, 8], so_far: { total: 8, max_total: 60 }, grade: null }], can_edit: true, can_change_parts: true, session_ended: false, published: false, published_at: null, can_publish: false }
     const sent = serve({ ...routes, 'GET /offerings/7/grades': book, 'PUT /offerings/7/grade-parts': {} })
     open('/classes/7/grades')
     await userEvent.click(await find('button', 'Extra parts'))

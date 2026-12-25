@@ -7,12 +7,15 @@
 | admin   | students, teachers (name, login ID, number, email), subjects, classes                |
 
 Classes always come from access.visible_offerings_stmt, so the permission rules are the same as the
-rest of the app (teachers and students: no planned sessions, only their own classes).
+rest of the app (teachers and students: no planned sessions, only their own classes; a head of program
+also finds the classes of that program, but only with everything=true: the website asks for it, the app
+shows a teacher their own classes).
 """
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.core.access import visible_offerings_stmt
+from app.core.access import SEE, my_offerings_stmt, visible_offerings_stmt
+from app.core.levels import is_admin
 from app.models import (
     AcademicSession,
     Assignment,
@@ -39,8 +42,12 @@ def _class_title(o: ClassOffering) -> str:
     return f"{o.subject.code} · {o.section.name}" if o.section else o.subject.code
 
 
-def _classes(db: Session, user: User, pattern: str) -> list[SearchHit]:
-    stmt = (visible_offerings_stmt(user)
+def _offerings(user: User, everything: bool):
+    return visible_offerings_stmt(user, SEE) if everything else my_offerings_stmt(user)
+
+
+def _classes(db: Session, user: User, pattern: str, everything: bool) -> list[SearchHit]:
+    stmt = (_offerings(user, everything)
             .join(Subject, Subject.id == ClassOffering.subject_id)
             .outerjoin(Section, Section.id == ClassOffering.section_id)
             .where(or_(Subject.code.like(pattern), Subject.name.like(pattern), Section.name.like(pattern)))
@@ -50,8 +57,8 @@ def _classes(db: Session, user: User, pattern: str) -> list[SearchHit]:
             for o in db.scalars(stmt).unique()]
 
 
-def _work(db: Session, user: User, pattern: str) -> list[SearchHit]:
-    offerings = visible_offerings_stmt(user).with_only_columns(ClassOffering.id)
+def _work(db: Session, user: User, pattern: str, everything: bool) -> list[SearchHit]:
+    offerings = _offerings(user, everything).with_only_columns(ClassOffering.id)
     stmt = (select(Assignment, ClassOffering)
             .join(ClassOffering, ClassOffering.id == Assignment.class_offering_id)
             .where(Assignment.class_offering_id.in_(offerings), Assignment.title.like(pattern)))
@@ -73,8 +80,8 @@ def _person_hit(u: User, number: str | None, extra: str | None) -> SearchHit:
     return SearchHit(kind=u.role, id=u.id, title=u.full_name, subtitle=" · ".join(parts))
 
 
-def _my_students(db: Session, teacher: User, pattern: str) -> list[SearchHit]:
-    offerings = visible_offerings_stmt(teacher).with_only_columns(ClassOffering.id)
+def _my_students(db: Session, teacher: User, pattern: str, everything: bool) -> list[SearchHit]:
+    offerings = _offerings(teacher, everything).with_only_columns(ClassOffering.id)
     enrolled = select(Enrollment.student_id).where(
         Enrollment.class_offering_id.in_(offerings), Enrollment.status == "active")
     stmt = (select(User, StudentProfile).join(StudentProfile, StudentProfile.user_id == User.id)
@@ -108,17 +115,17 @@ def _subjects(db: Session, pattern: str) -> list[SearchHit]:
                       program_id=s.program_id) for s in db.scalars(stmt)]
 
 
-def search(db: Session, user: User, q: str) -> SearchOut:
+def search(db: Session, user: User, q: str, everything: bool = False) -> SearchOut:
     q = " ".join(q.split())
     if len(q) < MIN_LENGTH:
         return SearchOut(query=q, hits=[])
     pattern = _like(q)
-    if user.role == "admin":
-        hits = _admin_people(db, pattern) + _subjects(db, pattern) + _classes(db, user, pattern)
+    if user.role == "admin" or (everything and is_admin(user)):
+        hits = _admin_people(db, pattern) + _subjects(db, pattern) + _classes(db, user, pattern, True)
     else:
-        hits = _classes(db, user, pattern) + _work(db, user, pattern)
+        hits = _classes(db, user, pattern, everything) + _work(db, user, pattern, everything)
         if user.role == "teacher":
-            hits += _my_students(db, user, pattern)
+            hits += _my_students(db, user, pattern, everything)
     return SearchOut(query=q, hits=hits)
 
 

@@ -24,6 +24,7 @@ from app.models.assignments import (
 from app.models.grades import ComponentMark, GradeComponent, GradeScale
 from app.models.attendance import AttendanceAudit, AttendanceRecord, AttendanceSheet
 from app.models.base import Base
+from app.models.levels import ManagementRight, ProgramHead, UserLevel
 from app.models.notifications import Notification, NotificationSettings
 from app.models.resources import Resource
 from app.models.users import DeviceToken, RefreshToken, StudentProfile, TeacherProfile, User
@@ -48,6 +49,9 @@ __all__ = [
     "DeviceToken",
     "DiscussionReply",
     "GradeComponent",
+    "ManagementRight",
+    "ProgramHead",
+    "UserLevel",
     "GradeScale",
     "ClassOffering",
     "CollegeInfo",

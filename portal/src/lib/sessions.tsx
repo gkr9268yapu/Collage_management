@@ -1,7 +1,10 @@
 /** Which academic session the pages show: the current one, or an earlier one the user picked. */
 import { createContext, useContext, useState, type ReactNode } from 'react'
+import { everything } from './access'
+import { query } from './api'
 import { useGet } from './data'
 import { day, isoDay, toDay } from './format'
+import { useMe } from './session'
 import type { AcademicSessionOut } from './types'
 
 interface Choice {
@@ -15,7 +18,7 @@ export const useSessions = () => useContext(Context)
 
 export function SessionsProvider({ children }: { children: ReactNode }) {
   const [id, choose] = useState<number | null>(null)
-  const { data = [] } = useGet<AcademicSessionOut[]>('/academic-sessions')
+  const { data = [] } = useGet<AcademicSessionOut[]>(`/academic-sessions${query({ everything: everything(useMe()) })}`)
   const sessions = [...data].sort((a, b) => b.start_date.localeCompare(a.start_date))
   const chosen = sessions.find((s) => s.id === id) ?? sessions.find((s) => s.status === 'current') ?? null
   return <Context.Provider value={{ sessions, chosen, param: chosen ? String(chosen.id) : 'current', choose }}>{children}</Context.Provider>

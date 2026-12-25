@@ -12,11 +12,12 @@ router = APIRouter(tags=["search"])
 
 
 @router.get("/search", response_model=SearchOut)
-def search(q: str = Query(..., max_length=100), user: User = Depends(get_current_user),
+def search(q: str = Query(..., max_length=100),
+           everything: bool = Query(False, description="also what my other access levels open"), user: User = Depends(get_current_user),
            db: Session = Depends(get_db)):
     """Find what I may see: students their classes and work; teachers also their students; admin
     everyone, subjects and classes. Fewer than 2 letters: nothing."""
-    return svc.search(db, user, q)
+    return svc.search(db, user, q, everything)
 
 
 @router.get("/me/teachers", response_model=list[MyTeacherOut])

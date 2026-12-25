@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { isAdmin, mayRun } from '../../lib/access'
 import { api } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
 import { fromInput, kindName, many, num, toInput, when } from '../../lib/format'
@@ -15,8 +16,8 @@ const NAME: Record<Kind, string> = { assignment: 'assignment', discussion: 'DQ' 
 /** Teachers fill in work while the session runs; the college office always can (the server decides). */
 function useClassWeeks(o: OfferingOut) {
   const { sessions } = useSessions()
-  const admin = useMe().role === 'admin'
-  return { session: sessions.find((s) => s.id === o.academic_session.id), canAdd: admin || o.academic_session.status === 'current' }
+  const me = useMe()
+  return { session: sessions.find((s) => s.id === o.academic_session.id), canAdd: isAdmin(me) || (mayRun(me, o) && o.academic_session.status === 'current') }
 }
 
 /** Every week of the session is here from the start; nobody has to add weeks. */

@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { mayCorrect, mayRun } from '../../lib/access'
 import { api } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
 import { ago, kindName, many, num, whenIn } from '../../lib/format'
+import { useMe } from '../../lib/session'
 import type { AssignmentOut, OfferingOut, RosterRow, SubmissionOut } from '../../lib/types'
 import { RichView } from '../../rich/RichView'
 import { useConfirm } from '../../ui/feedback'
 import { FileList } from '../../ui/files'
 import { Area, Avatar, Back, Button, Check, Empty, Input, LinkButton, Load, Note, PageHead, Status, TabButtons, Tag } from '../../ui/kit'
-import { Discussion, WorkFacts, WorkText } from '../shared/parts'
+import { Discussion, Marks, WorkFacts, WorkText } from '../shared/parts'
 import { classTitle } from './Classes'
 
 type Show = 'answers' | 'task' | 'talk'
@@ -22,6 +24,8 @@ export function MarkingPage() {
 
 function Marking({ a, o }: { a: AssignmentOut; o?: OfferingOut }) {
   const go = useNavigate()
+  const me = useMe()
+  const runs = !!o && mayRun(me, o) // a head of program only reads, or corrects marks
   const confirm = useConfirm()
   const roster = useGet<RosterRow[]>(a.published ? `/assignments/${a.id}/submissions` : null, { every: 60_000 })
   const [show, setShow] = useState<Show>(a.published ? 'answers' : 'task')
@@ -37,10 +41,10 @@ function Marking({ a, o }: { a: AssignmentOut; o?: OfferingOut }) {
     <>
       <PageHead crumb={<Back to={`/classes/${a.offering_id}/work`}>{o ? classTitle(o) : 'Class'}</Back>} title={a.title}
         sub={<>{kindName(a.kind)}, week {a.week_no}. {num(a.max_marks)} marks. {a.due_at ? `Due ${whenIn(a.due_at)}` : 'No due date'} {!a.published && <Tag kind="warn">Draft</Tag>}</>}>
-        {!a.published && <Button kind="main" busy={publish.isPending} onClick={() => publish.mutate(true)}>Publish</Button>}
-        <LinkButton icon="edit" to={`/work/${a.id}/edit`}>Edit</LinkButton>
-        {a.published && !answered && <Button busy={publish.isPending} onClick={() => publish.mutate(false)}>Back to draft</Button>}
-        {!answered && (
+        {runs && !a.published && <Button kind="main" busy={publish.isPending} onClick={() => publish.mutate(true)}>Publish</Button>}
+        {runs && <LinkButton icon="edit" to={`/work/${a.id}/edit`}>Edit</LinkButton>}
+        {runs && a.published && !answered && <Button busy={publish.isPending} onClick={() => publish.mutate(false)}>Back to draft</Button>}
+        {runs && !answered && (
           <Button icon="trash" busy={remove.isPending} onClick={async () => { if (await confirm({ title: `Delete “${a.title}”?`, text: 'This can’t be undone.', yes: 'Delete', danger: true })) remove.mutate() }}>Delete</Button>
         )}
       </PageHead>
@@ -50,14 +54,14 @@ function Marking({ a, o }: { a: AssignmentOut; o?: OfferingOut }) {
         ...(a.published && a.kind === 'discussion' ? [['talk', 'Discussion'] as [Show, string]] : []),
       ]} />
       {show === 'task' ? <div className="narrow-page"><WorkFacts a={a} /><WorkText a={a} /></div>
-        : show === 'talk' ? <Discussion assignment={a} />
-        : <Load q={roster}>{(rows) => (rows.length ? <Desk a={a} rows={rows} again={again} /> : <Empty>No students are in this class yet.</Empty>)}</Load>}
+        : show === 'talk' ? <Discussion assignment={a} readOnly={!runs} />
+        : <Load q={roster}>{(rows) => (rows.length ? <Desk a={a} rows={rows} again={again} canMark={!!o && mayCorrect(me, o)} /> : <Empty>No students are in this class yet.</Empty>)}</Load>}
     </>
   )
 }
 
 /** The class on the left, one student's answer and marks on the right. */
-function Desk({ a, rows, again }: { a: AssignmentOut; rows: RosterRow[]; again: string[] }) {
+function Desk({ a, rows, again, canMark }: { a: AssignmentOut; rows: RosterRow[]; again: string[]; canMark: boolean }) {
   const [params, setParams] = useSearchParams()
   const [filter, setFilter] = useState<'all' | 'mark' | 'missing'>('all')
   const waits = (r: RosterRow) => r.submission_id !== null && r.result.marks === null
@@ -88,13 +92,13 @@ function Desk({ a, rows, again }: { a: AssignmentOut; rows: RosterRow[]; again: 
         </ul>
       </div>
       <section className="desk-main">
-        {chosen ? <Answer key={chosen.student.id} a={a} row={chosen} again={again} onNext={next ? () => open(next) : undefined} onBack={() => open(null)} /> : <Empty>Choose a student to read the answer and give marks.</Empty>}
+        {chosen ? <Answer key={chosen.student.id} a={a} row={chosen} again={again} canMark={canMark} onNext={next ? () => open(next) : undefined} onBack={() => open(null)} /> : <Empty>Choose a student to read the answer and give marks.</Empty>}
       </section>
     </div>
   )
 }
 
-function Answer({ a, row, again, onNext, onBack }: { a: AssignmentOut; row: RosterRow; again: string[]; onNext?: () => void; onBack: () => void }) {
+function Answer({ a, row, again, canMark, onNext, onBack }: { a: AssignmentOut; row: RosterRow; again: string[]; canMark: boolean; onNext?: () => void; onBack: () => void }) {
   const top = useRef<HTMLDivElement>(null)
   const r = row.result
   const inPortal = row.submission_id !== null && !r.outside_app
@@ -124,7 +128,7 @@ function Answer({ a, row, again, onNext, onBack }: { a: AssignmentOut; row: Rost
           )}
         </Load>
       )}
-      <MarkForm a={a} row={row} again={again} onNext={onNext} />
+      {canMark ? <MarkForm a={a} row={row} again={again} onNext={onNext} /> : <Marks r={r} max={a.max_marks} />}
     </div>
   )
 }

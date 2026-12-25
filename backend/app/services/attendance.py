@@ -21,8 +21,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.access import CORRECT, may
 from app.core.csv_safe import safe_cell
 from app.core.database import local_day, utcnow
+from app.core.levels import is_admin
 from app.models import (
     AttendanceAudit,
     AttendanceRecord,
@@ -67,8 +69,10 @@ def edit_problem(db: Session, user: User, offering: ClassOffering, day: date) ->
     reason = not_a_class_day(session, day)
     if reason:
         return status.HTTP_422_UNPROCESSABLE_CONTENT, reason
-    if user.role == "admin":
+    if is_admin(user):
         return None
+    if not may(db, user, offering, CORRECT):
+        return status.HTTP_403_FORBIDDEN, "You can look at this class, but not change it"
     if session.status != "current":
         return status.HTTP_403_FORBIDDEN, f"This session is {session.status}; only the admin can change it"
     days = get_int(db, "past_edit_days", 7)
@@ -201,7 +205,7 @@ def save_day(db: Session, user: User, offering: ClassOffering, day: date, marks:
         )
 
     sheet = get_or_create_sheet(db, user, offering, day)
-    source = "admin" if user.role == "admin" else "online"
+    source = "admin" if is_admin(user) else "online"
     now = utcnow()
     existing = {r.student_id: r for r in sheet.records}
     for mark in marks:
