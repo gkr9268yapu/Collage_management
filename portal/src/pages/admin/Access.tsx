@@ -97,14 +97,14 @@ function People({ people, chosen, onChoose }: { people: PersonAccess[]; chosen?:
   const shown = people.filter((p) =>
     `${p.full_name} ${p.login_id} ${p.job_title ?? ''}`.toLowerCase().includes(find.trim().toLowerCase()) &&
     // teachers without a level are found by their name or with the filter: a college has many
-    (level === 'teachers' ? plain(p) : level === 'none' ? !p.levels.length && p.role !== 'teacher' : level ? p.levels.includes(level) : find.trim() || !plain(p) || p === chosen))
+    (level === 'off' ? !p.is_active : level === 'teachers' ? plain(p) : level === 'none' ? !p.levels.length && p.role !== 'teacher' : level ? p.levels.includes(level) : find.trim() || !plain(p) || p === chosen))
   return (
     <section className="block">
       <h2>People</h2>
       <div className="filters">
         <SearchBox value={find} onChange={setFind} placeholder="Name, ID or position" />
         <Filter label="Show" value={level} onChange={(e) => setLevel(e.target.value)}>
-          <option value="">Office and heads</option><option value="none">No access yet</option><option value="teachers">Teachers only</option>
+          <option value="">Office and heads</option><option value="none">No access yet</option><option value="teachers">Teachers only</option><option value="off">Inactive (login is off)</option>
           {Object.entries(SHORT).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
         </Filter>
       </div>

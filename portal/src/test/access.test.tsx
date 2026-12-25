@@ -92,6 +92,15 @@ describe('People and access', () => {
     expect(screen.queryByRole('button', { name: 'Save access' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'New password' })).toBeNull()
   })
+  it('lists the people whose login is off, teachers too', async () => {
+    serve({ ...base(founder), 'GET /access': all([worker(2), worker(3, { is_active: false, levels: ['hr'] }), worker(4, { role: 'teacher', is_active: false })]) })
+    open('/access')
+    await find('button', /Person 2/)
+    await userEvent.selectOptions(screen.getByLabelText('Show'), 'Inactive (login is off)')
+    expect(screen.getAllByRole('button', { name: /Person [34]/ })).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /Person 2/ })).toBeNull()
+    expect(screen.getAllByText('Login is off')).toHaveLength(2)
+  })
   it('asks before a changed person is left without saving', async () => {
     serve({ ...base(founder), 'GET /access': all([worker(2), worker(4)]) })
     open('/access?person=2')
