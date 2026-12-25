@@ -820,7 +820,16 @@ React + TypeScript, built with Vite).
 - **Nobody agrees to their own work:** `decide_salaries` not together with HR, `decide_section` not together with admin.
 - **Logins** of staff are `E-1001`, `E-1002`, ... with a first password for 7 days. They work only on the website; the phone app answers "Please use the website".
 - **Tests:** `tests/test_access_levels.py` (each test has the number of its rule) and part 5 of `tests/test_permission_table.py`, which asks every address with every level.
-- Later parts: 11b change history, 11c who may still correct after 7 days, 11d second step at the login.
+- Later parts: 8ze change history (11b), 11c who may still correct after 7 days, 11d second step at the login.
+
+## 8ze. Change history: every change is written down and can be reverted (Stage 11b)
+- **It writes itself:** `app/services/change_log.py` listens to SQLAlchemy. Before a save it reads the old rows, at the commit the new ones, and adds one line for the whole action. A new page of the office is in the history without extra code, if its table is in `TRACKED`. `db.execute(update/delete/insert)` on such a table would go past it, so a test forbids that.
+- **Tables** (migration `0020`): `change_log` (who, when, as which level, title, reason, which change it reverts) and `change_rows` (each changed row, old and new values as JSON). No link to the person or thing, so the history stays when they are deleted.
+- **What is in it:** programs, subjects, sections, sessions, holidays, classes, their teachers and students, people, access, settings, mark parts of a subject and letter grades. A new first password is only told, never kept. Marks, attendance, work, messages, photos and files come in 11c.
+- **Reverting** (`app/services/changes.py`) puts the old values back through the same tables, so the revert is a line in the history too and can be reverted again. Deleted rows come back with their old number. That is why there is no `deleted_at` column: a deleted row lives in the history.
+- **Before a revert** the server really does it, looks at the result, and takes it back without saving. So the page can show what else changes, what somebody changed later, and why it is not possible.
+- **Who:** the founder sees everything; the admin and management (with `decide_access`) see what their own level did. An action of a founder is reverted only by that founder, or by another founder when the first one can't log in any more. The same rules as on the pages count: always one founder, nobody gives more than they may, attendance and marks must still fit.
+- **Tests:** `tests/test_changes.py`: each kind of change is done, reverted and compared with the start, and each rule has its number in the name.
 
 
 ## 9. Checking the schema

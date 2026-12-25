@@ -1,0 +1,255 @@
+"""Writes the change history (Stage 11b, rule 1.14): who changed what and when, with the old value.
+
+It works by itself: SQLAlchemy tells us before every save which rows change. So a new page of the office is in
+the history without a line of code for it, if its table is in TRACKED.
+
+  before the save    read the changed rows as they are in the database (the old value)
+  at the commit      read them again (the new value), and write one change_log line with its change_rows
+
+Only what a logged-in person does is written: app/core/deps.py calls acting(). Commands on the server, tests and
+background work have nobody logged in. `db.execute(update(...))` and `db.execute(delete(...))` go past this, so
+don't use them for a table in TRACKED (tests/test_changes.py checks that).
+"""
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import event, insert, inspect, select, tuple_
+from sqlalchemy.orm import Session
+
+from app.core.levels import acting_level
+from app.models import (
+    AcademicSession,
+    ChangeLog,
+    ChangeRow,
+    ClassOffering,
+    Enrollment,
+    GradeComponent,
+    GradeScale,
+    ManagementRight,
+    Program,
+    ProgramHead,
+    Section,
+    SessionHoliday,
+    Setting,
+    StudentProfile,
+    Subject,
+    TeacherAssignment,
+    TeacherProfile,
+    User,
+    UserLevel,
+)
+
+# parents first: a revert adds rows in this order, and deletes them in the opposite order
+TRACKED = (Program, Subject, Section, AcademicSession, SessionHoliday, User, StudentProfile, TeacherProfile, UserLevel,
+           ManagementRight, ProgramHead, ClassOffering, TeacherAssignment, Enrollment, GradeComponent, GradeScale, Setting)
+BY_NAME = {m.__tablename__: m for m in TRACKED}
+# what the database deletes by itself together with the row (ON DELETE CASCADE)
+WITH_IT = {
+    AcademicSession: ((SessionHoliday, "academic_session_id"),),
+    ClassOffering: ((TeacherAssignment, "class_offering_id"), (GradeComponent, "class_offering_id")),
+    User: ((StudentProfile, "user_id"), (TeacherProfile, "user_id"), (UserLevel, "user_id"),
+           (ManagementRight, "user_id"), (ProgramHead, "user_id")),
+}
+# never written: passwords and logins are secret, and a photo is a file (Stage 11c)
+SECRET = {"users": {"password_hash", "must_change_password", "temp_password_expires_at", "last_login_at",
+                    "failed_logins", "locked_until", "avatar_file_id"}}
+NOISE = {"created_at", "updated_at", "given_at"}  # change by themselves; kept only to bring a deleted row back
+PUBLISHED = {"grades_published_at", "grades_published_by"}
+_CHUNK = 500
+
+
+@dataclass
+class Row:
+    table: str
+    key: str
+    old: dict | None
+    new: dict | None
+
+    @property
+    def op(self) -> str:
+        return "added" if self.old is None else "deleted" if self.new is None else "changed"
+
+    @property
+    def all(self) -> dict:
+        """The values of an added or deleted row; of a changed row the new ones."""
+        return self.new if self.new is not None else self.old
+
+
+# ---------- values <-> JSON ----------
+def plain(value):
+    if isinstance(value, datetime | date):
+        return value.isoformat()
+    return str(value) if isinstance(value, Decimal) else value
+
+
+def typed(model, column: str, value):
+    kind = model.__table__.c[column].type.python_type
+    if value is None or isinstance(value, bool):
+        return value
+    if kind in (datetime, date):
+        return kind.fromisoformat(value)
+    return Decimal(value) if kind is Decimal else value
+
+
+def key_text(key: Sequence) -> str:
+    return ",".join(str(k) for k in key)
+
+
+def key_of(model, text: str) -> tuple:
+    parts = text.split(",")
+    return tuple(int(p) if c.type.python_type is int else p for c, p in zip(model.__table__.primary_key, parts, strict=True))
+
+
+def read(db: Session, model, keys: Iterable[tuple], lock: bool = False) -> dict[tuple, dict]:
+    """The rows as they are in the database now, without the secret columns."""
+    table, out, keys = model.__table__, {}, list(keys)
+    pk = list(table.primary_key)
+    columns = [c for c in table.c if c.name not in SECRET.get(table.name, ())]
+    for i in range(0, len(keys), _CHUNK):
+        part = keys[i:i + _CHUNK]
+        where = pk[0].in_([k[0] for k in part]) if len(pk) == 1 else tuple_(*pk).in_(part)
+        stmt = select(*columns).where(where)
+        for r in db.connection().execute(stmt.with_for_update() if lock else stmt):
+            out[tuple(r._mapping[c] for c in pk)] = {c.name: plain(r._mapping[c]) for c in columns}
+    return out
+
+
+# ---------- who is working ----------
+def acting(db: Session, user: User, level: str | None = None) -> None:
+    """Said once for each request, after the login was checked. `level`: as what this person works on this page."""
+    who = db.info.setdefault("who", {})
+    who["user"] = user
+    if level is not None:
+        who["level"] = level
+
+
+def note(db: Session, kind: str, title: str) -> None:
+    """Something that is only told, because it can't be reverted: a new password."""
+    if "who" in db.info:
+        db.info.setdefault("change_notes", []).append((kind, title))
+
+
+def describe(db: Session, **meta) -> None:
+    """For a revert: the title, the reason, the level and which change it reverts."""
+    db.info["change_meta"] = meta
+
+
+# ---------- noticing the changes ----------
+def _key(obj) -> tuple | None:
+    state = inspect(obj)
+    return state.identity if state.identity else None
+
+
+@event.listens_for(Session, "before_flush")
+def _before_flush(db: Session, _context, _instances) -> None:
+    if "who" not in db.info:
+        return
+    changed = [o for o in db.dirty if isinstance(o, TRACKED) and db.is_modified(o)]
+    gone = [o for o in db.deleted if isinstance(o, TRACKED)]
+    for o in list(changed):  # rows taken out of a list, like session.holidays, are deleted by the save itself
+        state = inspect(o)
+        for rel in state.mapper.relationships:
+            if rel.cascade.delete_orphan:
+                gone += [x for x in state.attrs[rel.key].history.deleted if isinstance(x, TRACKED)]
+    first = db.info.setdefault("change_first", {})  # (model, key) -> the row before this action, None = was not there
+    want: dict[type, set] = {}
+    for o in changed + gone:
+        if (key := _key(o)) is not None and (type(o), key) not in first:
+            want.setdefault(type(o), set()).add(key)
+    for model, keys in want.items():
+        found = read(db, model, keys)
+        first.update({(model, k): found.get(k) for k in keys})
+    for o in gone:
+        for child, column in WITH_IT.get(type(o), ()):
+            pk = list(child.__table__.primary_key)
+            keys = [tuple(r) for r in db.connection().execute(
+                select(*pk).where(child.__table__.c[column] == _key(o)[0]))]
+            for k, values in read(db, child, [k for k in keys if (child, k) not in first]).items():
+                first[(child, k)] = values
+    db.info["change_new"] = [o for o in db.new if isinstance(o, TRACKED)]
+
+
+@event.listens_for(Session, "after_flush")
+def _after_flush(db: Session, _context) -> None:
+    for o in db.info.pop("change_new", ()):  # now they have their number
+        db.info["change_first"].setdefault((type(o), tuple(inspect(o).mapper.primary_key_from_instance(o))), None)
+
+
+def collect(db: Session) -> list[Row]:
+    """Everything that is different now from before this action."""
+    first = db.info.get("change_first", {})
+    keys: dict[type, list] = {}
+    for model, key in first:
+        keys.setdefault(model, []).append(key)
+    now = {model: read(db, model, ks) for model, ks in keys.items()}
+    rows = []
+    for model in TRACKED:
+        for key in keys.get(model, ()):
+            old, new = first[(model, key)], now[model].get(key)
+            if old is not None and new is not None:
+                names = [c for c in new if c not in NOISE and old.get(c) != new[c]]
+                old, new = {c: old[c] for c in names}, {c: new[c] for c in names}
+            if old or new:
+                rows.append(Row(model.__tablename__, key_text(key), old, new))
+    return _without_teachers_work(rows)
+
+
+def _without_teachers_work(rows: list[Row]) -> list[Row]:
+    """The own parts of a class and publishing its grades are the work of the teacher: they come in Stage 11c.
+    Here only when they change together with the class or its session."""
+    classes = {r.key for r in rows if r.table == "class_offerings" and r.op != "changed"}
+    session = any(r.table == "academic_sessions" for r in rows)
+    return [r for r in rows if not (
+        (r.table == "grade_components" and (c := r.all.get("class_offering_id")) and str(c) not in classes)
+        or (r.table == "class_offerings" and r.op == "changed" and set(r.new) <= PUBLISHED and not session))]
+
+
+def _is_class_part(db: Session, row: Row) -> bool:
+    if row.table != "grade_components" or row.op != "changed":
+        return False
+    return db.connection().scalar(select(GradeComponent.__table__.c.class_offering_id).where(
+        GradeComponent.__table__.c.id == int(row.key))) is not None
+
+
+# ---------- writing ----------
+@event.listens_for(Session, "before_commit")
+def _before_commit(db: Session) -> None:
+    if "who" not in db.info or db.in_nested_transaction():
+        return
+    db.flush()
+    notes, meta = db.info.pop("change_notes", []), db.info.pop("change_meta", {})
+    if not db.info.get("change_first") and not notes:
+        return
+    from app.services.change_text import Names, title_of  # they read this file too
+
+    rows = [r for r in collect(db) if not _is_class_part(db, r)]
+    db.info.pop("change_first", None)
+    if not rows and not notes:
+        return
+    who, conn = db.info["who"], db.connection()
+    base = {"actor_id": who["user"].id, "actor_name": who["user"].full_name,
+            "level": meta.get("level") or who.get("level") or acting_level(who["user"])}
+    if rows:
+        names = Names(db, rows)
+        kind, title = title_of(names, rows)
+        change_id = conn.execute(insert(ChangeLog.__table__).values(
+            **base, kind=meta.get("kind") or kind, title=(meta.get("title") or title)[:255],
+            reason=meta.get("reason"), reverts_id=meta.get("reverts_id"))).inserted_primary_key[0]
+        conn.execute(insert(ChangeRow.__table__), [
+            {"change_id": change_id, "table_name": r.table, "row_key": r.key, "label": names.row(r)[:255],
+             "old_values": r.old, "new_values": r.new} for r in rows])
+    for kind, title in notes:
+        conn.execute(insert(ChangeLog.__table__).values(**base, kind=kind, title=title[:255], revertable=False))
+
+
+def forget(db: Session) -> None:
+    for name in ("change_first", "change_new", "change_notes", "change_meta"):
+        db.info.pop(name, None)
+
+
+@event.listens_for(Session, "after_soft_rollback")
+def _after_rollback(db: Session, previous) -> None:
+    if not previous.nested:  # after a part (savepoint) that failed, collect() still sees what is really saved
+        forget(db)

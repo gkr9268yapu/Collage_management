@@ -70,7 +70,7 @@ export function ManageClass({ o }: { o: OfferingOut }) {
         <h2>Attendance marks</h2>
         <p>Full attendance gives {num(o.attendance_max_marks ?? Number(usual))} marks{o.attendance_max_marks === null ? ', like every class' : ' in this class'}.</p>
         <Button small onClick={() => setOpen('marks')}>Change</Button>
-        <div className="danger-zone"><Button kind="quiet" className="bad-text" busy={remove.isPending} onClick={async () => { if (await confirm({ title: 'Delete this class?', text: 'Only a class without students and records can be deleted. This can’t be undone.', yes: 'Delete', danger: true })) remove.mutate() }}>Delete class</Button></div>
+        <div className="danger-zone"><Button kind="quiet" className="bad-text" busy={remove.isPending} onClick={async () => { if (await confirm({ title: 'Delete this class?', text: 'Only a class without students and records can be deleted. You can bring it back on the page Change history.', yes: 'Delete', danger: true })) remove.mutate() }}>Delete class</Button></div>
       </aside>
       {open === 'students' && <PickPerson kind="students" title={`Add students to ${o.subject.name}`} taken={enrolled.map((s) => s.student_id)} onPick={(id) => addStudent.mutate(id)} onClose={close} />}
       {open === 'import' && (

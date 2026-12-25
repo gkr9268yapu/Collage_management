@@ -56,6 +56,14 @@ def may_manage_access(user: User) -> bool:
     return "decide_access" in rights_of(user)
 
 
+def acting_level(user: User) -> str:
+    """As what this person works, for the change history. The highest level counts (1.11, 1.12)."""
+    order = (FOUNDER, MANAGEMENT, ADMIN, *(x for x in LEVELS if x not in (FOUNDER, MANAGEMENT, ADMIN, HEAD)))
+    if user.role == "teacher" and not user.levels & {FOUNDER, MANAGEMENT, ADMIN}:
+        return HEAD if head_of(user) else "teacher"
+    return next((x for x in order if x in user.levels), user.role)
+
+
 def why_not_give(actor: User, level: str) -> str | None:
     """None if `actor` may give and take away this level, or the reason why not (1.9)."""
     if is_founder(actor):

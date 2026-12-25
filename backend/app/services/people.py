@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from fastapi import HTTPException, status
 from pydantic import ValidationError
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -23,6 +23,7 @@ from app.schemas.people import (
     TemporaryPasswordOut,
 )
 from app.services import settings as settings_service
+from app.services.change_log import note
 from app.services.notify import forget_all_devices
 from app.services.table_import import read_table
 
@@ -152,6 +153,7 @@ def reset_password(db: Session, actor: User, target: User) -> TemporaryPasswordO
     if why := why_not_handle(actor, target):
         raise _http(status.HTTP_403_FORBIDDEN, why)
     temp = give_temp_password(db, target)
+    note(db, "people", f"Gave {target.full_name} ({target.login_id}) a new first password")
     db.commit()
     return TemporaryPasswordOut(temporary_password=temp, temporary_password_expires_at=target.temp_password_expires_at)
 
@@ -184,6 +186,8 @@ def new_passwords(db: Session, actor: User, user_ids: list[int]) -> list[Importe
     out = [ImportedUser(id=u.id, login_id=u.login_id, full_name=u.full_name,
                         temporary_password=give_temp_password(db, u),
                         temporary_password_expires_at=u.temp_password_expires_at) for u in users]
+    for u in users:
+        note(db, "people", f"Gave {u.full_name} ({u.login_id}) a new first password")
     db.commit()
     return out
 
@@ -281,9 +285,9 @@ def delete_or_deactivate_user(db: Session, user: User) -> str:
                     "This person has an access level. The founder takes it away first, or turn the account off")
     try:
         with db.begin_nested():
-            db.execute(delete(User).where(User.id == user_id))
+            db.delete(user)
     except IntegrityError:
-        db.execute(update(User).where(User.id == user_id).values(is_active=False))
+        db.get(User, user_id).is_active = False
         revoke_all_refresh_tokens(db, user_id)
         db.commit()
         return "deactivated"

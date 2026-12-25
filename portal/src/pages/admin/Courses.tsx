@@ -148,7 +148,7 @@ function Sessions() {
                     <td className="end nowrap">
                       <Button small busy={move.isPending && move.variables?.id === s.id} onClick={async () => { if (await confirm({ title: `${label}: ${s.name}?`, text, yes: label })) move.mutate({ ...s, to }) }}>{label}</Button>{' '}
                       <Button small onClick={() => setEdit(s)}>Edit</Button>{' '}
-                      {status === 'planned' && <IconButton icon="trash" label={`Delete ${s.name}`} onClick={async () => { if (await confirm({ title: `Delete ${s.name}?`, text: 'This can’t be undone.', yes: 'Delete', danger: true })) remove.mutate(s) }} />}
+                      {status === 'planned' && <IconButton icon="trash" label={`Delete ${s.name}`} onClick={async () => { if (await confirm({ title: `Delete ${s.name}?`, text: 'You can bring it back on the page Change history.', yes: 'Delete', danger: true })) remove.mutate(s) }} />}
                     </td>
                   </tr>
                 )

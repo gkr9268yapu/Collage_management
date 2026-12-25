@@ -5,6 +5,8 @@ export const isAdmin = (me: MeOut) => me.levels.includes('admin')
 export const isTeacher = (me: MeOut) => me.role === 'teacher'
 /** The page People and access: the founder, or management with this tick. */
 export const givesAccess = (me: MeOut) => me.rights.includes('decide_access')
+/** The page Change history: each of these levels sees its own changes, the founder all. */
+export const seesChanges = (me: MeOut) => isAdmin(me) || givesAccess(me)
 /** A teacher who may open more classes than the ones they teach. */
 export const seesMore = (me: MeOut) => isTeacher(me) && (isAdmin(me) || !!me.head?.may.length)
 /** Added to a list's address: show also the classes of my other levels, not only the ones I teach. */
@@ -30,10 +32,11 @@ export function roleName(me: MeOut): string {
 }
 
 type Shape = Pick<MeOut, 'role' | 'levels' | 'rights'>
-export type Page = 'home' | 'students' | 'teachers' | 'courses' | 'attendance' | 'work' | 'grades' | 'chats' | 'access'
+export type Page = 'home' | 'students' | 'teachers' | 'courses' | 'attendance' | 'work' | 'grades' | 'chats' | 'access' | 'changes'
 /** The pages in the side menu. More come with the next stages; a page that isn't built is not promised here. */
 export function pagesOf({ role, levels, rights }: Shape): Page[] {
   const classes: Page[] = levels.includes('admin') ? ['students', 'teachers', 'courses', 'attendance', 'work', 'grades', 'chats']
     : role === 'teacher' ? ['attendance', 'work', 'courses', 'grades', 'chats'] : []
-  return ['home', ...classes, ...(levels.includes('founder') || (levels.includes('management') && rights.includes('decide_access')) ? ['access' as Page] : [])]
+  const access = levels.includes('founder') || (levels.includes('management') && rights.includes('decide_access'))
+  return ['home', ...classes, ...(access ? ['access' as Page] : []), ...(access || levels.includes('admin') ? ['changes' as Page] : [])]
 }

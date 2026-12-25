@@ -26,7 +26,7 @@ def _error(code: int, message: str) -> HTTPException:
 
 
 # ---------- output ----------
-def _why_not_change(actor: User, target: User) -> str | None:
+def why_not_change(actor: User, target: User) -> str | None:
     if lv.is_founder(actor):
         return lv.why_not_handle(actor, target) if lv.is_founder(target) else None
     if actor.id == target.id:
@@ -55,7 +55,7 @@ def person_out(actor: User, u: User) -> PersonAccess:
         is_active=u.is_active, must_change_password=u.must_change_password,
         levels=[x for x in lv.LEVELS if x in u.levels],
         rights=[r for r in lv.RIGHTS if any(x.right_key == r for x in u.right_rows)], head=head_out(u.head_row),
-        why_not_change=_why_not_change(actor, u), why_not_login=_why_not_login(actor, u))
+        why_not_change=why_not_change(actor, u), why_not_login=_why_not_login(actor, u))
 
 
 def answered_by(db: Session) -> str:
@@ -109,7 +109,7 @@ def add_person(db: Session, body: PersonIn) -> tuple[User, str]:
 def change_person(db: Session, actor: User, target: User, body: PersonIn) -> User:
     if target.role == "teacher":
         raise _error(status.HTTP_409_CONFLICT, "The admin changes a teacher’s name and position, on the page Teachers")
-    if actor.id != target.id and (why := _why_not_change(actor, target)):
+    if actor.id != target.id and (why := why_not_change(actor, target)):
         raise _error(status.HTTP_403_FORBIDDEN, why)
     target.full_name, target.job_title = body.full_name, body.job_title
     db.commit()
@@ -124,7 +124,7 @@ def _other_founder(db: Session, user: User) -> bool:
                      ) is not None
 
 
-def _checked_rights(wanted: set[str], levels: set[str]) -> set[str]:
+def checked_rights(wanted: set[str], levels: set[str]) -> set[str]:
     if lv.MANAGEMENT not in levels:
         return set()
     if "decide_salaries" in wanted:
@@ -161,7 +161,7 @@ def _head_changes(target: User, body: AccessIn) -> bool:
 
 
 def set_access(db: Session, actor: User, target: User, body: AccessIn) -> User:
-    if why := _why_not_change(actor, target):
+    if why := why_not_change(actor, target):
         raise _error(status.HTTP_403_FORBIDDEN, why)
     had, wanted = set(target.levels), set(body.levels)
     for level in sorted(had ^ wanted):  # only what changes: a level that stays is not "given"
@@ -171,7 +171,7 @@ def set_access(db: Session, actor: User, target: User, body: AccessIn) -> User:
         raise _error(status.HTTP_403_FORBIDDEN, "Only the founder changes what a head of program may do")
     if lv.FOUNDER in had - wanted and not _other_founder(db, target):
         raise _error(status.HTTP_409_CONFLICT, "There must always be one founder. Give somebody else this level first")
-    rights = _checked_rights(set(body.rights), wanted)
+    rights = checked_rights(set(body.rights), wanted)
     _save_head(db, target, body)
 
     target.level_rows[:] = [r for r in target.level_rows if r.level in wanted] + [

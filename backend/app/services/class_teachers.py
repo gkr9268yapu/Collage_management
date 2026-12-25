@@ -1,6 +1,6 @@
 """The teachers of a class: the admin, or a head of program with this tick, for the classes of their program."""
 from fastapi import HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import commit_or_409
@@ -20,10 +20,11 @@ def add(db: Session, offering: ClassOffering, teacher_id: int) -> ClassOffering:
 
 
 def remove(db: Session, offering_id: int, teacher_id: int) -> None:
-    result = db.execute(delete(TeacherAssignment).where(
+    row = db.scalar(select(TeacherAssignment).where(
         TeacherAssignment.class_offering_id == offering_id, TeacherAssignment.teacher_id == teacher_id))
-    if result.rowcount == 0:
+    if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Teacher is not assigned to this class")
+    db.delete(row)
     db.commit()
 
 

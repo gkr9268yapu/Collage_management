@@ -209,6 +209,21 @@
 .panel h3 { margin: 20px 0 12px; }
 .panel .att { margin-bottom: 18px; }
 .panel .big { font-size: 24px; }
+.change-items { display: grid; gap: 18px; margin: 16px 0 24px; overflow-wrap: anywhere; }
+.change-items h4 { margin: 0 0 6px; font-size: 16px; }
+.change-items .tag { margin-left: 4px; }
+.change-items dl { margin: 0; }
+.change-items dl > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.change-items dt { color: var(--mute); }
+.change-items dd { margin: 0; }
+.change-items del { color: var(--mute); }
+.change-items ins { font-weight: 600; text-decoration: none; }
+.changes td { vertical-align: top; }
+.changes td:first-child { white-space: nowrap; }
+.changes .name { text-align: left; white-space: normal; }
+.changes .tag { margin-left: 8px; }
+.changes td small { display: block; }
+ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .panel-tools { display: grid; gap: 10px; margin-top: 24px; }
 .gpa-line { color: var(--mute); }
 .gpa-line b { color: var(--ink); font-size: 25px; font-weight: 700; }
@@ -350,3 +365,10 @@
 }
 .attach.pick { margin: 0 0 18px; }
 .attach.pick .spread > span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .table.changes { min-width: 0; table-layout: fixed; }
+  .table.changes th:first-child { width: 58px; }
+  .table.changes th:last-child { width: 88px; }
+  .table.changes tbody td:not(.wide-only) { white-space: normal !important; }
+  .table.changes td:nth-child(2) { overflow-wrap: anywhere; }
+}

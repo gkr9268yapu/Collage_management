@@ -1,16 +1,15 @@
 """Admin: programs, subjects, sections and academic sessions."""
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import commit_or_409, delete_or_409, get_or_404
-from app.models import AcademicSession, AttendanceSheet, ClassOffering, Program, Section, SessionHoliday, Subject
+from app.models import AcademicSession, Program, Section, SessionHoliday, Subject
 from app.schemas.academics import (
     AcademicSessionIn,
     AcademicSessionOut,
     AcademicSessionUpdate,
-    HolidayOut,
     ProgramIn,
     ProgramOut,
     ProgramUpdate,
@@ -25,8 +24,9 @@ from app.schemas.academics import (
     SubjectUpdate,
     session_out,
 )
-from app.services.calendar import not_a_class_day, weekdays_text
+from app.services.calendar import weekdays_text
 from app.services.session_import import import_sessions
+from app.services.sessions import attendance_still_fits, holidays_in_range, unpublish_grades
 from app.services.subjects import import_subjects
 from app.services.table_import import MAX_IMPORT_BYTES
 
@@ -174,30 +174,6 @@ def delete_section(section_id: int, db: Session = Depends(get_db)):
 
 
 # ---------- academic sessions ----------
-def _holidays_in_range(holidays, start, end) -> None:
-    outside = [h.date for h in holidays if not start <= h.date <= end]
-    if outside:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            f"Holidays must be inside the session ({start} to {end}): "
-                            + ", ".join(map(str, outside)))
-
-
-def _attendance_still_fits(db: Session, session: AcademicSession) -> None:
-    """Attendance already taken must stay on class days (else % could go above 100)."""
-    dates = db.scalars(
-        select(AttendanceSheet.sheet_date).distinct()
-        .join(ClassOffering, ClassOffering.id == AttendanceSheet.class_offering_id)
-        .where(ClassOffering.academic_session_id == session.id)
-        .order_by(AttendanceSheet.sheet_date)
-    ).all()
-    problems = [d for d in dates if not session.start_date <= d <= session.end_date or not_a_class_day(session, d)]
-    if problems:
-        db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            "Attendance was already taken on " + ", ".join(map(str, problems))
-                            + ". Those days must stay class days inside the session.")
-
-
 def _set_holidays(session: AcademicSession, holidays) -> None:
     """Makes the session's holidays match the list. A date that is already saved keeps its row (only
     the name changes): replacing every row would add the new copy before removing the old one, and the
@@ -220,7 +196,7 @@ def list_academic_sessions(db: Session = Depends(get_db)):
              tags=["admin: academic sessions"])
 def create_academic_session(body: AcademicSessionIn, db: Session = Depends(get_db)):
     """The class days = every chosen weekday from start to end, minus the holidays."""
-    _holidays_in_range(body.holidays, body.start_date, body.end_date)
+    holidays_in_range([h.date for h in body.holidays], body.start_date, body.end_date)
     session = AcademicSession(**body.model_dump(exclude={"class_weekdays", "holidays"}),
                               class_weekdays=weekdays_text(body.class_weekdays))
     _set_holidays(session, body.holidays)
@@ -254,13 +230,13 @@ def update_academic_session(session_id: int, body: AcademicSessionUpdate, db: Se
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "class_weekdays can't be empty")
         session.class_weekdays = weekdays_text(body.class_weekdays)
     if body.holidays is not None:
-        _holidays_in_range(body.holidays, start, end)
+        holidays_in_range([h.date for h in body.holidays], start, end)
         _set_holidays(session, body.holidays)
     else:
-        _holidays_in_range([HolidayOut(date=h.holiday_date, name=h.name) for h in session.holidays], start, end)
+        holidays_in_range([h.holiday_date for h in session.holidays], start, end)
     _apply(session, changes, ("name", "start_date", "end_date", "weeks"))
     db.flush()
-    _attendance_still_fits(db, session)
+    attendance_still_fits(db, session)
     commit_or_409(db, "Academic session name already exists")
     db.refresh(session)
     return session_out(session)
@@ -274,8 +250,7 @@ def set_academic_session_status(session_id: int, body: StatusIn, db: Session = D
     unpublishes its classes' grades: the teacher checks the new totals and publishes again."""
     session = get_or_404(db, AcademicSession, session_id, "Academic session")
     if session.status == "completed" and body.status != "completed":
-        db.execute(update(ClassOffering).where(ClassOffering.academic_session_id == session.id)
-                   .values(grades_published_at=None, grades_published_by=None))
+        unpublish_grades(db, session)
     session.status = body.status
     db.commit()
     db.refresh(session)

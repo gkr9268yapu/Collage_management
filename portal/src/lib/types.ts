@@ -91,6 +91,43 @@ export interface AssignmentUpdate {
   questions?: string[]
   publish?: boolean | null
 }
+export interface ChangeDetail {
+  change: ChangeOut
+  reverts: ChangeLink | null
+  items: ChangeItem[]
+  items_total: number
+  can_revert: boolean
+  why_not: string | null
+  warnings: string[]
+  also: ChangeItem[]
+}
+export interface ChangeField {
+  name: string
+  old: string | null
+  new: string | null
+}
+export interface ChangeItem {
+  what: string
+  label: string
+  action: 'added' | 'changed' | 'deleted'
+  fields: ChangeField[]
+}
+export interface ChangeLink {
+  id: number
+  title: string
+  actor_name: string
+  made_at: string
+}
+export interface ChangeOut {
+  id: number
+  made_at: string
+  actor_name: string
+  level: string
+  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings'
+  title: string
+  reason: string | null
+  reverted_by: ChangeLink | null
+}
 export interface ChangePasswordIn {
   current_password: string
   new_password: string
@@ -639,6 +676,9 @@ export interface Result {
   final_marks: number | null
   feedback: string | null
   outside_app: boolean
+}
+export interface RevertIn {
+  reason: string
 }
 export interface RosterRow {
   student: PersonOut

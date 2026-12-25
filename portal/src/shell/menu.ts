@@ -14,6 +14,7 @@ const ITEMS: Record<Page, Item> = {
   grades: { to: '/grades', icon: 'chart', label: 'Gradebook', on: /\/grades/ },
   chats: { to: '/chats', icon: 'chat', label: 'Announcements', on: CHAT },
   access: { to: '/access', icon: 'key', label: 'People and access' },
+  changes: { to: '/changes', icon: 'history', label: 'Change history' },
 }
 export const menuLabel = (page: Page, admin: boolean) => (page === 'grades' && admin ? 'Grades' : ITEMS[page].label)
 /** With a page Students of its own, a student belongs to that link and not to Courses. */

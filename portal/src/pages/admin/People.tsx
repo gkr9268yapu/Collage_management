@@ -159,7 +159,7 @@ function Panel({ kind, id, programs, onClose, onAccount, render }: { kind: Kind;
       {p.is_active
         ? <Button kind="quiet" busy={active.isPending} onClick={async () => { if (await confirm({ title: `Turn off ${p.full_name}’s account?`, text: 'They can’t log in any more. All records stay, and you can turn it on again.', yes: 'Turn off', danger: true })) active.mutate(false) }}>Turn account off</Button>
         : <Button kind="main" busy={active.isPending} onClick={() => active.mutate(true)}>Turn account on</Button>}
-      <Button kind="quiet" className="bad-text" busy={remove.isPending} onClick={async () => { if (await confirm({ title: `Delete ${p.full_name}?`, text: 'This can’t be undone. Someone who already has classes or records is not deleted: their account is only turned off.', yes: 'Delete', danger: true })) remove.mutate() }}>Delete</Button>
+      <Button kind="quiet" className="bad-text" busy={remove.isPending} onClick={async () => { if (await confirm({ title: `Delete ${p.full_name}?`, text: 'Someone who already has classes or records is not deleted: their account is only turned off. You can bring a deleted person back on the page Change history, with a new password.', yes: 'Delete', danger: true })) remove.mutate() }}>Delete</Button>
     </div>
   )
   return (

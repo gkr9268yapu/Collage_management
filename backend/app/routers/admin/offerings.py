@@ -1,6 +1,6 @@
 """Admin: class offerings, assigning teachers, enrolling students."""
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -161,10 +161,10 @@ def import_enrollments(
 @router.delete("/offerings/{offering_id}/enrollments/{student_id}", status_code=NO_CONTENT)
 def remove_enrollment(offering_id: int, student_id: int, db: Session = Depends(get_db)):
     _get_offering(db, offering_id)
-    result = db.execute(delete(Enrollment).where(
-        Enrollment.class_offering_id == offering_id, Enrollment.student_id == student_id
-    ))
-    if result.rowcount == 0:
+    row = db.scalar(select(Enrollment).where(
+        Enrollment.class_offering_id == offering_id, Enrollment.student_id == student_id))
+    if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Student is not enrolled in this class")
+    db.delete(row)
     db.commit()
     return Response(status_code=NO_CONTENT)

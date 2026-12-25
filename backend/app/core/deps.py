@@ -8,9 +8,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.levels import is_admin, may_manage_access
+from app.core.levels import ADMIN, FOUNDER, MANAGEMENT, is_admin, is_founder, may_manage_access
 from app.core.security import decode_access_token
 from app.models import User
+from app.services.change_log import acting
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -38,6 +39,7 @@ def get_current_user_allow_temp_password(
     # Checked on every request, so deactivating a user takes effect immediately.
     if user is None or not user.is_active or user.role != payload.get("role"):
         raise _unauthorized()
+    acting(db, user)  # what this person saves goes into the change history
     return user
 
 
@@ -57,15 +59,24 @@ def require_role(*roles: str):
     return dependency
 
 
-def require_admin(user: User = Depends(get_current_user)) -> User:
+def require_admin(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
     """The level Admin (a teacher or the founder can have it too, 1.23)."""
     if not is_admin(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    acting(db, user, FOUNDER if is_founder(user) else ADMIN)
     return user
 
 
-def require_access(user: User = Depends(get_current_user)) -> User:
+def require_access(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
     """The page People and access: the founder, or management with this right."""
     if not may_manage_access(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    acting(db, user, FOUNDER if is_founder(user) else MANAGEMENT)
+    return user
+
+
+def require_changes(user: User = Depends(get_current_user)) -> User:
+    """The page Change history: the founder, management that may give access, and the admin."""
+    if not (is_admin(user) or may_manage_access(user)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
     return user

@@ -7,7 +7,8 @@
   (student2) must never get class it_n's data, its assignments, submissions, files or students.
 
 Who:  public = no login · any = any logged-in user · admin · staff = admin or teacher ·
-      student · access = the founder, or management with this right
+      student · access = the founder, or management with this right ·
+      changes = the admin, the founder, or management with this right
 Scope (what the ids in the path belong to, for the "other person" test):
       class = class it_n · work = an assignment of it_n · sub = student1's DQ answer in it_n ·
       file = a file of that answer · reply = student1's reply · person = student1 ·
@@ -132,6 +133,10 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("POST", "/access/people/{user_id}/reset-password"): ("access", None),
     ("PATCH", "/access/people/{user_id}/active"): ("access", None),
     ("PUT", "/access/answers"): ("access", None),
+    # ---- change history (each level sees and reverts its own changes: tests/test_changes.py) ----
+    ("GET", "/changes"): ("changes", None),
+    ("GET", "/changes/{change_id}"): ("changes", None),
+    ("POST", "/changes/{change_id}/revert"): ("changes", None),
     # ---- admin ----
     **{(m, p): ("admin", None) for m, p in [
         ("GET", "/admin/academic-sessions"), ("POST", "/admin/academic-sessions"),
@@ -178,10 +183,11 @@ ALLOWED_ROLES = {
     "student": {"student"},
     "teacher": {"teacher"},
     "access": set(),
+    "changes": {"admin"},
 }
 ALL_IDS = ["offering_id", "assignment_id", "submission_id", "reply_id", "file_id", "student_id", "session_id",
            "user_id", "program_id", "section_id", "subject_id", "teacher_id", "message_id", "poll_id",
-           "resource_id"]
+           "resource_id", "change_id"]
 LOGINS = {"admin": ("admin1", "admin"), "teacher": ("T001", "teacher"), "student": ("S001", "student")}
 
 
@@ -360,7 +366,7 @@ def test_every_address_with_every_level(client, db, world, records, level):
         if who == "public" or path == "/me/password" or (method, path) == ("PUT", "/access/people/{user_id}/levels"):
             continue
         status = ask(client, headers, records, world, method, path).status_code
-        if (method, path) in FOR_EVERYBODY or (who == "access" and level in ("founder", "access")):
+        if (method, path) in FOR_EVERYBODY or (who in ("access", "changes") and level in ("founder", "access")):
             if status in (401, 403) and not (level == "access" and who == "access" and method != "GET"):
                 wrong.append((method, path, status, "should be open"))
         elif status not in (403, 404):
