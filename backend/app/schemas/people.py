@@ -42,6 +42,7 @@ class TeacherOut(OutModel):
     is_active: bool
     must_change_password: bool
     photo_id: int | None = None
+    email_step: bool = False  # an admin, HR ...: needs a code by email on a new device (1.25)
 
 
 # ---------- students ----------

@@ -10,7 +10,7 @@ const RIGHTS = ['see_reports', 'see_students', 'see_employees', 'see_salaries', 
 const founder = person('staff', { full_name: 'Made Up', login_id: 'F1', levels: ['founder'], rights: RIGHTS })
 const worker = (id: number, more: Partial<PersonAccess> = {}): PersonAccess => ({
   id, login_id: `E-${1000 + id}`, full_name: `Person ${id}`, role: 'staff', job_title: 'Front office', is_active: true, must_change_password: false,
-  levels: [], rights: [], head: null, why_not_change: null, why_not_login: null, ...more,
+  levels: [], rights: [], head: null, email_step: false, why_not_change: null, why_not_login: null, ...more,
 })
 const NAMES = { founder: 'Founder', management: 'Management', admin: 'Admin', head: 'Head of program', numbers: 'Level 1: numbers', records: 'Level 2: student records', inquiry: 'Inquiry department', admission: 'Admission department', enrollment: 'Enrollment department', reception: 'Reception', hr: 'HR department' }
 const all = (people: PersonAccess[], more: Partial<AccessOut> = {}): AccessOut => ({
@@ -29,7 +29,9 @@ describe('People and access', () => {
     const save = await find('button', 'Save access')
     expect(save).toBeDisabled()
     expect(screen.queryByText('May decide')).toBeNull()
+    expect(screen.getByText('Works at once')).toBeVisible()
     await userEvent.click(screen.getByRole('checkbox', { name: /^Management/ }))
+    expect(screen.getByText('After saving this person logs in again, with a code by email')).toBeVisible()
     const decide = within(screen.getByRole('group', { name: 'May decide' }))
     const see = within(screen.getByRole('group', { name: 'May see' }))
     await userEvent.click(decide.getByRole('checkbox', { name: 'Salaries' }))

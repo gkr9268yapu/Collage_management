@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../admin/admin_common.dart' show showError;
 import '../assignments/assignment_providers.dart' show attachmentAccessProvider;
 import '../auth/auth_controller.dart';
+import 'logins_screen.dart' show changeEmailWithCodes;
 import 'person_avatar.dart';
 
 final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
@@ -102,7 +103,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     if (user == null || !_form.currentState!.validate()) return;
     String? clean(String text) => text.trim().isEmpty ? null : text.trim();
     final changes = <String, String?>{
-      if (clean(_email.text) != user.email) 'email': clean(_email.text),
+      if (!user.emailStep && clean(_email.text) != user.email) 'email': clean(_email.text),
       if (clean(_phone.text) != user.phone) 'phone': clean(_phone.text),
     };
     if (changes.isEmpty) {
@@ -169,15 +170,26 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            TextFormField(
-              key: const Key('edit_email'),
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
-              validator: (v) =>
-                  (v ?? '').trim().isEmpty || _emailPattern.hasMatch(v!.trim()) ? null : 'This is not an email address',
-            ),
+            if (user.emailStep) // it gets the login codes, so it needs codes itself
+              ListTile(
+                key: const Key('edit_email_codes'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.mail_outline),
+                title: Text(user.email ?? '–'),
+                subtitle: const Text('To change it you need a code by email.'),
+                trailing: TextButton(onPressed: () => changeEmailWithCodes(context, ref), child: const Text('Change')),
+              )
+            else
+              TextFormField(
+                key: const Key('edit_email'),
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
+                validator: (v) => (v ?? '').trim().isEmpty || _emailPattern.hasMatch(v!.trim())
+                    ? null
+                    : 'This is not an email address',
+              ),
             const SizedBox(height: 16),
             TextFormField(
               key: const Key('edit_phone'),

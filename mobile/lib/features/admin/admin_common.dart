@@ -195,6 +195,16 @@ Future<bool> confirm(
   return answer == true;
 }
 
+Future<bool> confirmClearEmailStep(BuildContext context, String name) => confirm(
+  context,
+  title: 'Clear the email step of $name?',
+  message:
+      'Only when they lost their email and their backup codes. They are logged out everywhere. At the next login '
+      'they type a new email address, so be sure that it is really this person who asks.',
+  yes: 'Clear it',
+  danger: true,
+);
+
 /// The one-time password of one new (or reset) account, with a Copy button.
 Future<void> showTemporaryPassword(
   BuildContext context, {

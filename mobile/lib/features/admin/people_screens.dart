@@ -348,6 +348,17 @@ class PersonDetailScreen extends ConsumerWidget {
       refresh();
     }
 
+    Future<void> clearEmailStep(Person p) async {
+      if (!await confirmClearEmailStep(context, p.fullName) || !context.mounted) return;
+      final done = await attempt(context, () async {
+        await repo.clearEmailStep(p.id);
+        return true;
+      });
+      if (done == null || !context.mounted) return;
+      showMessage(context, 'At the next login ${p.fullName} types an email address again');
+      refresh();
+    }
+
     Future<void> toggleActive(Person p) async {
       final activate = !p.isActive;
       if (!await confirm(
@@ -473,6 +484,14 @@ class PersonDetailScreen extends ConsumerWidget {
                 title: const Text('Reset password'),
                 onTap: () => resetPassword(p),
               ),
+              if (p.emailStep)
+                ListTile(
+                  key: const Key('clear_email_step'),
+                  leading: const Icon(Icons.mail_lock_outlined),
+                  title: const Text('Clear the email step'),
+                  subtitle: const Text('When the email and the backup codes are lost'),
+                  onTap: () => clearEmailStep(p),
+                ),
               ListTile(
                 key: const Key('toggle_active'),
                 leading: Icon(p.isActive ? Icons.block : Icons.check_circle_outline),

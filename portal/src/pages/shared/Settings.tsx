@@ -10,6 +10,7 @@ import { Icon, type IconName } from '../../ui/icons'
 import { PageHead } from '../../ui/kit'
 import { NotFound } from '../../App'
 import { PhoneNotices } from './Notifications'
+import { Logins } from './SafeLogin'
 
 const CollegeRules = lazy(() => import('../admin/Settings'))
 
@@ -63,6 +64,7 @@ export function SettingsPage() {
             <Row to="/profile/password" icon="lock" title="Change password" text="Your phone and other browsers will be logged out" />
           </div>
         </section>
+        <Logins />
         {(me.role === 'student' || isTeacher(me)) && <PhoneNotices />}
         <section className="block">
           <h2>More</h2>

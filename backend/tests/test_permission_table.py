@@ -43,6 +43,15 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("POST", "/auth/web/refresh"): ("public", None),  # needs the cookie itself
     ("POST", "/auth/web/logout"): ("public", None),
     ("PUT", "/auth/web/password"): ("any", None),
+    ("POST", "/auth/step/email"): ("public", None),  # these four need the ticket of a login (test_safe_login.py)
+    ("POST", "/auth/step/resend"): ("public", None),
+    ("POST", "/auth/step/code"): ("public", None),
+    ("POST", "/auth/web/step/code"): ("public", None),
+    ("GET", "/me/logins"): ("any", None),  # only my own devices
+    ("DELETE", "/me/logins/{device_id}"): ("any", None),  # somebody else's: 404
+    ("POST", "/me/backup-codes"): ("any", None),
+    ("POST", "/me/email"): ("any", None),
+    ("POST", "/me/email/confirm"): ("any", None),
     ("GET", "/me"): ("any", None),
     ("PUT", "/me/password"): ("any", None),
     ("POST", "/me/devices"): ("any", None),
@@ -136,6 +145,8 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("PUT", "/access/people/{user_id}/levels"): ("access", None),
     ("POST", "/access/people/{user_id}/reset-password"): ("access", None),
     ("PATCH", "/access/people/{user_id}/active"): ("access", None),
+    ("POST", "/access/people/{user_id}/clear-email-step"): ("access", None),
+    ("POST", "/admin/users/{user_id}/clear-email-step"): ("admin", None),
     ("PUT", "/access/answers"): ("access", None),
     # ---- change history (each level sees and reverts its own changes: test_changes.py, test_class_changes.py) ----
     ("GET", "/changes"): ("changes", None),

@@ -68,6 +68,9 @@ class OfficeRepository {
     (b) => (password: (b as Map<String, dynamic>)['temporary_password'] as String, validUntil: validUntilFromJson(b)),
   );
 
+  /// Lost email and lost backup codes: the next login asks for an email address again.
+  Future<void> clearEmailStep(int id) => _call('POST', '/access/people/$id/clear-email-step', (_) {});
+
   Future<void> setLogin(int id, {required bool on}) =>
       _call('PATCH', '/access/people/$id/active', (_) {}, body: {'is_active': on});
 

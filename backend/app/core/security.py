@@ -34,11 +34,12 @@ def verify_dummy(password: str) -> None:
     _hasher.verify(password, _DUMMY_HASH)
 
 
-def create_access_token(user_id: int, role: str) -> str:
+def create_access_token(user_id: int, role: str, device_id: int) -> str:
     now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "role": role,
+        "did": device_id,  # which phone or browser (login_devices)
         "type": "access",
         "iat": now,
         "exp": now + timedelta(minutes=get_settings().access_token_minutes),

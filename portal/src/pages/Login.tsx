@@ -2,9 +2,11 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import type { ApiError } from '../lib/api'
 import { useBrand } from '../lib/brand'
 import { useAuth } from '../lib/session'
+import type { StepOut } from '../lib/types'
 import { Logo } from '../shell/Shell'
 import { Icon } from '../ui/icons'
 import { Button, Note } from '../ui/kit'
+import { LoginStep } from './LoginStep'
 
 /** The campus photo with the college's name on the left, a form on the right. */
 export function LoginFrame({ children }: { children: ReactNode }) {
@@ -67,19 +69,21 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [step, setStep] = useState<StepOut | null>(null)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
     setError(null)
     try {
-      await login(id.trim(), password)
+      setStep(await login(id.trim(), password))
     } catch (err) {
       setError((err as ApiError).message)
       setBusy(false)
     }
   }
 
+  if (step) return <LoginStep start={step} onBack={(why) => { setStep(null); setPassword(''); setBusy(false); setError(why) }} />
   return (
     <LoginFrame>
       <form onSubmit={submit}>

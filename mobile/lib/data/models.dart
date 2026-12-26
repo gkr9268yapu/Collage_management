@@ -117,6 +117,7 @@ class AppUser {
     this.levels = const [],
     this.rights = const [],
     this.jobTitle,
+    this.emailStep = false,
   });
 
   final int id;
@@ -138,6 +139,9 @@ class AppUser {
 
   /// The position of a person in the office, e.g. "Front office".
   final String? jobTitle;
+
+  /// Needs a code by email on a new phone, and to change the email address (Stage 11d).
+  final bool emailStep;
 
   bool get isFounder => levels.contains('founder');
   bool get isAdmin => role == Role.admin || levels.contains('admin');
@@ -178,6 +182,7 @@ class AppUser {
     levels: levels,
     rights: rights,
     jobTitle: jobTitle,
+    emailStep: emailStep,
   );
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
@@ -194,6 +199,7 @@ class AppUser {
     levels: ((j['levels'] as List?) ?? const []).cast<String>(), // missing in a login saved by an older app
     rights: ((j['rights'] as List?) ?? const []).cast<String>(),
     jobTitle: j['job_title'] as String?,
+    emailStep: j['email_step'] as bool? ?? false,
   );
 
   Map<String, dynamic> toJson() => {
@@ -210,6 +216,7 @@ class AppUser {
     'levels': levels,
     'rights': rights,
     'job_title': jobTitle,
+    'email_step': emailStep,
   };
 }
 

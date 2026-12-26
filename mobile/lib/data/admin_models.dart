@@ -262,8 +262,11 @@ class Person {
     required this.isActive,
     required this.mustChangePassword,
     this.photoId,
+    this.emailStep = false,
   });
 
+  /// A teacher who is also an admin or HR: needs a code by email on a new device (Stage 11d).
+  final bool emailStep;
   final int id;
   final Role role;
   final int? photoId;
@@ -296,6 +299,7 @@ class Person {
     isActive: j['is_active'] as bool,
     mustChangePassword: j['must_change_password'] as bool,
     photoId: j['photo_id'] as int?,
+    emailStep: j['email_step'] as bool? ?? false,
   );
 
   /// "BIT · N" for students, "BIT" for teachers.

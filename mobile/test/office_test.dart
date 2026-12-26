@@ -51,6 +51,7 @@ Map<String, dynamic> row(
   'head': head,
   'why_not_change': noChange,
   'why_not_login': noLogin,
+  'email_step': levels.any(const {'founder', 'management', 'admin', 'hr'}.contains),
 };
 
 const bit = {'id': 1, 'code': 'BIT', 'name': 'Bachelor of IT'};
@@ -287,7 +288,11 @@ void main() {
       var now = DateTime.utc(2026, 12, 26, 9);
       final lock = FakeLock(LockAnswer.no);
       final server = serverFor(founder)
-        ..on('POST', '/auth/login', (_) => (200, {...tokensJson(), 'user': founder.user.toJson()}))
+        ..on(
+          'POST',
+          '/auth/login',
+          (_) => (200, {...tokensJson(), 'user': founder.user.toJson(), 'device_key': 'phone-key-1'}),
+        )
         ..on('GET', '/changes', (_) => (200, [change(7, 'Changed the program BIT')]));
       await pumpApp(tester, server: server, lock: lock, overrides: [clockProvider.overrideWithValue(() => now)]);
       await tester.enterText(find.byType(TextField).first, 'E-1001');
@@ -346,7 +351,7 @@ void main() {
       final server = serverFor(founder)
         ..on('POST', '/auth/login', (r) {
           return bodyOf(r)['password'] == 'Right-pass-1'
-              ? (200, {...tokensJson(), 'user': founder.user.toJson()})
+              ? (200, {...tokensJson(), 'user': founder.user.toJson(), 'device_key': 'phone-key-1'})
               : (401, {'detail': 'Wrong login ID or password'});
         });
       final app = await pumpApp(tester, saved: founder, server: server, lock: FakeLock(LockAnswer.none));
@@ -548,6 +553,13 @@ void main() {
       expect(find.text('Rita Desk'), findsOneWidget);
     });
 
+    testWidgets('a first important level: the person must log in again, with a code', (tester) async {
+      await open(tester, id: 6);
+      expect(find.text('Works at once'), findsOneWidget);
+      await tap(tester, find.byKey(const Key('check_management')));
+      expect(find.text('After saving this person logs in again, with a code by email'), findsOneWidget);
+    });
+
     testWidgets('HR does not decide salaries: the tick goes, and it says why', (tester) async {
       server.on('PUT', '/access/people/5/levels', (r) {
         people[1] = row(5, 'Mina Office', levels: ['management', 'hr'], rights: ['see_salaries']);
@@ -555,6 +567,7 @@ void main() {
       });
       await open(tester, id: 5);
       await tap(tester, find.byKey(const Key('check_hr')));
+      expect(find.textContaining('logs in again'), findsNothing); // they already need the code
       await tester.scrollUntilVisible(
         find.byKey(const Key('check_decide_salaries')),
         200,
@@ -622,6 +635,18 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
       expect(find.byKey(const Key('new_password')), findsNothing);
+    });
+
+    testWidgets('lost email and lost backup codes: the email step is cleared', (tester) async {
+      server.on('POST', '/access/people/6/clear-email-step', (_) => (200, people[2]));
+      await open(tester, id: 6);
+      expect(find.byKey(const Key('clear_email_step')), findsNothing); // logs in without a code
+      people[2] = {...people[2], 'email_step': true};
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, id: 6);
+      await tap(tester, find.byKey(const Key('clear_email_step')));
+      await tap(tester, find.byKey(const Key('confirm_yes')));
+      expect(server.calls('POST', '/access/people/6/clear-email-step'), hasLength(1));
     });
 
     testWidgets('a new password, and the login off and on', (tester) async {

@@ -30,7 +30,7 @@ from app.models.changes import ChangeLog, ChangeRow
 from app.models.levels import ManagementRight, ProgramHead, UserLevel
 from app.models.notifications import Notification, NotificationSettings
 from app.models.resources import Resource
-from app.models.users import DeviceToken, RefreshToken, StudentProfile, TeacherProfile, User
+from app.models.users import BackupCode, DeviceToken, LoginCode, LoginDevice, RefreshToken, StudentProfile, TeacherProfile, User
 
 __all__ = [
     "Notification",
@@ -63,6 +63,9 @@ __all__ = [
     "CollegeInfo",
     "Enrollment",
     "Program",
+    "BackupCode",
+    "LoginCode",
+    "LoginDevice",
     "RefreshToken",
     "ReminderSent",
     "Resource",

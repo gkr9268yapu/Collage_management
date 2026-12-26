@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.core.levels import ADMIN, FOUNDER, MANAGEMENT, is_admin, is_founder, may_manage_access
 from app.core.security import decode_access_token
 from app.models import User
+from app.services import logins
 from app.services.change_log import acting
 
 _bearer = HTTPBearer(auto_error=False)
@@ -39,6 +40,10 @@ def get_current_user_allow_temp_password(
     # Checked on every request, so deactivating a user takes effect immediately.
     if user is None or not user.is_active or user.role != payload.get("role"):
         raise _unauthorized()
+    device = logins.device_of(db, user, payload.get("did"))
+    if device is None:  # logged out from another device, or a level was given that needs a code
+        raise _unauthorized()
+    db.info["device_id"] = device.id
     acting(db, user)  # what this person saves goes into the change history
     return user
 

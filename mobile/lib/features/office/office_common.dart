@@ -75,7 +75,7 @@ class NoteBox extends StatelessWidget {
 /// The server's reasons come without a full stop.
 String sentence(String text) => text.endsWith('.') ? text : '$text.';
 
-/// One text box of [askForm].
+/// One text box of [askForm]. The key 'password' hides what is typed, 'email' and 'code...' get their keyboard.
 typedef FormBox = ({String key, String label, String? value, String? hint, int min, int max, int lines});
 
 /// A window with some text boxes. It stays open with the server's message when saving fails, so nothing typed
@@ -150,6 +150,8 @@ class _FormDialogState extends State<_FormDialog> {
     }
   }
 
+  static bool _plain(FormBox b) => b.key == 'password' || b.key == 'email' || b.key.startsWith('code');
+
   @override
   Widget build(BuildContext context) => AlertDialog(
     key: const Key('form_dialog'),
@@ -172,7 +174,15 @@ class _FormDialogState extends State<_FormDialog> {
                 minLines: b.lines,
                 maxLines: b.lines == 1 ? 1 : b.lines + 3,
                 maxLength: b.max,
-                textCapitalization: b.lines == 1 ? TextCapitalization.words : TextCapitalization.sentences,
+                obscureText: b.key == 'password',
+                autocorrect: !_plain(b),
+                enableSuggestions: !_plain(b),
+                keyboardType: b.key == 'email'
+                    ? TextInputType.emailAddress
+                    : (b.lines > 1 ? TextInputType.multiline : TextInputType.text),
+                textCapitalization: _plain(b)
+                    ? TextCapitalization.none
+                    : (b.lines == 1 ? TextCapitalization.words : TextCapitalization.sentences),
                 decoration: InputDecoration(labelText: b.label, helperText: b.hint, helperMaxLines: 3, counterText: ''),
                 validator: (v) => switch ((v ?? '').trim().length) {
                   0 => 'Please fill this in',

@@ -64,7 +64,7 @@ WITH_IT = {
            (ManagementRight, "user_id"), (ProgramHead, "user_id")),
 }
 # never written: passwords and logins are secret
-SECRET = {"users": {"password_hash", "must_change_password", "temp_password_expires_at", "last_login_at",
+SECRET = {"users": {"password_hash", "must_change_password", "temp_password_expires_at", "last_login_at", "email_confirmed_at",
                     "failed_logins", "locked_until"}}
 NOISE = {"created_at", "updated_at", "given_at", "client_marked_at", "client_uuid", "version"}  # change by themselves;
 # kept only to bring a deleted row back

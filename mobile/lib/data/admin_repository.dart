@@ -230,6 +230,8 @@ class AdminRepository {
     return (password: body['temporary_password'] as String, validUntil: validUntilFromJson(body));
   });
 
+  Future<void> clearEmailStep(int userId) => _call(() => _api.dio.post<void>('/admin/users/$userId/clear-email-step'));
+
   Future<void> setActive(int userId, bool active) =>
       _call(() => _send('PATCH', '/admin/users/$userId/active', {'is_active': active}));
 

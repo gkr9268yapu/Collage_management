@@ -86,10 +86,15 @@ def _why_not(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> st
     if change.class_offering_id is not None:
         return _why_not_in_class(db, actor, change, rows)
     for r in rows:
-        if r.table not in ACCESS_TABLES and not (r.table == "users" and (r.op != "changed" or "is_active" in r.new)):
+        email = r.table == "users" and r.op == "changed" and "email" in r.new
+        if r.table not in ACCESS_TABLES and not (r.table == "users" and (r.op != "changed" or "is_active" in r.new or email)):
             continue
         target = db.get(User, int(r.key.split(",")[0]))
         if target is None:
+            continue
+        if email and (why := people.why_not_email(actor, target)):
+            return why
+        if email and "is_active" not in r.new:
             continue
         if r.table == "users":
             if target.id == actor.id:

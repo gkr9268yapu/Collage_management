@@ -51,6 +51,14 @@ def reset_password(user_id: int, actor: User = Depends(require_access), db: Sess
     return people.reset_password(db, actor, target)
 
 
+@router.post("/people/{user_id}/clear-email-step", response_model=PersonAccess)
+def clear_email_step(user_id: int, actor: User = Depends(require_access), db: Session = Depends(get_db)):
+    """The person lost the email and the backup codes: the next login asks for an email address again."""
+    target = svc.find(db, user_id)
+    people.clear_email_step(db, actor, target)
+    return svc.person_out(actor, target)
+
+
 @router.patch("/people/{user_id}/active", response_model=PersonAccess)
 def set_active(user_id: int, body: ActiveIn, actor: User = Depends(require_access), db: Session = Depends(get_db)):
     """Turns a login off (nothing is deleted) and on again."""

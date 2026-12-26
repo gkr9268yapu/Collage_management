@@ -464,6 +464,14 @@ class _OnePersonState extends ConsumerState<_OnePerson> {
     if (mounted) ref.invalidate(accessProvider);
   }
 
+  Future<void> _clearEmailStep() async {
+    if (!await confirmClearEmailStep(context, p.fullName) || !mounted) return;
+    final ok = await _do(() => ref.read(officeRepositoryProvider).clearEmailStep(p.id));
+    if (!mounted) return;
+    ref.invalidate(accessProvider);
+    if (ok) showMessage(context, 'At the next login ${p.fullName} types an email address again');
+  }
+
   Future<void> _switchLogin() async {
     final on = !p.isActive;
     if (!on) {
@@ -575,9 +583,12 @@ class _OnePersonState extends ConsumerState<_OnePerson> {
                       Text(
                         _needsProgram
                             ? 'Choose the program first'
+                            : !widget.p.emailStep &&
+                                  _levels.any(const {'founder', 'management', 'admin', 'hr'}.contains)
+                            ? 'After saving this person logs in again, with a code by email'
                             : _dirty
                             ? 'Not saved yet'
-                            : 'Works at once, without a new login',
+                            : 'Works at once',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: theme.colorScheme.outline),
                       ),
@@ -677,6 +688,15 @@ class _OnePersonState extends ConsumerState<_OnePerson> {
                 title: const Text('New password'),
                 onTap: _newPassword,
               ),
+              if (p.emailStep && p.id != me?.id)
+                ListTile(
+                  key: const Key('clear_email_step'),
+                  enabled: !_busy,
+                  leading: const Icon(Icons.mail_lock_outlined),
+                  title: const Text('Clear the email step'),
+                  subtitle: const Text('When the email and the backup codes are lost'),
+                  onTap: _clearEmailStep,
+                ),
               ListTile(
                 key: const Key('switch_login'),
                 enabled: !_busy,

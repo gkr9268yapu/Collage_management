@@ -25,6 +25,7 @@ SETTINGS = {  # the same words as on the page Settings
     "dq_per_week_max": "DQs in a usual week, at most", "weeks_per_session": "Weeks in a new session",
     "session_days": "Days a login is remembered", "temp_password_days": "Days a temporary password works",
     "requests_answered_by": "Who answers the requests", "keep_deleted_days": "Days a deleted file is kept",
+    "known_device_days": "Days a device stays known",
 }
 WHAT = {
     "programs": "Program", "subjects": "Subject", "sections": "Section", "academic_sessions": "Session",

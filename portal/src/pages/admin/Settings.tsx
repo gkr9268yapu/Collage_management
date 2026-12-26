@@ -24,6 +24,7 @@ const RULES: [string, Rule[]][] = [
   ['Sessions and logins', [
     ['weeks_per_session', 'Weeks in a new session', '', 1, 52, true],
     ['session_days', 'Days a login is remembered', '', 1, 365, true],
+    ['known_device_days', 'Days a device stays known', 'For the founder, management, admin and HR. After that they need a code by email again', 1, 365, true],
     ['temp_password_days', 'Days a temporary password works', '', 1, 90, true],
   ]],
   ['Deleted files', [

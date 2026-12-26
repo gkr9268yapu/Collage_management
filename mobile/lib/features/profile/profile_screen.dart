@@ -117,7 +117,7 @@ class ProfileScreen extends ConsumerWidget {
             key: const Key('edit_profile'),
             leading: const Icon(Icons.edit_outlined),
             title: const Text('Edit profile'),
-            subtitle: const Text('Photo, email and phone'),
+            subtitle: Text(user.emailStep ? 'Photo and phone' : 'Photo, email and phone'),
             enabled: !auth.offline,
             onTap: () => context.push('/profile/edit'),
           ),
@@ -126,6 +126,14 @@ class ProfileScreen extends ConsumerWidget {
             leading: const Icon(Icons.password),
             title: const Text('Change password'),
             onTap: () => context.push('/profile/password'),
+          ),
+          ListTile(
+            key: const Key('my_logins'),
+            leading: const Icon(Icons.devices),
+            title: const Text('Where I am logged in'),
+            subtitle: Text(user.emailStep ? 'Phones, browsers and backup codes' : 'Phones and browsers'),
+            enabled: !auth.offline,
+            onTap: () => context.push('/profile/logins'),
           ),
           ListTile(
             key: const Key('privacy_policy'),

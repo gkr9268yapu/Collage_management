@@ -40,6 +40,14 @@ class Settings(BaseSettings):
     # No file = no notifications are sent; everything else works the same.
     firebase_key_file: Path = BACKEND_DIR / "firebase-key.json"
 
+    # emails (Stage 11d): the code for a login on a new device. The password is SECRET. Empty = on a test computer
+    # the emails are shown in the window of the server; a real server does not start without them.
+    mail_host: str = ""  # e.g. smtp.gmail.com
+    mail_port: int = 587
+    mail_user: str = ""
+    mail_password: str = ""
+    mail_from: str = ""  # the address that people see
+
     def db_url(self, database: str | None = None) -> URL:
         return URL.create(
             "mysql+pymysql",
@@ -65,6 +73,8 @@ class Settings(BaseSettings):
             found.append("MIT_DB_PASSWORD must be a strong password (at least 12 characters)")
         if self.environment.lower() not in ("development", "production"):
             found.append('MIT_ENVIRONMENT must be "development" or "production"')
+        if not (self.mail_host and self.mail_from):
+            found.append("MIT_MAIL_HOST and MIT_MAIL_FROM must be set: the founder and the admins get their login code by email")
         return found
 
 

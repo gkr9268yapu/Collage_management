@@ -48,13 +48,14 @@ PREVIEW = 80  # characters of a message shown on the lock screen
 
 
 # ---------- phones ----------
-def register_device(db: Session, user: User, token: str, platform: str) -> None:
+def register_device(db: Session, user: User, token: str, platform: str, login_device_id: int | None = None) -> None:
     """This phone now gets this user's notifications (a shared phone moves to the last login)."""
     row = db.scalar(select(DeviceToken).where(DeviceToken.token == token))
     if row is None:
-        db.add(DeviceToken(user_id=user.id, token=token, platform=platform))
+        db.add(DeviceToken(user_id=user.id, token=token, platform=platform, login_device_id=login_device_id))
     else:
         row.user_id, row.platform, row.last_seen_at = user.id, platform, utcnow()
+        row.login_device_id = login_device_id
     db.commit()
 
 

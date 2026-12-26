@@ -36,6 +36,14 @@
 .btn.login-btn { width: 100%; min-height: 62px; margin-top: 8px; border-radius: 11px; font-size: 19px; background: linear-gradient(color-mix(in srgb, var(--v) 90%, #fff), var(--v)); box-shadow: 0 8px 20px color-mix(in srgb, var(--v) 28%, transparent); }
 .forgot { display: flex; gap: 12px; margin-top: 26px; line-height: 1.5; }
 .forgot .icon { color: var(--v); }
+.step-text { margin: -6px 0 22px; line-height: 1.55; }
+.step-text b { overflow-wrap: anywhere; }
+.login-box .note { margin-bottom: 18px; }
+.sent { margin-bottom: 14px; font-weight: 600; color: var(--ok-ink, var(--v)); }
+.login-input.code input { font: 600 24px Consolas, monospace; letter-spacing: .16em; }
+.login-input.code input::placeholder { opacity: .3; }
+.step-more { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 20px; }
+.step-more .link:disabled { color: var(--mute); text-decoration: none; cursor: default; }
 .policy { display: flex; align-items: center; gap: 18px; margin-top: 30px; }
 .policy::before, .policy::after { content: ''; flex: 1; height: 1px; background: var(--line-strong); }
 .policy a { text-decoration: none; font-weight: 500; }
@@ -346,7 +354,7 @@ ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
   .holiday-row input:nth-child(2) { grid-row: 2; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .loading i { animation: none; } }
-@media print { .top, .side, .rail, .actions, .tabs { display: none !important; } main { margin: 0 !important; } }
+@media print { .no-print, .top, .side, .rail, .actions, .tabs { display: none !important; } main { margin: 0 !important; } }
 
 /* ---------- resources ---------- */
 .resources td:first-child { overflow-wrap: anywhere; }

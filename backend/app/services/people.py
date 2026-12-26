@@ -4,15 +4,15 @@ from datetime import datetime, timedelta
 
 from fastapi import HTTPException, status
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import utcnow
-from app.core.levels import HEAD_TICKS, LEVELS, RIGHTS, head_of, rights_of, why_not_handle
+from app.core.levels import HEAD_TICKS, LEVELS, RIGHTS, head_of, needs_code, rights_of, why_not_handle
 from app.core.security import generate_temporary_password, hash_password
 from app.core.student_fields import DETAILS, IN_USERS
-from app.models import Program, RefreshToken, Section, StudentProfile, TeacherProfile, User
+from app.models import Program, Section, StudentProfile, TeacherProfile, User
 from app.schemas.auth import HeadInfo, MeOut, StudentInfo, TeacherInfo
 from app.schemas.common import ProgramBrief, SectionBrief
 from app.schemas.people import (
@@ -25,8 +25,8 @@ from app.schemas.people import (
     TemporaryPasswordOut,
 )
 from app.services import settings as settings_service
-from app.services import student_details
-from app.services.change_log import note
+from app.services import logins, student_details
+from app.services.change_log import describe, note
 from app.services.notify import forget_all_devices
 from app.services.session_import import read_date, which_order
 from app.services.table_import import read_table
@@ -46,6 +46,7 @@ def teacher_out(user: User) -> TeacherOut:
         program=ProgramBrief.model_validate(p.program) if p.program else None,
         designation=p.designation,
         is_active=user.is_active, must_change_password=user.must_change_password, photo_id=user.photo_id,
+        email_step=needs_code(user),
     )
 
 
@@ -68,6 +69,7 @@ def student_full(user: User) -> StudentFullOut:
 def me_out(user: User) -> MeOut:
     me = MeOut.model_validate(user)
     me.levels = [x for x in LEVELS if x in user.levels]
+    me.email_step = needs_code(user)
     me.rights = [r for r in RIGHTS if r in rights_of(user)]
     if (head := head_of(user)) is not None:
         me.head = HeadInfo(program=ProgramBrief.model_validate(head.program),
@@ -102,11 +104,8 @@ def _reject_nulls(changes: dict, required: Iterable[str]) -> None:
 
 
 def revoke_all_refresh_tokens(db: Session, user_id: int) -> None:
-    db.execute(
-        update(RefreshToken)
-        .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
-        .values(revoked_at=utcnow())
-    )
+    """Logged out everywhere, and every device is unknown again."""
+    logins.log_out_everywhere(db, user_id)
 
 
 def _commit_user(db: Session) -> None:
@@ -164,6 +163,28 @@ def reset_password(db: Session, actor: User, target: User) -> TemporaryPasswordO
     note(db, "people", f"Gave {target.full_name} ({target.login_id}) a new first password")
     db.commit()
     return TemporaryPasswordOut(temporary_password=temp, temporary_password_expires_at=target.temp_password_expires_at)
+
+
+def why_not_email(actor: User, target: User) -> str | None:
+    """The codes go to the email address, so only who may give a new password may change it."""
+    if not needs_code(target):
+        return None
+    return "Change your own email under My profile" if actor.id == target.id else why_not_handle(actor, target)
+
+
+def clear_email_step(db: Session, actor: User, target: User) -> None:
+    """Lost email and lost backup codes: the next login asks for an email address again."""
+    if not needs_code(target):
+        raise _http(status.HTTP_409_CONFLICT, "This person logs in without a code")
+    if why := why_not_email(actor, target):
+        raise _http(status.HTTP_403_FORBIDDEN, why)
+    title = f"Cleared the email step of {target.full_name} ({target.login_id})"
+    if target.email is None:
+        note(db, "people", title)
+    else:  # the old address is kept, so a revert brings it back (it must be confirmed again)
+        describe(db, kind="people", title=title)
+    logins.clear_email_step(db, target)
+    db.commit()
 
 
 def set_active(db: Session, actor: User, target: User, on: bool) -> None:
@@ -256,7 +277,9 @@ def create_student(db: Session, data: StudentCreate) -> tuple[User, str]:
 _USER_FIELDS = ("full_name", "email", "phone")
 
 
-def update_teacher(db: Session, user: User, changes: dict) -> User:
+def update_teacher(db: Session, actor: User, user: User, changes: dict) -> User:
+    if "email" in changes and changes["email"] != user.email and (why := why_not_email(actor, user)):
+        raise _http(status.HTTP_403_FORBIDDEN, why)
     _reject_nulls(changes, ("employee_no", "full_name"))
     if "program_id" in changes:
         check_program(db, changes["program_id"])

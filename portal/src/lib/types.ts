@@ -51,6 +51,23 @@ export interface ActiveIn {
 export interface AnswersIn {
   answered_by: 'both' | 'management'
 }
+export interface AppStepCodeIn {
+  ticket: string
+  code: string
+  device_key: string
+}
+export interface AppStepOut {
+  ticket: string
+  first: boolean
+  needs_email: boolean
+  may_change_email: boolean
+  email: string | null
+  problem: string | null
+  backup: boolean
+  wait_seconds: number
+  minutes: number
+  device_key: string
+}
 export interface AssignmentIn {
   kind: 'assignment' | 'discussion'
   week_no: number
@@ -90,6 +107,9 @@ export interface AssignmentUpdate {
   end_at?: string | null
   questions?: string[]
   publish?: boolean | null
+}
+export interface BackupCodesOut {
+  codes: string[]
 }
 export interface ChangeDetail {
   change: ChangeOut
@@ -419,10 +439,22 @@ export interface LevelOut {
   name: string
   why_not: string | null
 }
+export interface LoginDeviceOut {
+  id: number
+  name: string
+  kind: string
+  ip: string | null
+  first_at: string
+  last_at: string
+  current: boolean
+  logged_in: boolean
+  known_until: string | null
+}
 export interface LoginIn {
   login_id: string
   password: string
   device_name?: string | null
+  device_key?: string | null
 }
 export interface LoginOut {
   access_token: string
@@ -432,6 +464,15 @@ export interface LoginOut {
   session_expires_at: string
   must_change_password: boolean
   user: MeOut
+  device_key: string
+  backup_codes: string[] | null
+}
+export interface LoginsOut {
+  email_step: boolean
+  email: string | null
+  known_days: number
+  backup_left: number
+  devices: LoginDeviceOut[]
 }
 export interface LogoutIn {
   refresh_token: string
@@ -462,6 +503,7 @@ export interface MeOut {
   teacher: TeacherInfo | null
   job_title: string | null
   levels: string[]
+  email_step: boolean
   rights: string[]
   head: HeadInfo | null
 }
@@ -520,6 +562,15 @@ export interface MyTeacherOut {
   subject_code: string
   subject_name: string
   section_name: string | null
+}
+export interface NewEmailCodesIn {
+  ticket: string
+  new_code: string
+  old_code?: string | null
+}
+export interface NewEmailIn {
+  password: string
+  email: string
 }
 export interface NewPasswordsIn {
   user_ids: number[]
@@ -585,6 +636,9 @@ export interface PartsOut {
   parts: ComponentOut[]
   total_max: number
 }
+export interface PasswordIn {
+  password: string
+}
 export interface PersonAccess {
   id: number
   login_id: string
@@ -596,6 +650,7 @@ export interface PersonAccess {
   levels: string[]
   rights: string[]
   head: HeadOut | null
+  email_step: boolean
   why_not_change: string | null
   why_not_login: string | null
 }
@@ -814,6 +869,28 @@ export interface SoFar {
 }
 export interface StatusIn {
   status: 'planned' | 'current' | 'completed'
+}
+export interface StepCodeIn {
+  ticket: string
+  code: string
+}
+export interface StepEmailIn {
+  ticket: string
+  email: string
+}
+export interface StepIn {
+  ticket: string
+}
+export interface StepOut {
+  ticket: string
+  first: boolean
+  needs_email: boolean
+  may_change_email: boolean
+  email: string | null
+  problem: string | null
+  backup: boolean
+  wait_seconds: number
+  minutes: number
 }
 export interface StudentAttendance {
   session_start: string
@@ -1064,6 +1141,7 @@ export interface TeacherOut {
   is_active: boolean
   must_change_password: boolean
   photo_id: number | null
+  email_step: boolean
 }
 export interface TeacherUpdate {
   employee_no?: string | null
@@ -1145,4 +1223,5 @@ export interface WebSessionOut {
   access_token: string
   expires_in: number
   user: MeOut
+  backup_codes: string[] | null
 }

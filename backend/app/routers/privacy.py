@@ -45,6 +45,9 @@ in, marks, feedback and grades.</li>
 <li><b>Announcements:</b> chat messages, files and photos sent in your classes, and poll votes.</li>
 <li><b>Your phone:</b> if you allow notifications, a notification address for your phone (a push
 token). The app keeps you logged in on your phone for up to 30 days.</li>
+<li><b>Your logins:</b> for each phone or browser its kind (for example "Chrome on Windows"), the first and last
+time, and the network address. You see this list yourself and can log out each one. It does not contain your
+place. A device that is logged out and not known any more is deleted from the list.</li>
 <li><b>Security logs:</b> the time and network address of requests and failed logins, to protect
 accounts.</li>
 </ul>
@@ -59,7 +62,9 @@ advertising, or tracking and analytics tools.</p>
 </ul>
 <p>Your data is <b>not sold</b> and not shared for advertising. It is stored on the college's server.
 Notifications are delivered by Google Firebase Cloud Messaging, which receives the notification text
-(at most a short preview; marks are never included) and your phone's notification address.</p>
+(at most a short preview; marks are never included) and your phone's notification address.
+People who manage the college (for example administrators) get a code by email when they log in on a new device;
+these emails are delivered by the email provider of the college.</p>
 
 <h2>How long it is kept</h2>
 <p>Records are kept while the college uses the app, so past sessions and marks stay available.

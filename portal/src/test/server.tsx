@@ -32,7 +32,7 @@ export function serve(routes: Record<string, Reply>) {
 }
 
 export const person = (role: string, more: Partial<MeOut> = {}): MeOut => ({
-  id: role === 'teacher' ? 9 : 1, role, login_id: '115472', full_name: 'Asha Rai', email: null, phone: null, photo_id: null, must_change_password: false, student: null, teacher: null, job_title: null, levels: role === 'admin' ? ['admin'] : [], rights: [], head: null, ...more,
+  id: role === 'teacher' ? 9 : 1, role, login_id: '115472', full_name: 'Asha Rai', email: null, phone: null, photo_id: null, must_change_password: false, student: null, teacher: null, job_title: null, levels: role === 'admin' ? ['admin'] : [], rights: [], head: null, email_step: false, ...more,
 })
 export const SESSION = { id: 5, name: 'Nov-Dec 2026', status: 'current', weeks: 8, start_date: '2026-11-09', end_date: '2027-01-01', class_weekdays: [1, 2, 3, 4, 5], holidays: [], class_days: 40 }
 export const CLASS: OfferingOut = {

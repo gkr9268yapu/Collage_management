@@ -14,6 +14,7 @@ class LoginIn(InModel):
     password: str = Field(min_length=1, max_length=PASSWORD_MAX)
     # No role: each login ID belongs to exactly one user, so the server knows the role.
     device_name: str | None = Field(default=None, max_length=100)
+    device_key: str | None = Field(default=None, max_length=200)  # only the app; the website has a cookie
 
 
 class RefreshIn(InModel):
@@ -87,12 +88,15 @@ class MeOut(OutModel):
     job_title: str | None = None  # of a person who is not a teacher
     # what this person may do (Stage 11a); the server checks it again on every request
     levels: list[str] = []
+    email_step: bool = False  # needs a code on a new device, and to change the email address
     rights: list[str] = []
     head: HeadInfo | None = None
 
 
 class LoginOut(TokenOut):
     user: MeOut
+    device_key: str  # the app keeps it, so this phone is known the next time
+    backup_codes: list[str] | None = None  # only after the first login with a code
 
 
 class ContactIn(InModel):

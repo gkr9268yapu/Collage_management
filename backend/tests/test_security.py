@@ -79,10 +79,12 @@ def test_browser_keeps_the_web_app_but_checks_for_a_new_build(tmp_path):
 
 
 def test_production_settings_are_checked():
-    good = Settings(db_user="u", db_password="a-strong-db-password", jwt_secret="x" * 40, environment="production")
+    good = Settings(db_user="u", db_password="a-strong-db-password", jwt_secret="x" * 40, environment="production",
+                    mail_host="smtp.example.com", mail_from="college@example.com")
     assert good.is_production and good.problems() == []
-    weak = Settings(db_user="u", db_password="change-me", jwt_secret="change-me", environment="prod")
-    assert len(weak.problems()) == 3
+    weak = Settings(db_user="u", db_password="change-me", jwt_secret="change-me", environment="prod",
+                    mail_host="", mail_from="")
+    assert len(weak.problems()) == 4
     assert not Settings(db_user="u", db_password="p", jwt_secret="s").is_production  # development by default
 
 

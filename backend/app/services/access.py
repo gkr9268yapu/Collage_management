@@ -55,7 +55,7 @@ def person_out(actor: User, u: User) -> PersonAccess:
         is_active=u.is_active, must_change_password=u.must_change_password,
         levels=[x for x in lv.LEVELS if x in u.levels],
         rights=[r for r in lv.RIGHTS if any(x.right_key == r for x in u.right_rows)], head=head_out(u.head_row),
-        why_not_change=why_not_change(actor, u), why_not_login=_why_not_login(actor, u))
+        email_step=lv.needs_code(u), why_not_change=why_not_change(actor, u), why_not_login=_why_not_login(actor, u))
 
 
 def answered_by(db: Session) -> str:

@@ -26,6 +26,7 @@ Access is enforced on the server, not just hidden in the UI. A teacher must neve
 ## Login and session
 - Three separate logins: Student, Teacher, Admin.
 - Session lasts 30 days. After the first successful login, the app verifies the login offline.
+- (Added on 26 December 2026) The founder, management, admin and HR need a code by email when they log in on a new phone or browser. It is then known for 90 days (a setting). They also get 10 backup codes. Everybody sees where they are logged in and can log out each device. SMS can come later.
 - Profile page: tapping the circular avatar (top right) shows the user's details and role-specific options (change password, logout, etc.).
 - Theme toggle (light/dark) in the header.
 

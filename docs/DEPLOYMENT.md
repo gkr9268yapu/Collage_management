@@ -54,6 +54,8 @@ smallest choice below.
    .\.venv\Scripts\python.exe -m scripts.make_deploy_env ..\colleges\sunrise\college.json
    ```
    This writes `deploy/.env` with new random passwords. Keep it secret; don't email it.
+   Then open `deploy/.env` in an editor and fill in the **email account** (section 5c). The server does not
+   start without it, because the founder and the admins get their login code by email.
    One `deploy/.env` = one server. For a second college, make it in a copy of the project folder.
 
 ## 4. Starting the server (VPS, choice A)
@@ -121,6 +123,31 @@ What is sent: chat messages (to the class's students and teachers, not the sende
 and DQs, "grades published" (never the marks), and reminders 24 h before the due date and 24 h before
 the end date for work not handed in yet. The `reminders` service checks every 15 minutes.
 
+## 5c. The email account (login codes)
+The founder, management, admin and HR need a code by email when they log in on a new phone or browser. The
+server sends it from an email account of the college. A normal (free) Gmail account is enough: Google allows
+about 500 emails a day.
+1. Make a **new** Gmail account only for this, e.g. `sunrise.college.app@gmail.com`. Don't use your own.
+2. In that account: Google Account → Security → turn on **2-Step Verification**. Then open
+   https://myaccount.google.com/apppasswords, type a name (e.g. "college server") and copy the 16 letters.
+   This "app password" can only send and read this mailbox, and you can delete it at any time.
+3. Type it into the secret settings file yourself: `deploy/.env` on the server, `backend/.env` on your PC. Never
+   put it in a chat, an email or GitHub.
+   ```
+   MIT_MAIL_HOST=smtp.gmail.com
+   MIT_MAIL_PORT=587
+   MIT_MAIL_USER=sunrise.college.app@gmail.com
+   MIT_MAIL_PASSWORD=the 16 letters, without spaces
+   MIT_MAIL_FROM=sunrise.college.app@gmail.com
+   ```
+4. Restart the server. On your PC you may leave these lines empty: then the emails are **shown in the window of
+   the server** instead of being sent.
+
+**Somebody lost their email and their backup codes:** the founder opens People and access → the person →
+"Clear the email step". For the founder there is a command on the server (it asks for the login ID):
+`docker compose exec api python -m scripts.clear_email_step` (on your PC, in `backend`:
+`.\.venv\Scripts\python.exe -m scripts.clear_email_step`).
+
 ## 6. Every day / every month
 | What | How |
 |---|---|
@@ -137,6 +164,7 @@ the end date for work not handed in yet. The `reminders` service checks every 15
 - [ ] Log in to the server with an SSH key, not a password (your hosting company's guide shows how),
       then turn off password login.
 - [ ] `deploy/.env` only on the server and in your password manager; never in email or chat.
+- [ ] The email account (5c) has its own strong password and 2-step verification: who can read it can read codes.
 - [ ] Backups copied off the server, and a restore tried once.
 - [ ] Every app build for this college uses its `https://` address.
 - [ ] `firebase-key.json` only in `deploy/secrets/` on the server (and your password manager).
@@ -149,6 +177,7 @@ the end date for work not handed in yet. The `reminders` service checks every 15
 cd backend
 .\.venv\Scripts\python.exe -m scripts.make_deploy_env ..\colleges\mit\college.json   # DOMAIN=localhost
 cd ..\deploy
+# fill in the email account in deploy\.env first (section 5c)
 docker compose up -d --build
 docker compose exec api python -m scripts.setup_college /college/college.json
 curl.exe -k https://localhost/health

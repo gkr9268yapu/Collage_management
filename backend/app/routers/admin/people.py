@@ -3,7 +3,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import get_db
 from app.core.deps import require_admin
@@ -80,6 +80,7 @@ def list_teachers(
     db: Session = Depends(get_db),
 ):
     stmt = _search_stmt("teacher", TeacherProfile, search, program_id, "all" if include_inactive else accounts)
+    stmt = stmt.options(selectinload(User.level_rows))  # (teacher_out looks at them)
     return [svc.teacher_out(u) for u in _page(db, response, stmt, limit, offset)]
 
 
@@ -104,9 +105,9 @@ def get_teacher(user_id: int, db: Session = Depends(get_db)):
 
 
 @router.put("/teachers/{user_id}", response_model=TeacherOut, tags=["admin: teachers"])
-def update_teacher(user_id: int, body: TeacherUpdate, db: Session = Depends(get_db)):
+def update_teacher(user_id: int, body: TeacherUpdate, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     user = _get_user(db, user_id, "teacher")
-    return svc.teacher_out(svc.update_teacher(db, user, body.model_dump(exclude_unset=True)))
+    return svc.teacher_out(svc.update_teacher(db, admin, user, body.model_dump(exclude_unset=True)))
 
 
 @router.delete("/teachers/{user_id}", response_model=DeleteResult, tags=["admin: teachers"])
@@ -195,6 +196,12 @@ def make_new_temporary_passwords(body: NewPasswordsIn, admin: User = Depends(req
 def reset_password(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Gives the user a new temporary password and logs them out everywhere."""
     return svc.reset_password(db, admin, _get_user(db, user_id))
+
+
+@router.post("/users/{user_id}/clear-email-step", status_code=status.HTTP_204_NO_CONTENT, tags=["admin: users"])
+def clear_email_step(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """A teacher who is also an admin lost the email and the backup codes: the next login asks for an address again."""
+    svc.clear_email_step(db, admin, _get_user(db, user_id))
 
 
 @router.patch("/users/{user_id}/active", response_model=ActiveIn, tags=["admin: users"])

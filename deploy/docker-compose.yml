@@ -43,6 +43,11 @@ services:
       MIT_DB_NAME: ${MIT_DB_NAME}
       MIT_JWT_SECRET: ${MIT_JWT_SECRET}
       MIT_ACCESS_TOKEN_MINUTES: ${MIT_ACCESS_TOKEN_MINUTES}
+      MIT_MAIL_HOST: ${MIT_MAIL_HOST:-}   # the email account that sends the login codes
+      MIT_MAIL_PORT: ${MIT_MAIL_PORT:-587}
+      MIT_MAIL_USER: ${MIT_MAIL_USER:-}
+      MIT_MAIL_PASSWORD: ${MIT_MAIL_PASSWORD:-}
+      MIT_MAIL_FROM: ${MIT_MAIL_FROM:-}
       MIT_FIREBASE_KEY_FILE: /secrets/firebase-key.json   # push notifications (no file = off)
       MIT_COLLEGE_DIR: /college   # the website's name, colour, logo and campus photo
     volumes:

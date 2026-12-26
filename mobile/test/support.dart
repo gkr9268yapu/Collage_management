@@ -149,6 +149,7 @@ Map<String, dynamic> tokensJson({String access = 'access-1', String refresh = 'r
 Map<String, dynamic> loginJson(Role role, {bool mustChange = false}) => {
   ...tokensJson(mustChange: mustChange),
   'user': userJson(role, mustChange: mustChange),
+  'device_key': 'phone-key-1',
 };
 
 Session sessionFor(Role role, {DateTime? expiresAt, bool mustChange = false, String access = 'access-0'}) => Session(

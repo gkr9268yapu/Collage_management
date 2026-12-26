@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './lib/session'
 import { SessionsProvider } from './lib/sessions'
 import { FirstPasswordPage, LoginPage } from './pages/Login'
+import { BackupCodesPage } from './pages/LoginStep'
 import { NotificationsPage } from './pages/shared/Notifications'
 import { PasswordPage, ProfilePage } from './pages/shared/Profile'
 import { CollegeSettingsPage, SettingsPage } from './pages/shared/Settings'
@@ -16,11 +17,12 @@ const StaffPages = lazy(() => import('./pages/staff'))
 
 /** The menus and pages follow the role, but the server checks every request again by itself. */
 export function App() {
-  const { user, ready, problem } = useAuth()
+  const { user, ready, problem, newCodes } = useAuth()
   if (!ready) return <div className="starting"><span className="spin" /></div>
   if (problem && !user)
     return <div className="starting"><Empty action={<Button kind="main" onClick={() => location.reload()}>Try again</Button>}>{problem}</Empty></div>
   if (!user) return <LoginPage />
+  if (newCodes) return <BackupCodesPage />
   if (user.must_change_password) return <FirstPasswordPage />
   const Pages = user.role === 'student' ? StudentPages : StaffPages
   return (

@@ -17,6 +17,7 @@ LEVELS: dict[str, str] = {
     "admission": "Admission department", "enrollment": "Enrollment department", "reception": "Reception",
     HR: "HR department",
 }
+CODE_LEVELS = frozenset({FOUNDER, MANAGEMENT, ADMIN, HR})  # they need a code on a new device (1.25)
 RIGHTS = ("see_reports", "see_students", "see_employees", "see_salaries", "see_ratings",
           "decide_leave", "decide_section", "decide_salaries", "decide_access")
 HEAD_TICKS = ("see", "correct", "teachers", "move")
@@ -37,6 +38,11 @@ def is_founder(user: User) -> bool:
 
 def is_admin(user: User) -> bool:
     return ADMIN in user.levels
+
+
+def needs_code(user: User) -> bool:
+    """1.25: on a new device the password alone is not enough (app/services/logins.py)."""
+    return bool(user.levels & CODE_LEVELS)
 
 
 def rights_of(user: User) -> frozenset[str]:

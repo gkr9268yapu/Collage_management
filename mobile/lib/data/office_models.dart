@@ -26,6 +26,7 @@ class PersonAccess {
     required this.head,
     required this.whyNotChange,
     required this.whyNotLogin,
+    this.emailStep = false,
   });
 
   final int id;
@@ -44,6 +45,9 @@ class PersonAccess {
   /// The same for a new password, and turning the login off and on.
   final String? whyNotLogin;
 
+  /// Needs a code by email on a new device (Stage 11d).
+  final bool emailStep;
+
   factory PersonAccess.fromJson(Map<String, dynamic> j) => PersonAccess(
     id: j['id'] as int,
     loginId: j['login_id'] as String,
@@ -56,6 +60,7 @@ class PersonAccess {
     head: j['head'] == null ? null : HeadAccess.fromJson(j['head'] as Map<String, dynamic>),
     whyNotChange: j['why_not_change'] as String?,
     whyNotLogin: j['why_not_login'] as String?,
+    emailStep: j['email_step'] as bool? ?? false,
   );
 
   /// "Front office · E-1001"

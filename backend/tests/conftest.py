@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, insert, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core import levels, mail
 from app.core.config import BACKEND_DIR, get_settings
 from app.core.database import get_db, make_engine
 from app.core.security import hash_password
@@ -87,6 +88,23 @@ def clean_db(engine, default_settings, default_grade_scale):
             default_grade_scale,
         )
         conn.execute(text("SET FOREIGN_KEY_CHECKS = 1"))
+
+
+@pytest.fixture(autouse=True)
+def outbox(monkeypatch) -> list[dict]:
+    """Tests never send a real email: this list gets them. (backend/.env may have a real account.)"""
+    sent: list[dict] = []
+    monkeypatch.setattr(mail, "send", lambda to, subject, text, sender_name: sent.append(
+        {"to": to, "subject": subject, "text": text, "from": sender_name}))
+    return sent
+
+
+@pytest.fixture(autouse=True)
+def code_step(request, monkeypatch):
+    """The code on a new device (Stage 11d) is off in the tests of everything else, so the founder and the admin of
+    a test log in with one step. The tests with the mark `code_step` (test_safe_login.py) have it on."""
+    if request.node.get_closest_marker("code_step") is None:
+        monkeypatch.setattr(levels, "CODE_LEVELS", frozenset())
 
 
 @pytest.fixture

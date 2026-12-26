@@ -52,6 +52,7 @@ class PersonAccess(OutModel):
     levels: list[str]
     rights: list[str]
     head: HeadOut | None
+    email_step: bool  # needs a code by email on a new device (1.25)
     why_not_change: str | None  # why the person who asks can't change this access; None = they can
     why_not_login: str | None  # the same for a new password, and turning the login off and on
 

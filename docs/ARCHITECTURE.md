@@ -237,6 +237,10 @@ Anything else → **403**. T and S never see offerings of a `planned` academic s
 |---|---|---|
 | POST | `/auth/login` | login_id + password → tokens + user (role comes from the ID) |
 | POST | `/auth/refresh` | new access token |
+| POST | `/auth/step/email`, `/auth/step/resend`, `/auth/step/code` (website: `/auth/web/step/code`) | second step of the login on a new device; needs the ticket |
+| GET, DELETE | `/me/logins`, `/me/logins/{id}` (Where I am logged in) | everybody, only their own |
+| POST | `/me/backup-codes`, `/me/email`, `/me/email/confirm` | people who need a code |
+| POST | `/access/people/{id}/clear-email-step`, `/admin/users/{id}/clear-email-step` | who may give this person a new password |
 | POST | `/auth/logout` | revoke refresh token |
 | GET | `/me` | my profile |
 | PUT | `/me/password` | change password |
@@ -824,7 +828,7 @@ React + TypeScript, built with Vite).
 - **Nobody agrees to their own work:** `decide_salaries` not together with HR, `decide_section` not together with admin.
 - **Logins** of staff are `E-1001`, `E-1002`, ... with a first password for 7 days. Which of them also work in the phone app: section 8zf.
 - **Tests:** `tests/test_access_levels.py` (each test has the number of its rule) and part 5 of `tests/test_permission_table.py`, which asks every address with every level.
-- Later parts: 8ze change history (11b), 8zg the work in classes and who may still correct after 7 days (11c), 11d second step at the login.
+- Later parts: 8ze change history (11b), 8zg the work in classes and who may still correct after 7 days (11c), 8zk safe login (11d).
 
 ## 8ze. Change history: every change is written down and can be reverted (Stage 11b)
 - **It writes itself:** `app/services/change_log.py` listens to SQLAlchemy. Before a save it reads the old rows, at the commit the new ones, and adds one line for the whole action. A new page of the office is in the history without extra code, if its table is in `TRACKED`. `db.execute(update/delete/insert)` on such a table would go past it, so a test forbids that.
@@ -909,6 +913,40 @@ React + TypeScript, built with Vite).
   teachers also for messages of students, the admin for all. A removed message does not come back.
 - **Migration 0023.** It does not touch files that were removed before it.
 - **Tests:** `backend/tests/test_bring_back.py`.
+
+## 8zk. Safe login: known devices and a code by email (Stage 11d)
+- **Who:** the founder, management, admin and HR (`levels.CODE_LEVELS`, rule 1.25). Everybody else logs in with the password only.
+- **How the server knows a device:** each phone or browser gets a long random key. The website keeps it in a cookie that page
+  code can't read (`portal_device`), the app in the safe storage of the phone. It stays there after a logout. The server saves
+  only a hash of it (`login_devices`). The network address and the browser name are shown, but never used to decide.
+- **New device:** after the right password the answer is a *ticket* instead of the login. Ticket + code + the key of the same
+  device give the login (`services/logins.py`). The code has 6 digits, works 10 minutes and 5 tries, a new one can be sent after
+  a minute, at most 10 in an hour and 15 tries for one login. The hash of a code contains the secret of the server, because
+  6 digits are quickly guessed.
+- **First login:** the code confirms the email address. Without an address the person types one. Then come 10 backup codes, shown
+  once; each works once. New ones can be made in the settings with the password.
+- **Known:** 90 days after the code (setting `known_device_days`, 1 to 365, admin on the website). Then a code again.
+- **Every request asks for the device:** the access token carries `did`. A device that is taken out of the list, or a person who
+  gets one of the four levels, is logged out at once and not only when the token ends.
+- **Where I am logged in (everybody):** device, first and last use, network address, and Log out for each. It takes the
+  notifications of that phone away too. A new password makes all other devices unknown; a new first password from the office makes
+  all devices unknown.
+- **Email address of these people:** changed only with a code from the new address and one from the old address (or a backup
+  code). The office may change it only for people whom it may also give a new password; the same rule counts for a revert in the
+  change history. Otherwise an admin could send the codes of the founder to themselves. An address that changes in another way is
+  not confirmed, so the next code confirms it.
+- **Warning emails:** after a login on a new device, and to the old address after a change of address.
+- **Lost email and lost backup codes:** "Clear the email step" for whoever may give a new password. It is in the change history. For
+  the founder: `python -m scripts.clear_email_step` on the server.
+- **Emails (`core/mail.py`):** the account is in the secret settings file (`MIT_MAIL_...`, DEPLOYMENT.md 5c). Without it the emails
+  are shown in the window of the server; a real server (`production`) does not start without it. A code by SMS can be added later
+  next to `mail.send`.
+- **Migration 0024.** Logins from before it: students and teachers stay logged in and their device gets its row at the next
+  refresh. The four levels log in once more.
+- **Tidying up:** `scripts/send_reminders.py` deletes devices that are logged out and not known any more, and old codes.
+- **Not in it:** "Forgot password" by email. The office gives a new first password, as before.
+- **Tests:** `backend/tests/test_safe_login.py`, `portal/src/test/login.test.tsx`, `mobile/test/safe_login_test.dart`. In all other server
+  tests the code is off, and no test ever sends a real email (`conftest.py`).
 
 ## 9. Checking the schema
 

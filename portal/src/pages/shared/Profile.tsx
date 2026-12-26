@@ -10,6 +10,7 @@ import { useConfirm, useToast } from '../../ui/feedback'
 import { FormDialog, orNull } from '../../ui/form'
 import { Avatar, Back, Button, FileButton, Load, PageHead } from '../../ui/kit'
 import { PasswordForm } from '../Login'
+import { ChangeEmail } from './SafeLogin'
 
 export function Facts({ rows }: { rows: [string, string | number | null | undefined][] }) {
   return (
@@ -39,6 +40,7 @@ export function ProfilePage() {
   const toast = useToast()
   const confirm = useConfirm()
   const [edit, setEdit] = useState(false)
+  const [newEmail, setNewEmail] = useState(false)
   const [busy, setBusy] = useState(false)
   const details = useGet<DetailGroup[]>(me.student ? '/me/details' : null)
 
@@ -78,7 +80,7 @@ export function ProfilePage() {
           </div>
         </div>
         <section className="block">
-          <div className="block-head"><h2>Contact</h2><Button small icon="edit" onClick={() => setEdit(true)}>Edit</Button></div>
+          <div className="block-head"><h2>Contact</h2><div className="actions"><Button small icon="edit" onClick={() => setEdit(true)}>{me.email_step ? 'Edit phone' : 'Edit'}</Button>{me.email_step && <Button small onClick={() => setNewEmail(true)}>Change email</Button>}</div></div>
           <Facts rows={[['Phone', me.phone], ['Email', me.email]]} />
         </section>
         {(s || t || me.job_title) && (
@@ -102,9 +104,10 @@ export function ProfilePage() {
       </div>
       {edit && (
         <FormDialog title="Edit contact" onClose={() => setEdit(false)}
-          fields={[{ name: 'phone', label: 'Phone', type: 'tel', value: me.phone, maxLength: 30 }, { name: 'email', label: 'Email', type: 'email', value: me.email }]}
-          onSave={async (v) => { setUser(await api<MeOut>('/me/contact', { method: 'PUT', json: { phone: orNull(v.phone), email: orNull(v.email) } })); toast('Saved') }} />
+          fields={[{ name: 'phone', label: 'Phone', type: 'tel', value: me.phone, maxLength: 30 }, ...(me.email_step ? [] : [{ name: 'email', label: 'Email', type: 'email', value: me.email } as const])]}
+          onSave={async (v) => { setUser(await api<MeOut>('/me/contact', { method: 'PUT', json: { phone: orNull(v.phone), ...(me.email_step ? {} : { email: orNull(v.email) }) } })); toast('Saved') }} />
       )}
+      {newEmail && <ChangeEmail onClose={() => setNewEmail(false)} />}
     </>
   )
 }

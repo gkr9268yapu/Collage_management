@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 import '../../core/session_store.dart';
 import '../../data/auth_repository.dart';
+import '../../data/login_models.dart';
 import '../../data/models.dart';
 
 // ---------- what the app knows about the login ----------
@@ -36,6 +37,19 @@ class LoggedIn extends AuthState {
   final bool offline;
 
   AppUser get user => session.user;
+}
+
+/// The password was right, but this phone is new: the page for the code (Stage 11d).
+class NeedsCode extends AuthState {
+  const NeedsCode(this.step);
+  final CodeStep step;
+}
+
+/// The first login with a code is done. The backup codes are shown once, before anything else.
+class SaveCodes extends AuthState {
+  const SaveCodes(this.session, this.codes);
+  final Session session;
+  final List<String> codes;
 }
 
 // ---------- the parts it is built from (tests replace them) ----------
@@ -129,16 +143,68 @@ class AuthController extends Notifier<AuthState> {
   /// Returns an error message to show, or null when login worked.
   Future<String?> login(String loginId, String password) async {
     try {
-      final session = await _repo.login(loginId.trim(), password);
-      await _store.write(session);
-      if (ref.mounted) {
-        ref.read(provedProvider.notifier).set(true); // the password was typed just now
-        state = LoggedIn(session);
+      final result = await _repo.login(loginId.trim(), password, deviceKey: await _store.readDeviceKey());
+      await _store.writeDeviceKey(result.deviceKey);
+      switch (result) {
+        case LoginNeedsCode(:final step):
+          if (ref.mounted) state = NeedsCode(step);
+        case LoginDone():
+          await _enter(result);
       }
       return null;
     } on ApiException catch (e) {
       return e.message;
     }
+  }
+
+  Future<void> _enter(LoginDone done) async {
+    await _store.write(done.session);
+    if (!ref.mounted) return;
+    ref.read(provedProvider.notifier).set(true); // the password was typed just now
+    final codes = done.backupCodes;
+    state = codes == null ? LoggedIn(done.session) : SaveCodes(done.session, codes);
+  }
+
+  // ---------- the code on a new phone ----------
+  Future<String?> _withStep(Future<void> Function(CodeStep step) work) async {
+    final current = state;
+    if (current is! NeedsCode) return null;
+    try {
+      await work(current.step);
+      return null;
+    } on ApiException catch (e) {
+      if (e.statusCode == 410 && ref.mounted) {
+        await leaveCode(e.message); // it took too long, or too many wrong codes: the password again
+        return null;
+      }
+      return e.message;
+    }
+  }
+
+  Future<String?> setCodeEmail(String email) => _withStep((step) async {
+    final next = await _repo.setCodeEmail(step.ticket, email);
+    if (ref.mounted) state = NeedsCode(next);
+  });
+
+  Future<String?> resendCode() => _withStep((step) async {
+    final next = await _repo.resendCode(step.ticket);
+    if (ref.mounted) state = NeedsCode(next);
+  });
+
+  Future<String?> finishLogin(String code) => _withStep((step) async {
+    final done = await _repo.finishLogin(step.ticket, code, await _store.readDeviceKey() ?? '');
+    await _store.writeDeviceKey(done.deviceKey);
+    await _enter(done);
+  });
+
+  /// Back to the login page. A login that was still saved (the password was typed on the lock) ends too.
+  Future<void> leaveCode([String? message]) async {
+    await logout();
+    if (ref.mounted && message != null) state = LoggedOut(message);
+  }
+
+  void codesSaved() {
+    if (state case SaveCodes(:final session)) state = LoggedIn(session);
   }
 
   /// The lock of a phone without a screen lock: the password again. It is a normal login, so the server counts

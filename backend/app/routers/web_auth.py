@@ -10,7 +10,7 @@ and the second one would look like a stolen token. It ends on logout, on a passw
 """
 from datetime import datetime
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -19,15 +19,19 @@ from app.core.database import get_db, utcnow
 from app.core.deps import get_current_user_allow_temp_password
 from app.core.security import create_access_token, hash_token
 from app.models import RefreshToken, User
-from app.routers.auth import login
+from app.routers.auth import check_password
 from app.routers.me import change_password
 from app.schemas.auth import ChangePasswordIn, LoginIn, MeOut
 from app.schemas.common import OutModel
+from app.schemas.logins import StepCodeIn, StepOut
+from app.services import logins
 from app.services.people import me_out
 
 router = APIRouter(prefix="/auth/web", tags=["auth: portal"])
 
 COOKIE = "portal_session"
+DEVICE = "portal_device"  # the key of this browser (app/services/logins.py); it stays after a logout
+DEVICE_DAYS = 400  # the longest that browsers allow
 PATH = "/api/v1/auth/web"  # the browser sends it only here
 
 
@@ -35,11 +39,17 @@ class WebSessionOut(OutModel):
     access_token: str
     expires_in: int  # seconds
     user: MeOut
+    backup_codes: list[str] | None = None  # only after the first login with a code
 
 
 def _set_cookie(response: Response, token: str, expires_at: datetime) -> None:
     response.set_cookie(COOKIE, token, max_age=max(0, int((expires_at - utcnow()).total_seconds())), path=PATH,
                         httponly=True, samesite="strict", secure=get_settings().is_production)
+
+
+def _set_device(response: Response, key: str) -> None:
+    response.set_cookie(DEVICE, key, max_age=DEVICE_DAYS * 86400, path=PATH, httponly=True, samesite="strict",
+                        secure=get_settings().is_production)
 
 
 def _row(db: Session, token: str | None) -> RefreshToken | None:
@@ -48,21 +58,45 @@ def _row(db: Session, token: str | None) -> RefreshToken | None:
     return db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(token)))
 
 
-@router.post("/login", response_model=WebSessionOut)
-def web_login(body: LoginIn, response: Response, db: Session = Depends(get_db)):
-    out = login(body, db)
+@router.post("/login", response_model=WebSessionOut | StepOut)
+def web_login(body: LoginIn, request: Request, response: Response, portal_device: str | None = Cookie(None),
+              db: Session = Depends(get_db)):
+    """On a new device the founder, management, admin and HR get a ticket instead, and a code by email."""
+    client = logins.client_of(request, portal_device, "web")
+    user = check_password(body, db)
+    out = logins.start(db, user, client)
+    _set_device(response, client.key)
+    if isinstance(out, StepOut):
+        return out
+    db.commit()
     _set_cookie(response, out.refresh_token, out.session_expires_at)
-    return WebSessionOut(access_token=out.access_token, expires_in=out.expires_in, user=out.user)
+    return WebSessionOut(access_token=out.access_token, expires_in=out.expires_in, user=me_out(user))
+
+
+@router.post("/step/code", response_model=WebSessionOut)
+def web_step_code(body: StepCodeIn, request: Request, response: Response, background: BackgroundTasks,
+                  portal_device: str | None = Cookie(None), db: Session = Depends(get_db)):
+    """The code from the email, or a backup code."""
+    client = logins.client_of(request, portal_device, "web")
+    done = logins.finish_step(db, body.ticket, body.code, client, background)
+    _set_device(response, client.key)
+    _set_cookie(response, done.tokens.refresh_token, done.tokens.session_expires_at)
+    return WebSessionOut(access_token=done.tokens.access_token, expires_in=done.tokens.expires_in,
+                         user=me_out(done.user), backup_codes=done.backup_codes)
 
 
 @router.post("/refresh", response_model=WebSessionOut)
-def web_refresh(portal_session: str | None = Cookie(None), db: Session = Depends(get_db)):
+def web_refresh(request: Request, portal_session: str | None = Cookie(None), db: Session = Depends(get_db)):
     """A new short access token for a browser that is still logged in."""
     row = _row(db, portal_session)
     user = db.get(User, row.user_id) if row is not None else None
     if row is None or row.revoked_at is not None or row.expires_at <= utcnow() or user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired, please log in again")
-    return WebSessionOut(access_token=create_access_token(user.id, user.role),
+    device = logins.refreshed(db, user, row, request.client.host if request.client else None)
+    if device is None:  # taken out of the list, or this person needs a code now
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired, please log in again")
+    db.commit()
+    return WebSessionOut(access_token=create_access_token(user.id, user.role, device.id),
                          expires_in=get_settings().access_token_minutes * 60, user=me_out(user))
 
 

@@ -171,6 +171,7 @@ function OnePerson({ a, p, onDirty, onAccount, onBack }: PersonProps) {
   const reset = useSave(() => api<TemporaryPasswordOut>(`/access/people/${p.id}/reset-password`, { method: 'POST' }), {
     again: ['/access'], then: (r) => onAccount({ name: p.full_name, login: p.login_id, password: r.temporary_password, until: r.temporary_password_expires_at }),
   })
+  const clear = useSave(() => api(`/access/people/${p.id}/clear-email-step`, { method: 'POST' }), { again: ['/access'], done: `At the next login ${p.full_name} types an email address again` })
   const power = useSave((on: boolean) => api(`/access/people/${p.id}/active`, { method: 'PATCH', json: { is_active: on } }), { again: ['/access'], done: (_, on) => (on ? 'The login is on again' : 'The login is off') })
 
   const setLevel = (key: string, on: boolean) => {
@@ -252,7 +253,7 @@ function OnePerson({ a, p, onDirty, onAccount, onBack }: PersonProps) {
       {!locked && (
         <div className="actions left save-access">
           <Button kind="main" busy={save.isPending} disabled={!touched || (levels.has('head') && program === null)} onClick={() => void submit()}>Save access</Button>
-          <span className="mute">{levels.has('head') && program === null ? 'Choose the program first' : touched ? 'Not saved yet' : 'Works at once, without a new login'}</span>
+          <span className="mute">{levels.has('head') && program === null ? 'Choose the program first' : !p.email_step && ['founder', 'management', 'admin', 'hr'].some((x) => levels.has(x)) ? 'After saving this person logs in again, with a code by email' : touched ? 'Not saved yet' : 'Works at once'}</span>
         </div>
       )}
       <section className="block login-of">
@@ -260,6 +261,7 @@ function OnePerson({ a, p, onDirty, onAccount, onBack }: PersonProps) {
         {p.why_not_login ? <p className="mute">{p.why_not_login}.</p> : (
           <div className="actions left">
             <Button small icon="lock" busy={reset.isPending} onClick={async () => { if (await confirm({ title: `Make a new password for ${p.full_name}?`, text: 'The old password stops working, and they are logged out everywhere.', yes: 'New password' })) reset.mutate() }}>New password</Button>
+            {p.email_step && p.id !== me.id && <Button small busy={clear.isPending} onClick={async () => { if (await confirm({ title: `Clear the email step of ${p.full_name}?`, text: 'Only when they lost their email and their backup codes. They are logged out everywhere. At the next login they type a new email address, so be sure that it is really this person who asks.', yes: 'Clear it', danger: true })) clear.mutate() }}>Clear the email step</Button>}
             {p.is_active
               ? <Button small busy={power.isPending} onClick={async () => { if (await confirm({ title: `Turn off the login of ${p.full_name}?`, text: 'They can’t log in any more. Nothing is deleted, and you can turn it on again.', yes: 'Turn off', danger: true })) power.mutate(false) }}>Turn login off</Button>
               : <Button small busy={power.isPending} onClick={() => power.mutate(true)}>Turn login on</Button>}

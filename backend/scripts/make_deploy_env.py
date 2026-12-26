@@ -32,6 +32,12 @@ def env_text(college_code: str, api_address: str, database: str) -> str:
         f"MIT_JWT_SECRET={secrets.token_urlsafe(48)}\n"
         "MIT_ACCESS_TOKEN_MINUTES=15\n"
         "BACKUP_KEEP_DAYS=14\n"
+        "# Fill these in: the email account that sends the login codes (docs/DEPLOYMENT.md). The server does not start without it.\n"
+        "MIT_MAIL_HOST=\n"
+        "MIT_MAIL_PORT=587\n"
+        "MIT_MAIL_USER=\n"
+        "MIT_MAIL_PASSWORD=\n"
+        "MIT_MAIL_FROM=\n"
     )
 
 
@@ -49,6 +55,7 @@ def main() -> None:
                  "database: the database password in it must match the database.)")
     target.write_text(env_text(folder.name, config.server.api_address, config.server.database), encoding="utf-8")
     print(f"Made {target} for {config.college.name} (secrets not shown).")
+    print("Now open it and fill in the email account (MIT_MAIL_...): it sends the login codes. See docs/DEPLOYMENT.md.")
 
 
 if __name__ == "__main__":

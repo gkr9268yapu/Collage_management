@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Date, FetchedValue, ForeignKey, SmallInteger, String
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import BigInteger, Date, FetchedValue, ForeignKey, SmallInteger, String, event
+from sqlalchemy.orm import NO_VALUE, Mapped, mapped_column, relationship
 
 from app.core.student_fields import DETAILS, IN_USERS
 from app.models.academics import Program, Section
@@ -19,6 +19,7 @@ class User(TimestampMixin, Base):
     role: Mapped[str] = mapped_column(String(10))  # admin / teacher / student / staff (everybody else)
     login_id: Mapped[str] = mapped_column(String(50))
     email: Mapped[str | None] = mapped_column(String(190))
+    email_confirmed_at: Mapped[datetime | None]  # a code that was sent to this address was typed (Stage 11d)
     password_hash: Mapped[str] = mapped_column(String(255))
     full_name: Mapped[str] = mapped_column(String(150))
     job_title: Mapped[str | None] = mapped_column(String(100))  # a teacher's is teacher_profile.designation
@@ -95,11 +96,67 @@ class TeacherProfile(TimestampMixin, Base):
     program: Mapped[Program | None] = relationship(lazy="joined")
 
 
+@event.listens_for(User.email, "set", active_history=True)
+def _new_address(user: User, value: str | None, old, _initiator) -> None:
+    """Another address must be confirmed again, whoever changes it: the person, the office or a revert."""
+    if old is not NO_VALUE and value != old:
+        user.email_confirmed_at = None
+
+
+class LoginDevice(Base):
+    """A phone or browser where this person logged in (Stage 11d). Rules: app/services/logins.py."""
+
+    __tablename__ = "login_devices"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    key_hash: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(100))
+    kind: Mapped[str] = mapped_column(String(10))
+    last_ip: Mapped[str | None] = mapped_column(String(45))
+    trusted_until: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+    last_used_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+
+
+class LoginCode(Base):
+    """A code sent by email that waits to be typed: for a login on a new device, or for a new address."""
+
+    __tablename__ = "login_codes"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    purpose: Mapped[str] = mapped_column(String(10))
+    ticket_hash: Mapped[str] = mapped_column(String(64))
+    key_hash: Mapped[str | None] = mapped_column(String(64))
+    device_name: Mapped[str | None] = mapped_column(String(100))
+    kind: Mapped[str | None] = mapped_column(String(10))
+    email: Mapped[str | None] = mapped_column(String(190))
+    code_hash: Mapped[str | None] = mapped_column(String(64))
+    old_code_hash: Mapped[str | None] = mapped_column(String(64))
+    tries: Mapped[int] = mapped_column(default=0)  # with the code that was sent last
+    all_tries: Mapped[int] = mapped_column(default=0)
+    sends: Mapped[int] = mapped_column(default=0)
+    sent_at: Mapped[datetime | None]
+    done_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+
+
+class BackupCode(Base):
+    __tablename__ = "backup_codes"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    code_hash: Mapped[str] = mapped_column(String(64))
+    used_at: Mapped[datetime | None]
+
+
 class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("login_devices.id"))  # empty: a login from before 11d
     token_hash: Mapped[str] = mapped_column(String(64))
     device_name: Mapped[str | None] = mapped_column(String(100))
     expires_at: Mapped[datetime]
@@ -114,6 +171,7 @@ class DeviceToken(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    login_device_id: Mapped[int | None] = mapped_column(ForeignKey("login_devices.id"))
     token: Mapped[str] = mapped_column(String(512))
     platform: Mapped[str] = mapped_column(String(10), server_default=FetchedValue())
     created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())

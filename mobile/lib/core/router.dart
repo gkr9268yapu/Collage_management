@@ -31,6 +31,7 @@ import '../features/announcements/announcement_screens.dart';
 import '../features/students/detail_cards.dart';
 import '../features/students/student_detail_screen.dart';
 import '../features/auth/change_password_screen.dart';
+import '../features/auth/code_screens.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/splash_screen.dart';
 import '../features/home/coming_soon_screen.dart';
@@ -42,11 +43,13 @@ import '../features/search/my_teachers_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/office/access_screens.dart';
 import '../features/office/changes_screens.dart';
+import '../features/profile/logins_screen.dart';
 import '../features/profile/profile_screen.dart';
 
 /// Decides which screen is allowed, based on the login state:
 /// - still reading the saved session  -> splash
 /// - logged out                       -> login only
+/// - a new phone, needs a code        -> the page for the code only; then the backup codes only (Stage 11d)
 /// - temporary password               -> "set your password" only
 /// - logged in                        -> everything except login
 /// - /admin/... screens                -> admins only (the server checks this too)
@@ -59,6 +62,8 @@ import '../features/profile/profile_screen.dart';
 Object redirectInputs(AuthState? auth) => switch (auth) {
   LoggedIn(:final user) => (user.id, user.role, user.mustChangePassword, user.givesAccess, user.seesChanges),
   LoggedOut() => 'out',
+  NeedsCode() => 'code',
+  SaveCodes() => 'codes',
   _ => 'loading',
 };
 
@@ -68,9 +73,13 @@ String? redirectFor(AuthState auth, String location) {
       return location == '/splash' ? null : '/splash';
     case LoggedOut():
       return location == '/login' ? null : '/login';
+    case NeedsCode():
+      return location == '/login/code' ? null : '/login/code';
+    case SaveCodes():
+      return location == '/login/backup-codes' ? null : '/login/backup-codes';
     case LoggedIn(:final user):
       if (user.mustChangePassword) return location == '/set-password' ? null : '/set-password';
-      const authOnly = {'/login', '/splash', '/set-password'};
+      const authOnly = {'/login', '/login/code', '/login/backup-codes', '/splash', '/set-password'};
       if (authOnly.contains(location)) return '/';
       if (location.startsWith('/office/access') && !user.givesAccess) return '/';
       if (location.startsWith('/office/changes') && !user.seesChanges) return '/';
@@ -122,9 +131,12 @@ final _noBar = {
   '/notifications',
   '/splash',
   '/login',
+  '/login/code',
+  '/login/backup-codes',
   '/set-password',
   '/profile',
   '/profile/password',
+  '/profile/logins',
   '/profile/details',
   '/profile/edit',
   for (final role in [Role.student, Role.teacher]) ...['${peoplePath(role)}/new', '${peoplePath(role)}/:id/edit'],
@@ -178,6 +190,8 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: _withBars([
       GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+      GoRoute(path: '/login/code', builder: (_, _) => const CodeScreen()),
+      GoRoute(path: '/login/backup-codes', builder: (_, _) => const BackupCodesScreen()),
       GoRoute(path: '/set-password', builder: (_, _) => const ChangePasswordScreen(forced: true)),
       GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
       GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
@@ -197,6 +211,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
       GoRoute(path: '/settings/notifications', builder: (_, _) => const NotificationSettingsScreen()),
       GoRoute(path: '/profile/password', builder: (_, _) => const ChangePasswordScreen()),
+      GoRoute(path: '/profile/logins', builder: (_, _) => const LoginsScreen()),
       GoRoute(path: '/profile/details', builder: (_, _) => const MyDetailsScreen()),
       GoRoute(path: '/profile/edit', builder: (_, _) => const EditProfileScreen()),
       GoRoute(

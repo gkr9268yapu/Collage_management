@@ -6,7 +6,7 @@ export type Values = Record<string, string | boolean>
 export interface FieldSpec {
   name: string
   label: string
-  type?: 'text' | 'number' | 'date' | 'email' | 'tel' | 'select' | 'area' | 'check'
+  type?: 'text' | 'number' | 'date' | 'email' | 'tel' | 'password' | 'select' | 'area' | 'check'
   value?: string | number | boolean | null
   options?: [string | number, string][]
   hint?: ReactNode
@@ -74,7 +74,7 @@ export function FormDialog({ title, fields, save = 'Save', intro, onSave, onClos
             ) : f.type === 'area' ? (
               <Area {...common} maxLength={f.maxLength} onChange={(e) => set(f.name, e.target.value)} />
             ) : (
-              <Input {...common} type={f.type ?? 'text'} min={f.min} max={f.max} maxLength={f.maxLength}
+              <Input {...common} type={f.type ?? 'text'} autoComplete={f.type === 'password' ? 'current-password' : undefined} min={f.min} max={f.max} maxLength={f.maxLength}
                 step={f.type === 'number' ? (f.step ?? 'any') : undefined} onChange={(e) => set(f.name, e.target.value)} />
             )}
           </div>

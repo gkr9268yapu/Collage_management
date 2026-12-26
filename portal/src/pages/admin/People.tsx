@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, query, request, saveBlob, type ApiError } from '../../lib/api'
 import { keyOf, useGet, useSave } from '../../lib/data'
 import { many, whenIn } from '../../lib/format'
+import { useMe } from '../../lib/session'
 import type { CreatedStudentOut, CreatedTeacherOut, DeleteResult, DetailField, DetailGroup, ImportedUser, ImportResult, ProgramOut, SectionOut, StudentFullOut, StudentOut, TeacherOut, TemporaryPasswordOut, WaitingUser } from '../../lib/types'
 import { useConfirm } from '../../ui/feedback'
 import { excel } from '../../lib/xlsx'
@@ -157,14 +158,16 @@ export function usePersonTools(kind: Kind, id: number, onAccount: (a: Account) =
   const reset = useSave((_: PersonOut) => api<TemporaryPasswordOut>(`/admin/users/${id}/reset-password`, { method: 'POST' }), {
     again, then: (r, p) => onAccount({ name: p.full_name, login: p.login_id, password: r.temporary_password, until: r.temporary_password_expires_at }),
   })
+  const clear = useSave((_: PersonOut) => api(`/admin/users/${id}/clear-email-step`, { method: 'POST' }), { again, done: (_, p) => `At the next login ${p.full_name} types an email address again` })
   const active = useSave((on: boolean) => api(`/admin/users/${id}/active`, { method: 'PATCH', json: { is_active: on } }), { again, done: (_, on) => (on ? 'The account is on' : 'The account is off') })
   const photo = useSave(() => api(`/admin/users/${id}/photo`, { method: 'DELETE' }), { again, done: 'Photo removed' })
   const gone = useSave(() => api<DeleteResult>(`/admin/${kind}/${id}`, { method: 'DELETE' }), {
     again, done: (r) => (r.result === 'deleted' ? 'Deleted' : 'This person already has classes or records, so the account was turned off instead'), then: (r) => r.result === 'deleted' && onDeleted(),
   })
   return {
-    busy: reset.isPending || active.isPending || photo.isPending || gone.isPending,
+    busy: reset.isPending || clear.isPending || active.isPending || photo.isPending || gone.isPending,
     reset: async (p: PersonOut) => { if (await confirm({ title: 'Reset password?', text: `${p.full_name} is logged out everywhere and gets a new temporary password.`, yes: 'Reset' })) reset.mutate(p) },
+    clear: async (p: PersonOut) => { if (await confirm({ title: `Clear the email step of ${p.full_name}?`, text: 'Only when they lost their email and their backup codes. They are logged out everywhere. At the next login they type a new email address, so be sure that it is really this person who asks.', yes: 'Clear it', danger: true })) clear.mutate(p) },
     turn: async (p: PersonOut, on: boolean) => { if (on || (await confirm({ title: `Turn off ${p.full_name}’s account?`, text: 'They can’t log in any more. All records stay, and you can turn it on again.', yes: 'Turn off', danger: true }))) active.mutate(on) },
     removePhoto: async () => { if (await confirm({ title: 'Remove the photo?', text: 'For example when it is not a picture of this person.', yes: 'Remove', danger: true })) photo.mutate() },
     remove: async (p: PersonOut) => { if (await confirm({ title: `Delete ${p.full_name}?`, text: 'Someone who already has classes or records is not deleted: their account is only turned off. You can bring a deleted person back on the page Change history, with a new password.', yes: 'Delete', danger: true })) gone.mutate() },
@@ -174,10 +177,12 @@ export function usePersonTools(kind: Kind, id: number, onAccount: (a: Account) =
 function Panel({ kind, id, programs, onClose, onAccount, render }: { kind: Kind; id: number; programs: ProgramOut[]; onClose: () => void; onAccount: (a: Account) => void; render: NonNullable<Props['panel']> }) {
   const q = useGet<PersonOut>(`/admin/${kind}/${id}`)
   const [edit, setEdit] = useState(false)
-  const { reset, turn, removePhoto, remove, busy } = usePersonTools(kind, id, onAccount, onClose)
+  const me = useMe()
+  const { reset, clear, turn, removePhoto, remove, busy } = usePersonTools(kind, id, onAccount, onClose)
   const tools = (p: PersonOut) => (
     <div className="panel-tools">
       <Button disabled={busy} onClick={() => reset(p)}>Reset password</Button>
+      {'email_step' in p && p.email_step && p.id !== me.id && <Button disabled={busy} onClick={() => clear(p)}>Clear the email step</Button>}
       <Button onClick={() => setEdit(true)}>Edit details</Button>
       {p.photo_id && <Button kind="quiet" disabled={busy} onClick={removePhoto}>Remove photo</Button>}
       <Button kind={p.is_active ? 'quiet' : 'main'} disabled={busy} onClick={() => turn(p, !p.is_active)}>{p.is_active ? 'Turn account off' : 'Turn account on'}</Button>

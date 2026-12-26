@@ -19,7 +19,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.access import SEE, visible_offerings_stmt
-from app.core.levels import is_admin
+from app.core.levels import is_admin, needs_code
 from app.core.config import get_settings
 from app.models import ClassOffering, Enrollment, StoredFile, TeacherAssignment, User
 from app.services.files import note_use
@@ -43,6 +43,8 @@ def change_contact(db: Session, user: User, changes: dict) -> None:
             taken = db.scalar(select(User.id).where(func.lower(User.email) == email.lower(), User.id != user.id))
             if taken is not None:
                 raise _error(status.HTTP_409_CONFLICT, "This email is already used by another account")
+        if email != user.email and needs_code(user):
+            raise _error(status.HTTP_409_CONFLICT, "Your email address needs a code. Change it with the button Change email")
         user.email = email
     if "phone" in changes:
         user.phone = (changes["phone"] or "").strip() or None

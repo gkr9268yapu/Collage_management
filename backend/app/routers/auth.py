@@ -1,25 +1,20 @@
 """Login, token refresh and logout."""
-from datetime import datetime, timedelta
+from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db, utcnow
 from app.core.levels import may_use_app
-from app.core.security import (
-    create_access_token,
-    hash_token,
-    new_refresh_token,
-    verify_dummy,
-    verify_password,
-)
+from app.core.security import hash_token, verify_dummy, verify_password
 from app.models import RefreshToken, User
 from app.schemas.auth import LoginIn, LoginOut, LogoutIn, RefreshIn, TokenOut
-from app.services import settings as settings_service
+from app.schemas.logins import AppStepCodeIn, StepEmailIn, StepIn, StepOut
+from app.services import logins
 from app.services.notify import forget_device
-from app.services.people import me_out, revoke_all_refresh_tokens, temp_password_expired
+from app.services.people import me_out, temp_password_expired
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -36,33 +31,46 @@ def _locked(minutes: int) -> HTTPException:
     )
 
 
-def issue_tokens(
-    db: Session, user: User, device_name: str | None = None, expires_at: datetime | None = None
-) -> TokenOut:
-    """Create an access token and a refresh token. The caller commits."""
-    if expires_at is None:
-        days = settings_service.get_int(db, "session_days", 30)
-        expires_at = utcnow() + timedelta(days=days)
-    raw, token_hash = new_refresh_token()
-    db.add(RefreshToken(
-        user_id=user.id, token_hash=token_hash, device_name=device_name, expires_at=expires_at
-    ))
-    return TokenOut(
-        access_token=create_access_token(user.id, user.role),
-        refresh_token=raw,
-        expires_in=get_settings().access_token_minutes * 60,
-        session_expires_at=expires_at,
-        must_change_password=user.must_change_password,
-    )
+class AppStepOut(StepOut):
+    device_key: str
 
 
-@router.post("/login", response_model=LoginOut)
-def app_login(body: LoginIn, db: Session = Depends(get_db)):
-    """The phone app. Office people without a page in the app are sent to the website (levels.may_use_app)."""
-    return login(body, db, app=True)
+@router.post("/login", response_model=LoginOut | AppStepOut)
+def app_login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
+    """The phone app. Office people without a page in the app are sent to the website (levels.may_use_app).
+    `device_key`: the app keeps it and sends it with the next login, so this phone is known."""
+    client = logins.client_of(request, body.device_key, "app", body.device_name)
+    user = check_password(body, db, app=True)
+    out = logins.start(db, user, client)
+    if isinstance(out, StepOut):
+        return AppStepOut(**out.model_dump(), device_key=client.key)
+    db.commit()
+    return LoginOut(**out.model_dump(), user=me_out(user), device_key=client.key)
 
 
-def login(body: LoginIn, db: Session, app: bool = False) -> LoginOut:
+@router.post("/step/email", response_model=StepOut)
+def step_email(body: StepEmailIn, db: Session = Depends(get_db)):
+    """The first login of somebody without an email address (app and website)."""
+    return logins.set_step_email(db, body.ticket, body.email)
+
+
+@router.post("/step/resend", response_model=StepOut)
+def step_resend(body: StepIn, db: Session = Depends(get_db)):
+    """A new code (app and website)."""
+    return logins.resend(db, body.ticket)
+
+
+@router.post("/step/code", response_model=LoginOut)
+def app_step_code(body: AppStepCodeIn, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
+    """The code from the email, or a backup code."""
+    client = logins.client_of(request, body.device_key, "app")
+    done = logins.finish_step(db, body.ticket, body.code, client, background)
+    return LoginOut(**done.tokens.model_dump(), user=me_out(done.user), device_key=client.key,
+                    backup_codes=done.backup_codes)
+
+
+def check_password(body: LoginIn, db: Session, app: bool = False) -> User:
+    """The person of this ID and password. The caller commits."""
     user = db.scalar(select(User).where(User.login_id == body.login_id))
     if user is None:
         verify_dummy(body.password)
@@ -96,14 +104,11 @@ def login(body: LoginIn, db: Session, app: bool = False) -> LoginOut:
         raise HTTPException(status.HTTP_403_FORBIDDEN, WEBSITE_ONLY)
     if new_hash:
         user.password_hash = new_hash
-    user.last_login_at = utcnow()
-    tokens = issue_tokens(db, user, body.device_name)
-    db.commit()
-    return LoginOut(**tokens.model_dump(), user=me_out(user))
+    return user
 
 
 @router.post("/refresh", response_model=TokenOut)
-def refresh(body: RefreshIn, db: Session = Depends(get_db)):
+def refresh(body: RefreshIn, request: Request, db: Session = Depends(get_db)):
     """Swap a refresh token for a new pair. The old refresh token stops working.
     The session still ends `session_days` after the original login."""
     row = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(body.refresh_token)))
@@ -111,14 +116,17 @@ def refresh(body: RefreshIn, db: Session = Depends(get_db)):
         raise _BAD_REFRESH
     if row.revoked_at is not None:
         # An old token was used again: it may have been stolen. Log out everywhere.
-        revoke_all_refresh_tokens(db, row.user_id)
+        logins.end_sessions(db, row.user_id)
         db.commit()
         raise _BAD_REFRESH
     user = db.get(User, row.user_id)
     if row.expires_at <= utcnow() or user is None or not user.is_active or not may_use_app(user):
         raise _BAD_REFRESH
+    device = logins.refreshed(db, user, row, request.client.host if request.client else None)
+    if device is None:
+        raise _BAD_REFRESH
     row.revoked_at = utcnow()
-    tokens = issue_tokens(db, user, row.device_name, expires_at=row.expires_at)
+    tokens = logins.issue_tokens(db, user, device, expires_at=row.expires_at)
     db.commit()
     return tokens
 
