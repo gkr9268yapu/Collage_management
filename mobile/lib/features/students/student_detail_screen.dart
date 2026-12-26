@@ -2,18 +2,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/assignment_models.dart';
-import '../../data/attendance_models.dart';
+import '../../data/attendance_models.dart' show niceDate;
 import '../../data/grade_models.dart' show num2;
+import '../../data/history_models.dart';
+import '../../data/models.dart';
 import '../../data/student_models.dart';
 import '../../data/student_repository.dart';
 import '../admin/admin_common.dart';
-import '../../data/models.dart';
-import '../assignments/assignment_widgets.dart' show StatusChip;
 import '../assignments/class_assignments_screen.dart' show roleOf;
 import '../auth/auth_controller.dart';
-import '../grades/history_screen.dart' show HistoryTile;
+import '../grades/grade_providers.dart';
 import '../profile/person_avatar.dart';
+import 'student_tabs.dart';
 
 final studentRepositoryProvider = Provider((ref) => StudentRepository(ref.watch(apiClientProvider)));
 
@@ -24,8 +24,8 @@ final studentDetailProvider = FutureProvider.autoDispose.family<StudentDetail, (
 /// Opens a student's details page (teachers and admin).
 void openStudent(BuildContext context, int studentId) => context.push('/students/$studentId');
 
-/// Teachers and admin: one student's profile and, per class, attendance, assignments/DQ and marks.
-/// A teacher sees only their own classes; the server sends nothing else.
+/// Teachers and admin: one student with the most important numbers on top and four tabs below.
+/// A teacher sees only their own classes, without GPA, history and private details; the server sends nothing else.
 class StudentDetailScreen extends ConsumerStatefulWidget {
   const StudentDetailScreen({super.key, required this.studentId});
   final int studentId;
@@ -34,18 +34,35 @@ class StudentDetailScreen extends ConsumerStatefulWidget {
   ConsumerState<StudentDetailScreen> createState() => _StudentDetailScreenState();
 }
 
-class _StudentDetailScreenState extends ConsumerState<StudentDetailScreen> {
+class _StudentDetailScreenState extends ConsumerState<StudentDetailScreen> with SingleTickerProviderStateMixin {
+  late final bool _admin = roleOf(ref) == Role.admin;
+  late final _names = ['Subjects', 'Attendance', if (_admin) 'History', 'Details'];
+  late final _tabs = TabController(length: _names.length, vsync: this)..addListener(() => setState(() {}));
   int? _sessionId; // null = current
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh(({int studentId, int? sessionId}) key) async {
+    if (_admin) ref.invalidate(historyProvider(widget.studentId));
+    ref.invalidate(studentDetailProvider(key));
+    await ref.read(studentDetailProvider(key).future);
+  }
 
   @override
   Widget build(BuildContext context) {
     final key = (studentId: widget.studentId, sessionId: _sessionId);
     final value = ref.watch(studentDetailProvider(key));
+    final history = _admin ? ref.watch(historyProvider(widget.studentId)) : null;
+    final tab = _names[_tabs.index];
     return Scaffold(
       appBar: AppBar(
-        title: Text(value.value?.student.fullName ?? 'Student'),
+        title: const Text('Student'),
         actions: [
-          if (roleOf(ref) == Role.admin)
+          if (_admin)
             IconButton(
               key: const Key('student_edit'),
               tooltip: 'Edit student',
@@ -58,71 +75,236 @@ class _StudentDetailScreenState extends ConsumerState<StudentDetailScreen> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(studentDetailProvider(key).future),
+        onRefresh: () => _refresh(key),
         child: AsyncView(
           value: value,
           onRetry: () => ref.invalidate(studentDetailProvider(key)),
-          data: (d) => ListView(
-            key: const Key('student_detail'),
-            padding: const EdgeInsets.all(16),
-            children: [
-              _ProfileCard(
-                d.student,
-                // admin only: take away an unsuitable photo
-                removePhoto: roleOf(ref) == Role.admin && d.student.photoId != null
-                    ? RemovePhotoButton(
-                        userId: d.student.id,
-                        name: d.student.fullName,
-                        onRemoved: () => ref.invalidate(studentDetailProvider),
-                      )
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              if (roleOf(ref) == Role.admin)
-                HistoryTile(onTap: () => context.push('/admin/students/${widget.studentId}/history')),
-              if (d.sessions.isNotEmpty)
-                DropdownButtonFormField<int?>(
-                  key: const Key('student_session'),
-                  isExpanded: true,
-                  initialValue: d.sessions.any((s) => s.id == d.sessionId) ? d.sessionId : null,
-                  decoration: const InputDecoration(labelText: 'Session'),
-                  items: [
-                    if (!d.sessions.any((s) => s.id == d.sessionId))
-                      const DropdownMenuItem<int?>(value: null, child: Text('Current session')),
-                    for (final s in d.sessions) DropdownMenuItem<int?>(value: s.id, child: Text(s.name)),
+          data: (d) => Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: ListView(
+                key: const Key('student_detail'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _Head(d.student),
+                  const SizedBox(height: 16),
+                  _Numbers(d, history: history?.value, admin: _admin),
+                  const SizedBox(height: 8),
+                  TabBar(
+                    controller: _tabs,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    tabs: [
+                      for (final n in _names)
+                        Tab(
+                          key: Key('student_tab_${n.toLowerCase()}'),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(n)),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (tab == 'Subjects' || tab == 'Attendance') ...[
+                    if (d.sessions.isNotEmpty) _sessionChoice(d),
+                    if (d.classes.isEmpty) const EmptyNote('No classes of this student in this session.'),
                   ],
-                  onChanged: (v) => setState(() => _sessionId = v),
-                ),
-              const SizedBox(height: 12),
-              if (d.classes.isEmpty) const EmptyNote('No classes of this student in this session.'),
-              for (final c in d.classes) _ClassCard(c, studentId: d.student.id),
-            ],
+                  if (tab == 'Subjects') SubjectsTab(d.classes, key: ValueKey(d.sessionId), studentId: d.student.id),
+                  if (tab == 'Attendance') AttendanceTab(d.classes, key: ValueKey(d.sessionId)),
+                  if (tab == 'History')
+                    switch (history!) {
+                      AsyncValue(:final value?) => HistoryTab(value, studentId: d.student.id),
+                      AsyncValue(:final error?) => EmptyNote('$error'),
+                      _ => const Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    },
+                  if (tab == 'Details') ..._details(d.student, history?.value?.started),
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
+
+  Widget _sessionChoice(StudentDetail d) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: DropdownButtonFormField<int?>(
+      key: const Key('student_session'),
+      isExpanded: true,
+      initialValue: d.sessions.any((s) => s.id == d.sessionId) ? d.sessionId : null,
+      decoration: const InputDecoration(labelText: 'Session'),
+      items: [
+        if (!d.sessions.any((s) => s.id == d.sessionId))
+          const DropdownMenuItem<int?>(value: null, child: Text('Current session')),
+        for (final s in d.sessions) DropdownMenuItem<int?>(value: s.id, child: Text(s.name)),
+      ],
+      onChanged: (v) => setState(() => _sessionId = v),
+    ),
+  );
+
+  List<Widget> _details(StudentProfile p, DateTime? started) {
+    final x = p.private;
+    return [
+      _Facts('Personal', [
+        ('Phone', p.phone, 'student_phone'),
+        ('Email', p.email, 'student_email'),
+        if (x != null) ...[
+          ('Date of birth', x.dateOfBirth == null ? null : niceDate(x.dateOfBirth!), 'student_dob'),
+          ('Address', x.address, 'student_address'),
+        ],
+      ]),
+      if (x != null)
+        _Facts('Guardian', [
+          ('Name', x.guardianName, 'student_guardian'),
+          ('Phone', x.guardianPhone, 'student_guardian_phone'),
+        ]),
+      _Facts('Studies', [
+        ('Program', p.program.name, 'student_program'),
+        ('Section', p.section?.name, 'student_section'),
+        ('Batch', p.batchYear?.toString(), 'student_batch'),
+        if (started != null) ('Started', niceDate(started), 'student_started'),
+      ]),
+      if (_admin && p.photoId != null) // take away an unsuitable photo
+        Align(
+          alignment: Alignment.centerLeft,
+          child: RemovePhotoButton(
+            userId: p.id,
+            name: p.fullName,
+            onRemoved: () => ref.invalidate(studentDetailProvider),
+          ),
+        ),
+    ];
+  }
 }
 
-class _ProfileCard extends StatelessWidget {
-  const _ProfileCard(this.p, {this.removePhoto});
+class _Head extends StatelessWidget {
+  const _Head(this.p);
   final StudentProfile p;
-  final Widget? removePhoto;
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    Widget line(IconData icon, String label, String? value, String key) => value == null || value.isEmpty
-        ? const SizedBox.shrink()
-        : ListTile(
-            key: Key(key),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(icon, size: 20),
-            title: Text(value),
-            subtitle: Text(label),
-          );
-    final x = p.private;
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        PersonAvatar(userId: p.id, name: p.fullName, photoId: p.photoId, radius: 32),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(p.fullName, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(
+                '${p.studentNo} · ${p.placement}',
+                key: const Key('student_no'),
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+              ),
+              if (!p.isActive) Tag('Deactivated', color: theme.colorScheme.error),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Admin: GPA, credits, attendance. Teacher: attendance and the work that was not handed in.
+class _Numbers extends StatelessWidget {
+  const _Numbers(this.d, {this.history, required this.admin});
+  final StudentDetail d;
+  final AcademicHistory? history;
+  final bool admin;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final h = history;
+    final percent = Presence(d.classes).percent;
+    final total = h?.totalCredits;
+    final figures = [
+      if (admin) ...[
+        ('GPA', h?.gpa?.toStringAsFixed(2), 'student_gpa'),
+        (
+          'Credits',
+          h == null ? null : '${num2(h.credits)}${total == null ? '' : ' of ${num2(total)}'}',
+          'student_credits',
+        ),
+      ],
+      (
+        d.classes.any((c) => c.ended) ? 'Attendance' : 'Attendance now',
+        percent == null ? null : '$percent%',
+        'student_present',
+      ),
+      ('Not handed in', d.classes.isEmpty ? null : '${d.notHandedIn}', 'student_missing'),
+    ];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          for (var row = 0; row < figures.length; row += 2) ...[
+            if (row > 0) const Divider(height: 1),
+            _pair(theme, figures.sublist(row, row + 2)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Two numbers side by side.
+  Widget _pair(ThemeData theme, List<(String, String?, String)> two) {
+    return IntrinsicHeight(
+      child: Row(
+        children: [
+          for (final (i, (name, value, key)) in two.indexed) ...[
+            if (i > 0) const VerticalDivider(width: 1),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        value ?? '–',
+                        key: Key(key),
+                        style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Facts extends StatelessWidget {
+  const _Facts(this.title, this.rows);
+  final String title;
+  final List<(String, String?, String)> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final quiet = TextStyle(color: theme.colorScheme.onSurfaceVariant);
     return listCard(
       context,
       Padding(
@@ -130,185 +312,25 @@ class _ProfileCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                PersonAvatar(userId: p.id, name: p.fullName, photoId: p.photoId, radius: 28),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(p.fullName, style: text.titleLarge),
-                      Text('${p.studentNo} · ${p.placement}', key: const Key('student_no')),
-                      if (!p.isActive) const Tag('Deactivated'),
-                    ],
-                  ),
+            Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            for (final (i, (label, value, key)) in rows.indexed) ...[
+              if (i > 0) const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: 108, child: Text(label, style: quiet)),
+                    Expanded(
+                      child: value == null || value.isEmpty
+                          ? Text('Not given', style: quiet)
+                          : SelectableText(value, key: Key(key)),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            ?removePhoto,
-            const SizedBox(height: 8),
-            line(Icons.email_outlined, 'Email', p.email, 'student_email'),
-            line(Icons.phone_outlined, 'Phone', p.phone, 'student_phone'),
-            if (p.batchYear != null) line(Icons.school_outlined, 'Batch', '${p.batchYear}', 'student_batch'),
-            if (x != null) ...[
-              const Divider(),
-              Text('Private (admin only)', style: text.labelLarge),
-              line(
-                Icons.cake_outlined,
-                'Date of birth',
-                x.dateOfBirth == null ? null : niceDate(x.dateOfBirth!),
-                'student_dob',
               ),
-              line(Icons.family_restroom, 'Guardian', x.guardianName, 'student_guardian'),
-              line(Icons.phone_in_talk_outlined, 'Guardian phone', x.guardianPhone, 'student_guardian_phone'),
-              line(Icons.home_outlined, 'Address', x.address, 'student_address'),
             ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ClassCard extends StatelessWidget {
-  const _ClassCard(this.c, {required this.studentId});
-  final StudentClass c;
-  final int studentId;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final s = c.score;
-    final o = c.offering;
-    return listCard(
-      context,
-      Padding(
-        key: Key('student_class_${o.id}'),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text(o.subject.name, style: text.titleMedium)),
-                if (!c.enrolled) const Tag('Left class'),
-              ],
-            ),
-            Text(o.title, style: text.bodySmall),
-            const Divider(height: 20),
-            // ---- attendance ----
-            InkWell(
-              key: Key('student_attendance_${o.id}'),
-              onTap: () => context.push('/attendance/class/${o.id}/summary'),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text('Attendance', style: TextStyle(fontWeight: FontWeight.w600)),
-                      ),
-                      Text('${number(s.percent)}%', style: text.titleMedium),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  LinearProgressIndicator(
-                    value: (s.percent / 100).clamp(0, 1).toDouble(),
-                    minHeight: 6,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${number(s.points)} of ${s.classDays} class days · P ${s.present} · LP ${s.late} · A ${s.absent}'
-                    '${s.marks == null ? '' : ' · ${number(s.marks!)} marks'}',
-                    key: Key('student_att_text_${o.id}'),
-                  ),
-                  if (c.days.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
-                        children: [
-                          for (final (date, mark) in c.days)
-                            Tooltip(
-                              message: niceDate(date),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: mark.color.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  '${date.day}/${date.month} ${mark.code}',
-                                  style: TextStyle(fontSize: 11, color: mark.color, fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const Divider(height: 20),
-            // ---- assignments and DQ ----
-            const Text('Assignments and DQ', style: TextStyle(fontWeight: FontWeight.w600)),
-            if (c.work.isEmpty) const Text('Nothing given yet.'),
-            for (final w in c.work)
-              ListTile(
-                key: Key('student_work_${w.assignmentId}'),
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(w.kind == Kind.discussion ? Icons.forum_outlined : Icons.assignment_outlined, size: 20),
-                title: Text('Week ${w.weekNo} · ${w.title}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(
-                  [
-                    'Marks ${w.result.finalMarks == null ? '–' : marksText(w.result.finalMarks!)} / ${marksText(w.maxMarks)}',
-                    if (w.result.lateDays > 0) '${w.result.lateDays} day${w.result.lateDays == 1 ? '' : 's'} late',
-                    if (w.result.penaltyPercent > 0) '−${marksText(w.result.penaltyPercent)}%',
-                    if (w.result.outsideApp) 'outside the app',
-                  ].join(' · '),
-                ),
-                trailing: StatusChip.of(w.result.status),
-                onTap: w.submissionId != null && !w.result.outsideApp
-                    ? () => context.push('/submissions/${w.submissionId}')
-                    : () => context.push('/assignments/${w.assignmentId}'),
-              ),
-            const Divider(height: 20),
-            // ---- marks ----
-            InkWell(
-              key: Key('student_grade_${o.id}'),
-              onTap: () => context.push('/grades/class/${o.id}/student/$studentId'),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text('Marks', style: TextStyle(fontWeight: FontWeight.w600)),
-                      ),
-                      Flexible(
-                        flex: 3,
-                        child: Text(
-                          c.grade == null
-                              ? 'So far ${c.soFar?.text ?? '–'}'
-                              : '${num2(c.grade!.total)} / ${num2(c.grade!.maxTotal)} · ${c.grade!.letter ?? '–'}',
-                          key: Key('student_total_${o.id}'),
-                          textAlign: TextAlign.end,
-                        ),
-                      ),
-                    ],
-                  ),
-                  for (final p in c.parts)
-                    Text(
-                      '${p.name}: ${p.earned == null ? '–' : num2(p.earned!)} / ${num2(p.maxMarks)}',
-                      style: text.bodySmall,
-                    ),
-                ],
-              ),
-            ),
           ],
         ),
       ),

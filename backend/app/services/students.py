@@ -63,7 +63,7 @@ def _class_detail(db: Session, offering: ClassOffering, student: User) -> Studen
     enrollment = db.scalar(select(Enrollment).where(Enrollment.class_offering_id == offering.id,
                                                     Enrollment.student_id == student.id))
     days = attendance_svc.my_days(db, student, offering)
-    score, _ = attendance_svc.my_score(db, student, offering, days)
+    score, joined = attendance_svc.my_score(db, student, offering, days)
     if attendance_svc.session_ended(offering):  # staff see the marks once the session is completed
         score = attendance_svc.score_out([d.status for d in days], load_rule(db, offering), score.class_days)
 
@@ -83,8 +83,8 @@ def _class_detail(db: Session, offering: ClassOffering, student: User) -> Studen
     grades = grade_svc.student_grades(db, offering, student)
     return StudentClass(
         offering=offering_out(offering), enrolled=enrollment is not None and enrollment.status == "active",
-        attendance=StudentAttendance(score=score, days=days), work=work, parts=grades.parts,
-        so_far=grades.so_far, grade=grades.grade,
+        attendance=StudentAttendance(score=score, **attendance_svc.day_by_day(offering, days, joined)),
+        work=work, parts=grades.parts, so_far=grades.so_far, grade=grades.grade,
     )
 
 

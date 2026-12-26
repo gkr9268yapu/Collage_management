@@ -94,7 +94,7 @@ class StudentWork {
     weekNo: j['week_no'] as int,
     title: j['title'] as String,
     maxMarks: (j['max_marks'] as num).toDouble(),
-    dueAt: DateTime.parse(j['due_at'] as String),
+    dueAt: parseUtc(j['due_at'] as String),
     submissionId: j['submission_id'] as int?,
     result: Result.fromJson(j['result'] as Map<String, dynamic>),
   );
@@ -105,7 +105,7 @@ class StudentClass {
     required this.offering,
     required this.enrolled,
     required this.score,
-    required this.days,
+    required this.calendar,
     required this.work,
     required this.parts,
     this.grade,
@@ -114,11 +114,22 @@ class StudentClass {
   final Offering offering;
   final bool enrolled; // false = left the class (records stay)
   final Score score; // marks only once the session is completed
-  final List<(DateTime, Mark)> days;
+  final DayByDay calendar; // the days taken, and the session around them
   final List<StudentWork> work;
   final List<PartMark> parts;
   final Grade? grade; // null until the session is completed
   final SoFar? soFar;
+
+  bool get ended => offering.sessionStatus == SessionStatus.completed;
+
+  /// "18 / 40": the parts of one kind (all assignments, or all DQs) together. "–" when the class has none.
+  String partText(String type) {
+    final all = parts.where((p) => p.type == type);
+    if (all.isEmpty) return '–';
+    final marked = all.where((p) => p.earned != null);
+    final earned = marked.isEmpty ? '–' : num2(marked.fold(0, (n, p) => n + p.earned!));
+    return '$earned / ${num2(all.fold(0, (n, p) => n + p.maxMarks))}';
+  }
 
   factory StudentClass.fromJson(Map<String, dynamic> j) {
     final a = j['attendance'] as Map<String, dynamic>;
@@ -126,10 +137,7 @@ class StudentClass {
       offering: Offering.fromJson(j['offering'] as Map<String, dynamic>),
       enrolled: j['enrolled'] as bool,
       score: Score.fromJson(a['score'] as Map<String, dynamic>),
-      days: [
-        for (final d in a['days'] as List)
-          (DateTime.parse((d as Map)['date'] as String), Mark.parse(d['status'] as String)),
-      ],
+      calendar: DayByDay.fromJson(a),
       work: [for (final w in j['work'] as List) StudentWork.fromJson(w as Map<String, dynamic>)],
       parts: [for (final p in j['parts'] as List) PartMark.fromJson(p as Map<String, dynamic>)],
       soFar: SoFar.fromJson(j['so_far']),
@@ -138,12 +146,30 @@ class StudentClass {
   }
 }
 
+/// Present days: while the session runs of the days taken so far, after it of all its class days (like the marks).
+class Presence {
+  Presence(Iterable<StudentClass> classes)
+    : have = classes.fold(0, (n, c) => n + c.score.points),
+      of = classes.fold(0, (n, c) => n + (c.ended ? c.score.classDays : c.score.days));
+  final double have;
+  final int of;
+  int? get percent => of == 0 ? null : (have / of * 100).round();
+}
+
 class StudentDetail {
   const StudentDetail({required this.student, required this.sessions, this.sessionId, required this.classes});
   final StudentProfile student;
   final List<Brief> sessions; // sessions with classes the caller may see
   final int? sessionId; // the session shown
   final List<StudentClass> classes;
+
+  /// Work that is past its due time and was not handed in.
+  int get notHandedIn => [
+    for (final c in classes)
+      for (final w in c.work)
+        if (w.result.status == WorkStatus.missing && w.dueAt.isBefore(DateTime.now())) w,
+  ].length;
+
   factory StudentDetail.fromJson(Map<String, dynamic> j) => StudentDetail(
     student: StudentProfile.fromJson(j['student'] as Map<String, dynamic>),
     sessions: [for (final s in j['sessions'] as List) Brief.fromJson(s as Map<String, dynamic>)],

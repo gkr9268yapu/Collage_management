@@ -20,14 +20,12 @@ from app.schemas.attendance import (
     DayIn,
     DayOut,
     HistoryDay,
-    HolidayDay,
     MyClassAttendance,
     MyClassDetail,
     SummaryOut,
 )
 from app.services import attendance as svc
 from app.services.attendance_marks import load_rule
-from app.services.calendar import parse_weekdays
 
 router = APIRouter(tags=["attendance"])
 
@@ -109,16 +107,5 @@ def my_class_attendance(offering_id: int, user: User = Depends(student_only), db
     offering = get_offering_for_user(db, user, offering_id)
     days = svc.my_days(db, user, offering)
     score, joined = svc.my_score(db, user, offering, days)
-    session = offering.academic_session
-    return MyClassDetail(
-        offering=offering_out(offering),
-        score=score,
-        rule=svc.rule_out(load_rule(db, offering)),
-        session_start=session.start_date,
-        session_end=session.end_date,
-        today=svc.today(),
-        days=days,
-        class_weekdays=parse_weekdays(session.class_weekdays),
-        holidays=[HolidayDay(date=h.holiday_date, name=h.name) for h in session.holidays],
-        joined_on=joined,
-    )
+    return MyClassDetail(offering=offering_out(offering), score=score, rule=svc.rule_out(load_rule(db, offering)),
+                         **svc.day_by_day(offering, days, joined))

@@ -1,81 +1,323 @@
-import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+/** One student on a full page: numbers, subjects, attendance day by day, academic history and personal details.
+ * A teacher sees only their own classes, without GPA, history and private details: the server sends nothing else. */
+import { Fragment, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { isAdmin, isTeacher, seesMore } from '../../lib/access'
 import { query } from '../../lib/api'
 import { useGet } from '../../lib/data'
-import { dayMonth, fullDate, kindName, num } from '../../lib/format'
+import { day, dayMonth, fullDate, kindName, many, num, toDate } from '../../lib/format'
 import { useMe } from '../../lib/session'
-import type { StudentDetail, StudentPrivate } from '../../lib/types'
-import { Avatar, Button, Empty, Filter, Load, Mark, Status, Tag } from '../../ui/kit'
-import { AttendanceBar, PartsTable } from '../shared/parts'
+import { schoolWeeks } from '../../lib/weeks'
+import type { HistoryOut, HistorySession, StudentClass, StudentDetail } from '../../lib/types'
+import { Icon } from '../../ui/icons'
+import { Avatar, Back, Bar, Empty, Filter, Load, Mark, Note, Status, Tag } from '../../ui/kit'
+import { goodness, lateNote, PartsTable } from '../shared/parts'
 import { Facts } from '../shared/Profile'
 
-const privateRows = (p: StudentPrivate): [string, string | null][] => [
-  ['Date of birth', p.date_of_birth && fullDate(p.date_of_birth)], ['Guardian', p.guardian_name], ['Guardian phone', p.guardian_phone], ['Address', p.address],
-]
+const StudentTools = lazy(() => import('../admin/StudentTools'))
 
-/** One student: for a teacher only the classes they share, for the admin everything. */
 export function StudentPage() {
   const { id } = useParams()
+  return <Student key={id} id={Number(id)} />
+}
+
+/** While the session runs: present days of the days taken so far. After it: of all its class days, like the marks. */
+function present(classes: StudentClass[]) {
+  const ended = classes.some((c) => c.offering.academic_session.status === 'completed')
+  const have = classes.reduce((n, c) => n + c.attendance.score.points, 0)
+  const of = classes.reduce((n, c) => n + (ended ? c.attendance.score.class_days : c.attendance.score.days), 0)
+  return { have, of, percent: of ? Math.round((have / of) * 100) : null }
+}
+const notHandedIn = (classes: StudentClass[]) =>
+  classes.reduce((n, c) => n + c.work.filter((w) => w.result.status === 'missing' && toDate(w.due_at) < new Date()).length, 0)
+
+function Student({ id }: { id: number }) {
   const me = useMe()
-  const go = useNavigate()
+  const admin = isAdmin(me)
   const [session, setSession] = useState('')
   const q = useGet<StudentDetail>(`/students/${id}${query({ academic_session: session })}`, { keep: true })
+  const history = useGet<HistoryOut>(admin ? `/admin/students/${id}/history` : null)
   return (
-    <Load q={q}>
-      {({ student: s, sessions, academic_session_id, classes }) => (
-        <>
-          <Button kind="quiet" small icon="left" onClick={() => go(-1)}>Back</Button>
-          <div className="profile-top">
-            <Avatar person={s} size={84} />
-            <div>
-              <h1>{s.full_name}</h1>
-              <p className="mute">{s.student_no}, {s.program.code}{s.section && ` section ${s.section.name}`} {!s.is_active && <Tag kind="bad">Account is off</Tag>}</p>
-              {isAdmin(me) && <Link to={`/students?open=${s.id}`}>Open in Students</Link>}
-            </div>
-          </div>
-          <Facts rows={[['Phone', s.phone], ['Email', s.email], ...(s.private ? privateRows(s.private) : [])]} />
-          {sessions.length > 1 && (
-            <div className="filters">
-              <Filter label="Session" value={academic_session_id ?? ''} onChange={(e) => setSession(e.target.value)}>{sessions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Filter>
-            </div>
-          )}
-          {!classes.length && <Empty>{isTeacher(me) && !seesMore(me) ? 'None of your classes in this session.' : 'No classes in this session.'}</Empty>}
-          {classes.map((c) => (
-            <section key={c.offering.id} className="block">
-              <div className="block-head"><h2><Link to={`/classes/${c.offering.id}`}>{c.offering.subject.name}</Link></h2>{!c.enrolled && <Tag kind="grey">Left the class</Tag>}</div>
+    <>
+      <BackLink />
+      <Load q={q} lines={8}>
+        {({ student: s, sessions, academic_session_id, classes }) => {
+          const now = present(classes)
+          const ended = classes.some((c) => c.offering.academic_session.status === 'completed')
+          const h = history.data
+          return (
+            <>
+              <header className="student-top">
+                <Avatar person={s} size={76} />
+                <div>
+                  <h1>{s.full_name}</h1>
+                  <p className="mute">{s.student_no}, {s.program.code}{s.section && ` section ${s.section.name}`}{s.batch_year && `, batch ${s.batch_year}`} {!s.is_active && <Tag kind="bad">Account is off</Tag>}</p>
+                </div>
+                {admin && <Suspense fallback={null}><StudentTools id={id} /></Suspense>}
+              </header>
+              <dl className="numbers">
+                {admin && <Figure name="GPA" value={h?.gpa?.toFixed(2)} />}
+                {admin && <Figure name="Credits" value={h && num(h.credits)} more={h?.program.total_credits && `of ${num(h.program.total_credits)}`} />}
+                <Figure name={ended ? 'Attendance' : 'Attendance now'} value={now.percent !== null && `${now.percent}%`} />
+                <Figure name="Work not handed in" value={classes.length > 0 && String(notHandedIn(classes))} />
+              </dl>
+              <JumpBar items={[['subjects', 'Subjects'], ['attendance', 'Attendance'], ...(admin ? [['history', 'Academic history'] as const] : []), ['details', 'Details']]}>
+                {(sessions.length > 1 || (sessions.length === 1 && academic_session_id !== sessions[0]!.id)) && (
+                  <Filter label="Session" value={academic_session_id ?? ''} onChange={(e) => setSession(e.target.value)}>
+                    {!sessions.some((x) => x.id === academic_session_id) && <option value={academic_session_id ?? ''}>Current session</option>}
+                    {sessions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </Filter>
+                )}
+              </JumpBar>
               <div className="split">
                 <div>
-                  {c.work.length === 0 ? <p className="mute">No work yet.</p> : (
-                    <div className="scroll">
-                      <table className="table">
-                        <thead><tr><th>Work</th><th>Week</th><th>Status</th><th className="n">Marks</th></tr></thead>
-                        <tbody>
-                          {c.work.map((w) => (
-                            <tr key={w.assignment_id}>
-                              <td><Link to={`/work/${w.assignment_id}?student=${s.id}`}><b>{w.title}</b></Link><small>{kindName(w.kind)}</small></td>
-                              <td>{w.week_no}</td><td><Status value={w.result.status} /></td><td className="n">{num(w.result.final_marks)} / {num(w.max_marks)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
+                  <section id="subjects" className="part" key={`s${academic_session_id}`}>
+                    <h2>Subjects</h2>
+                    {classes.length === 0
+                      ? <Empty>{isTeacher(me) && !seesMore(me) ? 'None of your classes in this session.' : 'No classes in this session.'}</Empty>
+                      : <Subjects classes={classes} student={id} ended={ended} />}
+                  </section>
+                  {classes.length > 0 && <section id="attendance" className="part" key={`a${academic_session_id}`}><h2>Attendance</h2><Days classes={classes} /></section>}
+                  {admin && <section id="history" className="part"><h2>Academic history</h2><Load q={history}>{(x) => <Timeline h={x} />}</Load></section>}
                 </div>
-                <aside>
-                  <AttendanceBar score={c.attendance.score} />
-                  {c.attendance.days.length > 0 && (
-                    <ul className="taken-days" aria-label="Days taken">
-                      {[...c.attendance.days].sort((a, b) => a.date.localeCompare(b.date)).map((x) => <li key={x.date}><small>{dayMonth(x.date)}</small><Mark value={x.status} /></li>)}
-                    </ul>
-                  )}
-                  <PartsTable parts={c.parts} soFar={c.so_far} grade={c.grade} />
+                <aside id="details" className="part">
+                  <h2>Personal details</h2>
+                  <Facts rows={[['Phone', s.phone], ['Email', s.email], ...(s.private ? [['Date of birth', s.private.date_of_birth && fullDate(s.private.date_of_birth)], ['Address', s.private.address]] as [string, string | null][] : [])]} />
+                  {s.private && <><h2>Guardian</h2><Facts rows={[['Name', s.private.guardian_name], ['Phone', s.private.guardian_phone]]} /></>}
+                  <h2>Studies</h2>
+                  <Facts rows={[['Program', s.program.name], ['Section', s.section?.name], ['Batch', s.batch_year], ...(h?.program.started ? [['Started', fullDate(h.program.started)] as [string, string]] : [])]} />
                 </aside>
               </div>
-            </section>
+            </>
+          )
+        }}
+      </Load>
+    </>
+  )
+}
+
+/** To the list as it was left (search, filters, page), or to the page that opened this one. */
+function BackLink() {
+  const go = useNavigate()
+  const { state, key } = useLocation() as { state: { list?: string } | null; key: string }
+  const admin = isAdmin(useMe())
+  if (state?.list !== undefined || key === 'default') return admin ? <Back to={`/students${state?.list ?? ''}`}>Students</Back> : <Back to="/courses">Courses</Back>
+  return <button type="button" className="back" onClick={() => go(-1)}><Icon name="left" size={16} />Back</button>
+}
+
+const Figure = ({ name, value, more }: { name: string; value?: string | false | null; more?: string | 0 | null }) => (
+  <div><dt>{name}</dt><dd>{value || '–'}{value && more && <small> {more}</small>}</dd></div>
+)
+
+/** Links to the parts of the page. They stay on top while you scroll and show where you are. */
+function JumpBar({ items, children }: { items: (readonly [string, string])[]; children: ReactNode }) {
+  const [here, setHere] = useState(items[0]![0])
+  const ids = items.map(([id]) => id).join(' ')
+  useEffect(() => {
+    const look = () => {
+      // in a wide window the details stand next to the subjects, not below them
+      const parts = ids.split(' ').filter((x) => x !== 'details' || window.innerWidth <= 1240).map((x) => document.getElementById(x)).filter((x) => x !== null)
+      const end = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4
+      const part = end ? parts.at(-1) : (parts.filter((x) => x.getBoundingClientRect().top < 190).at(-1) ?? parts[0])
+      if (part) setHere(part.id)
+    }
+    window.addEventListener('scroll', look, { passive: true })
+    return () => window.removeEventListener('scroll', look)
+  }, [ids])
+  return (
+    <div className="jump">
+      <nav className="tabs" aria-label="Parts of this page">
+        {items.map(([id, label]) => (
+          <button key={id} type="button" className={`${id === here ? 'active' : ''} ${id === 'details' ? 'narrow-only' : ''}`} aria-current={id === here ? 'true' : undefined}
+            onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start' })}>{label}</button>
+        ))}
+      </nav>
+      {children}
+    </div>
+  )
+}
+
+/** A table row that opens and closes more about its subject. */
+function OpenRow({ c, open, onToggle, cells, columns, children }: { c: StudentClass; open: boolean; onToggle: () => void; cells: ReactNode; columns: number; children: ReactNode }) {
+  return (
+    <Fragment>
+      <tr className={open ? 'opens is-open' : 'opens'} onClick={onToggle}>
+        <td>
+          <button type="button" className="name" aria-expanded={open}>{c.offering.subject.name}</button>
+          <small>{c.offering.teachers.map((t) => t.full_name).join(', ') || 'No teacher yet'}{!c.enrolled && ' · left the class'}</small>
+        </td>
+        {cells}
+        <td className="turn"><Icon name={open ? 'down' : 'right'} size={18} /></td>
+      </tr>
+      {open && <tr className="inside"><td colSpan={columns}>{children}</td></tr>}
+    </Fragment>
+  )
+}
+
+// ---------- subjects ----------
+function Subjects({ classes, student, ended }: { classes: StudentClass[]; student: number; ended: boolean }) {
+  const [open, setOpen] = useState<number | null>(null)
+  const part = (c: StudentClass, type: string) => {
+    const all = c.parts.filter((p) => p.type === type)
+    if (!all.length) return '–'
+    const marked = all.filter((p) => p.earned !== null)
+    return `${marked.length ? num(marked.reduce((n, p) => n + p.earned!, 0)) : '–'} / ${num(all.reduce((n, p) => n + p.max_marks, 0))}`
+  }
+  return (
+    <div className="scroll">
+      <table className="table opening">
+        <thead><tr><th>Subject</th><th className="att-cell">Attendance</th><th className="n wide-only">Assignments</th><th className="n wide-only">DQs</th><th className="n">{ended ? 'Total' : 'Total so far'}</th><th /></tr></thead>
+        <tbody>
+          {classes.map((c) => {
+            const a = present([c])
+            return (
+              <OpenRow key={c.offering.id} c={c} columns={6} open={open === c.offering.id} onToggle={() => setOpen(open === c.offering.id ? null : c.offering.id)}
+                cells={
+                  <>
+                    <td className="att-cell">
+                      {a.percent === null ? <span className="mute">Not taken yet</span> : <><div className="spread"><span>{num(a.have)} of {a.of}</span><b>{a.percent}%</b></div><Bar percent={a.percent} color={goodness(a.percent)} /></>}
+                    </td>
+                    <td className="n wide-only">{part(c, 'assignment')}</td><td className="n wide-only">{part(c, 'discussion')}</td>
+                    <td className="n"><b>{c.grade ? `${num(c.grade.total)} / ${num(c.grade.max_total)}` : `${num(c.so_far.total)} / ${num(c.so_far.max_total)}`}</b>{c.grade?.letter && <small>Grade {c.grade.letter}</small>}</td>
+                  </>
+                }>
+                <SubjectMarks c={c} student={student} />
+              </OpenRow>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function SubjectMarks({ c, student }: { c: StudentClass; student: number }) {
+  return (
+    <div className="subject-marks">
+      <div>
+        {c.work.length === 0 ? <p className="mute">No work yet.</p> : (
+          <table className="table">
+            <thead><tr><th>Work</th><th>Status</th><th className="n">Marks</th></tr></thead>
+            <tbody>
+              {c.work.map((w) => (
+                <tr key={w.assignment_id}>
+                  <td><Link to={`/work/${w.assignment_id}?student=${student}`}><b>{w.title}</b></Link><small>{kindName(w.kind)}, week {w.week_no}</small></td>
+                  <td><Status value={w.result.status} /></td><td className="n">{num(w.result.final_marks)} / {num(w.max_marks)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <div>
+        <PartsTable parts={c.parts} soFar={c.so_far} grade={c.grade} />
+        <p><Link to={`/classes/${c.offering.id}/grades/${student}`}>All marks, week by week</Link></p>
+        <p><Link to={`/classes/${c.offering.id}`}>Open the class</Link></p>
+      </div>
+    </div>
+  )
+}
+
+// ---------- attendance ----------
+function Days({ classes }: { classes: StudentClass[] }) {
+  const [open, setOpen] = useState<number | null>(classes[0]!.offering.id)
+  return (
+    <div className="scroll">
+      <table className="table opening days-table">
+        <thead><tr><th>Subject</th><th className="wide-only">Last 10 class days</th><th className="n">P / LP / A</th><th /></tr></thead>
+        <tbody>
+          {classes.map((c) => {
+            const { days, score } = c.attendance
+            return (
+              <OpenRow key={c.offering.id} c={c} columns={4} open={open === c.offering.id} onToggle={() => setOpen(open === c.offering.id ? null : c.offering.id)}
+                cells={
+                  <>
+                    <td className="wide-only">{days.length === 0 ? <span className="mute">Not taken yet</span> : <span className="last-days">{days.slice(-10).map((d) => <span key={d.date} title={day(d.date)}><Mark value={d.status} /></span>)}</span>}</td>
+                    <td className="n">{score.present} / {score.late} / {score.absent}</td>
+                  </>
+                }>
+                <Weeks c={c} />
+              </OpenRow>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+/** Every class day of the session, week by week, and the dates that matter written out. */
+function Weeks({ c }: { c: StudentClass }) {
+  const a = c.attendance
+  const { columns, weeks } = schoolWeeks(a)
+  const dates = (status: string) => a.days.filter((d) => d.status === status).map((d) => day(d.date)).join(', ')
+  const holidays = weeks.flat().filter((d) => d.holiday && d.inSession).map((d) => `${day(d.date)} (${d.holiday})`).join(', ')
+  const late = lateNote(a.score)
+  const rows = [['Absent', dates('A')], ['Late', dates('LP')], ['Holiday', holidays]].filter(([, x]) => x)
+  return (
+    <div className="attendance-weeks">
+      <table className="weeks-table" aria-label={`Attendance in ${c.offering.subject.name}`}>
+        <thead><tr><th><span className="phone-hide">Week</span></th>{columns.map((x) => <th key={x}>{DAY_NAMES[x - 1]}</th>)}</tr></thead>
+        <tbody>
+          {weeks.map((w, i) => (
+            <tr key={i}>
+              <th><span className="phone-hide">Week </span>{i + 1}</th>
+              {w.map((d) => {
+                if (!d.inSession) return <td key={d.date} />
+                const [look, text] = d.mark ? [d.mark, d.mark] : d.holiday ? ['off', 'H'] : d.beforeJoining ? ['off', '–'] : d.future ? ['off', '–'] : ['gap', 'not taken']
+                return (
+                  <td key={d.date} className={`${look}${d.date === a.today ? ' today' : ''}`} title={d.holiday ? `Holiday: ${d.holiday}` : d.beforeJoining && !d.mark ? 'Before the student joined the class' : undefined}>
+                    {dayMonth(d.date)} <b>{text}</b>
+                  </td>
+                )
+              })}
+            </tr>
           ))}
-        </>
-      )}
-    </Load>
+        </tbody>
+      </table>
+      {rows.length > 0 && <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+      <p className="mute">
+        Of the whole session: {num(a.score.percent)}% ({num(a.score.points)} of {many(a.score.class_days, 'class day')}){a.score.marks !== null && `, ${num(a.score.marks)} marks`}.
+        {late && ` ${late}.`}{a.joined_on > a.session_start && ` Joined on ${day(a.joined_on)}; the days before do not count.`}
+      </p>
+    </div>
+  )
+}
+
+// ---------- academic history ----------
+function Timeline({ h }: { h: HistoryOut }) {
+  if (!h.sessions.length) return <Empty>No sessions yet.</Empty>
+  return (
+    <>
+      {h.credits_missing && <Note>Courses without credits are not in the GPA. You can add the credits of a course on the page Courses.</Note>}
+      <ol className="timeline">
+        {[...h.sessions].reverse().map((s) => <TimelineSession key={s.name + s.start_date} s={s} />)}
+      </ol>
+    </>
+  )
+}
+
+function TimelineSession({ s }: { s: HistorySession }) {
+  return (
+    <li className={s.running ? 'running' : ''}>
+      <header>
+        <div><h3>{s.name}</h3><small>{dayMonth(s.start_date)} to {dayMonth(s.end_date)}</small></div>
+        <div>
+          <b>{s.running ? 'Running now' : s.gpa === null ? 'No GPA yet' : `GPA ${s.gpa.toFixed(2)}`}</b>
+          <small>{s.running ? 'grades come at the end' : `${many(s.credits, 'credit')}${s.gpa === null || s.gpa_in_all === null ? '' : `, GPA in all ${s.gpa_in_all.toFixed(2)}`}`}</small>
+        </div>
+      </header>
+      <ul>
+        {s.courses.map((c) => (
+          <li key={c.code}>
+            <div><b>{c.name}</b><small>{c.code}{c.status === 'waiting' && ', waiting for the grade'}</small></div>
+            <span>{c.credits === null ? <span className="mute">credits not set</span> : many(c.credits, 'credit')}</span>
+            <span>{c.letter ? <b className="grade-box">{c.letter}</b> : <span className="mute">–</span>}</span>
+          </li>
+        ))}
+      </ul>
+    </li>
   )
 }

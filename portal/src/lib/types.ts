@@ -342,10 +342,13 @@ export interface HistoryProgram {
 export interface HistorySession {
   name: string
   start_date: string
+  end_date: string
+  running: boolean
   courses: HistoryCourse[]
   credits: number
   gpa: number | null
   letter: string | null
+  gpa_in_all: number | null
 }
 export interface HolidayDay {
   date: string
@@ -470,9 +473,6 @@ export interface MyClassAttendance {
   score: ScoreOut
 }
 export interface MyClassDetail {
-  offering: OfferingOut
-  score: ScoreOut
-  rule: RuleOut
   session_start: string
   session_end: string
   today: string
@@ -480,6 +480,9 @@ export interface MyClassDetail {
   class_weekdays: number[]
   holidays: HolidayDay[]
   joined_on: string
+  offering: OfferingOut
+  score: ScoreOut
+  rule: RuleOut
 }
 export interface MyDay {
   date: string
@@ -793,8 +796,14 @@ export interface StatusIn {
   status: 'planned' | 'current' | 'completed'
 }
 export interface StudentAttendance {
-  score: ScoreOut
+  session_start: string
+  session_end: string
+  today: string
   days: MyDay[]
+  class_weekdays: number[]
+  holidays: HolidayDay[]
+  joined_on: string
+  score: ScoreOut
 }
 export interface StudentBrief {
   id: number

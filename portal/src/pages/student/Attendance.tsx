@@ -1,8 +1,9 @@
 import { Link, useParams } from 'react-router-dom'
 import { query } from '../../lib/api'
 import { useGet } from '../../lib/data'
-import { day, isoDay, many, num, toDay } from '../../lib/format'
+import { day, many, num, toDay } from '../../lib/format'
 import { SessionPicker, useSessions } from '../../lib/sessions'
+import { schoolWeeks } from '../../lib/weeks'
 import type { MyClassAttendance, MyClassDetail } from '../../lib/types'
 import { Empty, Load, Mark, PageHead } from '../../ui/kit'
 import { AttendanceBar, lateNote } from '../shared/parts'
@@ -35,37 +36,22 @@ const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 /** Every week of the session as a row: P, LP, A, holidays and the days to come. */
 export function Calendar({ d }: { d: MyClassDetail }) {
-  const marks = new Map(d.days.map((x) => [x.date, x.status]))
-  const holidays = new Map(d.holidays.map((h) => [h.date, h.name]))
-  const weekdays = [...d.class_weekdays].sort()
-  const start = toDay(d.session_start)
-  const monday = new Date(start)
-  monday.setDate(start.getDate() - ((start.getDay() + 6) % 7))
-  const weeks: Date[] = []
-  for (const w = new Date(monday); w <= toDay(d.session_end); w.setDate(w.getDate() + 7)) weeks.push(new Date(w))
+  const { columns, weeks } = schoolWeeks(d)
   return (
     <div className="scroll">
       <table className="calendar">
-        <thead><tr><th>Week</th>{weekdays.map((w) => <th key={w}>{DAY_NAMES[w - 1]}</th>)}</tr></thead>
+        <thead><tr><th>Week</th>{columns.map((w) => <th key={w}>{DAY_NAMES[w - 1]}</th>)}</tr></thead>
         <tbody>
           {weeks.map((w, i) => (
             <tr key={i}>
               <th>{i + 1}</th>
-              {weekdays.map((wd) => {
-                const date = new Date(w)
-                date.setDate(w.getDate() + wd - 1)
-                const iso = isoDay(date)
-                const outside = iso < d.session_start || iso > d.session_end || iso < d.joined_on
-                const mark = marks.get(iso)
-                const holiday = holidays.get(iso)
-                return (
-                  <td key={wd} className={iso === d.today ? 'today' : ''} title={holiday ? `Holiday: ${holiday}` : undefined}>
-                    {outside && !mark ? null : (
-                      <><small>{date.getDate()}/{date.getMonth() + 1}</small>{mark ? <Mark value={mark} /> : holiday ? <span className="holiday">{holiday}</span> : <span className="dot none">{iso > d.today ? '' : '–'}</span>}</>
-                    )}
-                  </td>
-                )
-              })}
+              {w.map((x) => (
+                <td key={x.date} className={x.date === d.today ? 'today' : ''} title={x.holiday ? `Holiday: ${x.holiday}` : undefined}>
+                  {(x.inSession && !x.beforeJoining) || x.mark ? (
+                    <><small>{toDay(x.date).getDate()}/{toDay(x.date).getMonth() + 1}</small>{x.mark ? <Mark value={x.mark} /> : x.holiday ? <span className="holiday">{x.holiday}</span> : <span className="dot none">{x.future ? '' : '–'}</span>}</>
+                  ) : null}
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>

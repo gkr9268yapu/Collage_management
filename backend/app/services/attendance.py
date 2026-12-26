@@ -41,6 +41,7 @@ from app.schemas.attendance import (
     DayOut,
     DayStudent,
     HistoryDay,
+    HolidayDay,
     MarkIn,
     MyDay,
     RuleOut,
@@ -49,7 +50,7 @@ from app.schemas.attendance import (
     SummaryStudent,
 )
 from app.services.attendance_marks import MarksRule, load_rule, score
-from app.services.calendar import not_a_class_day, session_class_dates
+from app.services.calendar import not_a_class_day, parse_weekdays, session_class_dates
 from app.services.settings import get_int
 
 
@@ -355,6 +356,16 @@ def my_days(db: Session, student: User, offering: ClassOffering) -> list[MyDay]:
         .order_by(AttendanceSheet.sheet_date)
     ).all()
     return [MyDay(date=d, status=s) for d, s in rows]
+
+
+def day_by_day(offering: ClassOffering, days: list[MyDay], joined: date) -> dict:
+    """The fields of DayByDay: the student's days and the session's calendar around them."""
+    session = offering.academic_session
+    return {
+        "session_start": session.start_date, "session_end": session.end_date, "today": today(), "days": days,
+        "class_weekdays": parse_weekdays(session.class_weekdays), "joined_on": joined,
+        "holidays": [HolidayDay(date=h.holiday_date, name=h.name) for h in session.holidays],
+    }
 
 
 def my_score(db: Session, student: User, offering: ClassOffering, days: list[MyDay]) -> tuple[ScoreOut, date]:

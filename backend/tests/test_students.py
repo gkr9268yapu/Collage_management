@@ -7,7 +7,7 @@ from datetime import date, datetime
 import pytest
 
 from app.core.config import get_settings
-from app.models import AttendanceRecord, AttendanceSheet, Enrollment
+from app.models import AttendanceRecord, AttendanceSheet, Enrollment, SessionHoliday
 from app.services import assignments as assignment_svc
 from app.services import attendance as attendance_svc
 from tests.conftest import auth
@@ -116,3 +116,19 @@ def test_attendance_work_and_grade_of_one_class(client, db, w):
     c = client.get(url(w, session=w.current.id), headers=t1).json()["classes"][0]
     assert c["attendance"]["score"]["marks"] == 1.7  # 1 of 40 x 68
     assert c["grade"]["total"] == 77.7 and c["parts"][0]["earned"] == 1.7  # with the real marks of the essay
+
+
+def test_every_class_comes_with_the_calendar_of_its_session(client, db, w):
+    """What the pages need to draw every week: class days, holidays, and the day the student joined."""
+    db.add(SessionHoliday(academic_session_id=w.current.id, holiday_date=date(2027, 1, 15), name="Maghe Sankranti"))
+    db.commit()
+    mark(db, w.it_n, w.student1, date(2027, 1, 18), "LP", w.teacher1)
+    t1, s1 = auth(client, "T001", "teacher"), auth(client, "S001", "student")
+    att = client.get(url(w), headers=t1).json()["classes"][0]["attendance"]
+    assert (att["session_start"], att["session_end"], att["today"]) == (
+        str(w.current.start_date), str(w.current.end_date), "2027-01-20")
+    assert att["class_weekdays"] == [1, 2, 3, 4, 5]
+    assert att["holidays"] == [{"date": "2027-01-15", "name": "Maghe Sankranti"}]
+    # the same days that the student sees of themself
+    mine = client.get(f"{API}/me/attendance/{w.it_n.id}", headers=s1).json()
+    assert {k: att[k] for k in att if k != "score"} == {k: mine[k] for k in att if k != "score"}

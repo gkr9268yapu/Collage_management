@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssignmentOut, DayOut, StudentOut } from '../lib/types'
-import { base, CLASS, fail, open, person, RESULT, SCORE, serve } from './server'
+import { base, CLASS, fail, open, person, RESULT, SCORE, serve, SESSION } from './server'
 
 const find = (role: string, name: string | RegExp) => screen.findByRole(role, { name }, { timeout: 5000 })
 const work = (more: Partial<AssignmentOut> = {}): AssignmentOut => ({
@@ -225,10 +225,11 @@ describe('admin', () => {
   }
   const routes = { ...base(me), 'GET /admin/programs': [{ ...CLASS.program, total_credits: null, is_active: true }], 'GET /admin/students': [student], 'GET /admin/programs/1/sections': [], 'GET /admin/students/11': student }
   it('finds students, and resets a password only after a yes', async () => {
-    const sent = serve({ ...routes, 'POST /admin/users/11/reset-password': { temporary_password: 'Kite-River-42', temporary_password_expires_at: '2026-12-28T00:00:00' } })
+    const sent = serve({ ...page, 'POST /admin/users/11/reset-password': { temporary_password: 'Kite-River-42', temporary_password_expires_at: '2026-12-28T00:00:00' } })
     open('/students')
     expect(await screen.findByText('1 student', {}, { timeout: 5000 })).toBeVisible()
     await userEvent.click(await find('button', 'Asha Rai'))
+    await userEvent.click(await find('button', 'More'))
     await userEvent.click(await find('button', 'Reset password'))
     expect(sent.some((s) => s.method === 'POST' && s.path.includes('reset'))).toBe(false)
     await userEvent.click(within(await find('dialog', 'Reset password?')).getByRole('button', { name: 'Reset' }))
@@ -261,14 +262,76 @@ describe('admin', () => {
     expect(sent.filter((s) => s.method === 'POST' && s.path.includes('import')).every((s) => s.path.endsWith('preview=true'))).toBe(true)
   })
   const item = (id: number, kind: 'discussion' | 'assignment', week_no: number, marks: number | null, more: object = {}) => ({ assignment_id: id, kind, label: `W${week_no}`, week_no, title: `Work ${id}`, max_marks: kind === 'assignment' ? 20 : 10, marks, status: marks === null ? 'missing' : 'graded', outside_app: false, counted: marks !== null, ...more })
-  it('shows every day taken on the page of a student, not only the last ten', async () => {
-    const days = Array.from({ length: 13 }, (_, i) => ({ date: `2026-12-${String(i + 7).padStart(2, '0')}`, status: i < 10 ? 'P' : 'A' }))
-    const cls = { offering: CLASS, enrolled: true, attendance: { score: { ...SCORE, days: 13, points: 10, percent: 25 }, days }, work: [], parts: [], so_far: { total: 17, max_total: 68 }, grade: null }
-    serve({ ...routes, 'GET /students/11': { student: { ...student, student_no: '1', section: null, private: null }, sessions: [], academic_session_id: null, classes: [cls] } })
+  const days = Array.from({ length: 13 }, (_, i) => ({ date: `2026-12-${String(i + 7).padStart(2, '0')}`, status: ['P', 'P', 'P', 'LP', 'A'][i] })).filter((d) => d.status)
+  const calendar = { session_start: '2026-12-07', session_end: '2026-12-18', today: '2026-12-15', class_weekdays: [1, 2, 3, 4, 5], holidays: [{ date: '2026-12-16', name: 'Sports day' }], joined_on: '2026-12-07', days }
+  const work = (id: number, status: string, due_at: string) => ({ assignment_id: id, kind: 'assignment', week_no: 1, title: `Essay ${id}`, max_marks: 20, due_at, submission_id: null, result: { ...RESULT, status, final_marks: status === 'graded' ? 18 : null } })
+  const parts = [{ component_id: null, name: 'Attendance', type: 'attendance', max_marks: 68, earned: 6.8, note: null }, { component_id: 1, name: 'Assignments', type: 'assignment', max_marks: 40, earned: 18, note: null }]
+  const classOf = { offering: CLASS, enrolled: true, attendance: { score: { ...SCORE, days: 5, present: 3, late: 1, absent: 1, points: 4, percent: 10, class_days: 40 }, ...calendar }, work: [work(1, 'graded', '2020-01-01T00:00:00'), work(2, 'missing', '2020-01-01T00:00:00'), work(3, 'missing', '2099-01-01T00:00:00')], parts, so_far: { total: 24.8, max_total: 108 }, grade: null }
+  const profile = { ...student, private: { date_of_birth: '2005-05-01', guardian_name: 'Ram Rai', guardian_phone: '98', address: 'Pokhara' } }
+  const detail = { student: profile, sessions: [SESSION, { ...SESSION, id: 4, name: 'Sep-Oct 2026', status: 'completed' }], academic_session_id: 5, classes: [classOf] }
+  const course = (code: string, letter: string | null) => ({ code, name: `Course ${code}`, credits: 3, earned: letter ? 3 : 0, letter, points: letter ? 4 : null, status: letter ? 'completed' : 'enrolled' })
+  const history = {
+    student: { id: 11, student_no: '115472', full_name: 'Asha Rai' }, program: { code: 'BIT', name: 'BIT', total_credits: 120, started: '2026-07-06', active: true }, gpa: 3.5, letter: 'B', credits: 6, credits_missing: false,
+    sessions: [
+      { name: 'Sep-Oct 2026', start_date: '2026-09-07', end_date: '2026-10-30', running: false, courses: [course('C1', 'A')], credits: 6, gpa: 4, letter: 'A', gpa_in_all: 3.5 },
+      { name: 'Nov-Dec 2026', start_date: '2026-11-09', end_date: '2027-01-01', running: true, courses: [course('C2', null)], credits: 0, gpa: null, letter: null, gpa_in_all: 3.5 },
+    ],
+  }
+  const page = { ...routes, 'GET /students/11': detail, 'GET /admin/students/11/history': history }
+  const figure = (name: string) => screen.getByText(name, { selector: 'dt' }).nextElementSibling!.textContent
+  it('shows a student on a full page: numbers, subjects, details and the history by session', async () => {
+    serve(page)
     open('/students/11')
-    const list = await screen.findByRole('list', { name: 'Days taken' })
-    expect(within(list).getAllByRole('listitem').map((x) => x.textContent)).toEqual(days.map((d, i) => `${i + 7} Dec${d.status}`))
-    expect(screen.getByText('Present 10 of 13 days taken so far. The session has 40 class days.')).toBeVisible()
+    expect(await find('heading', 'Asha Rai')).toBeVisible()
+    await screen.findByText('GPA in all 3.50', { exact: false })
+    expect([figure('GPA'), figure('Credits'), figure('Attendance now'), figure('Work not handed in')]).toEqual(['3.50', '6 of 120', '80%', '1']) // work that is not due yet is not counted
+    const row = screen.getAllByRole('button', { name: CLASS.subject.name })[0]!.closest('tr')!
+    expect(within(row).getAllByRole('cell').map((c) => c.textContent).slice(1, 5)).toEqual(['4 of 580%', '18 / 40', '–', '24.8 / 108'])
+    expect(screen.queryByText('Essay 1')).toBeNull()
+    await userEvent.click(row)
+    expect(screen.getByRole('link', { name: 'Essay 1' })).toHaveAttribute('href', '/work/1?student=11')
+    for (const text of ['Ram Rai', 'Pokhara', '1 May 2005', '6 Jul 2026']) expect(screen.getByText(text)).toBeVisible()
+    const sessions = [...document.querySelectorAll('.timeline > li')].map((x) => x.querySelector('header')!.textContent!.replace('Sept', 'Sep'))
+    expect(sessions).toEqual(['Nov-Dec 20269 Nov to 1 JanRunning nowgrades come at the end', 'Sep-Oct 20267 Sep to 30 OctGPA 4.006 credits, GPA in all 3.50'])
+  })
+  it('shows every day of the session in the attendance of a student', async () => {
+    serve(page)
+    open('/students/11')
+    const table = await screen.findByRole('table', { name: `Attendance in ${CLASS.subject.name}` }, { timeout: 5000 })
+    expect(within(table).getAllByRole('cell').map((c) => c.textContent)).toEqual([
+      '7 Dec P', '8 Dec P', '9 Dec P', '10 Dec LP', '11 Dec A', '14 Dec not taken', '15 Dec not taken', '16 Dec H', '17 Dec –', '18 Dec –'])
+    expect(screen.getByText('Absent', { selector: 'dt' }).nextElementSibling).toHaveTextContent('Fri 11 Dec')
+    expect(screen.getByText('Holiday', { selector: 'dt' }).nextElementSibling).toHaveTextContent('Wed 16 Dec (Sports day)')
+    expect(screen.getByText(/Of the whole session: 10% \(4 of 40 class days\)/)).toBeVisible()
+    await userEvent.click(screen.getAllByRole('button', { name: CLASS.subject.name })[1]!)
+    expect(screen.queryByRole('table', { name: /^Attendance in/ })).toBeNull()
+  })
+  it('asks for another session, and has the account tools under More', async () => {
+    const sent = serve({ ...page, 'PATCH /admin/users/11/active': { is_active: false } })
+    open('/students/11')
+    await userEvent.selectOptions(await screen.findByLabelText('Session', {}, { timeout: 5000 }), 'Sep-Oct 2026')
+    await waitFor(() => expect(sent.at(-1)!.path).toBe('/students/11?academic_session=4'))
+    await userEvent.click(await find('button', 'More'))
+    await userEvent.click(screen.getByRole('button', { name: 'Turn account off' }))
+    expect(sent.some((s) => s.method === 'PATCH')).toBe(false)
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Turn off' }))
+    await waitFor(() => expect(sent.find((s) => s.method === 'PATCH')?.body).toEqual({ is_active: false }))
+  })
+  it('goes back to the same list, with its search and filters', async () => {
+    serve(page)
+    open('/students?find=asha&accounts=all')
+    await userEvent.click(await find('button', 'Asha Rai'))
+    await userEvent.click((await screen.findAllByRole('link', { name: 'Students' })).find((x) => x.className === 'back')!)
+    expect(await screen.findByPlaceholderText('Name or ID')).toHaveValue('asha')
+    expect(screen.getByLabelText('Accounts')).toHaveValue('all')
+  })
+  it('shows a teacher no GPA, history, private details or account tools', async () => {
+    const sent = serve({ ...base(person('teacher')), 'GET /students/11': { ...detail, student: { ...profile, private: null } } })
+    open('/students/11')
+    expect(await find('heading', 'Asha Rai')).toBeVisible()
+    expect(figure('Attendance now')).toBe('80%')
+    for (const text of ['GPA', 'Credits', 'Academic history', 'Guardian', 'Date of birth', 'Address', 'More', 'Edit']) expect(screen.queryByText(text)).toBeNull()
+    expect(sent.some((s) => s.path.startsWith('/admin'))).toBe(false)
   })
   it('shows a student’s marks week by week, a dash without a mark, and the total so far', async () => {
     const parts = [{ component_id: null, name: 'Attendance', type: 'attendance', max_marks: 50, earned: null, note: null }, { component_id: null, name: 'DQs', type: 'discussion', max_marks: 20, earned: 9, note: '1 of 2 marked' }]

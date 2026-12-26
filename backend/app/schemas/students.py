@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 from app.schemas.academics import OfferingOut
 from app.schemas.assignments import Result
-from app.schemas.attendance import MyDay, ScoreOut
+from app.schemas.attendance import DayByDay, ScoreOut
 from app.schemas.common import AcademicSessionBrief, OutModel, ProgramBrief, SectionBrief
 from app.schemas.grades import Grade, PartMark, SoFar
 
@@ -46,9 +46,8 @@ class StudentWork(OutModel):
     result: Result
 
 
-class StudentAttendance(OutModel):
+class StudentAttendance(DayByDay):
     score: ScoreOut  # marks only once the session is completed
-    days: list[MyDay]
 
 
 class StudentClass(OutModel):

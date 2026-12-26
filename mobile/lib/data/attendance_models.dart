@@ -260,11 +260,9 @@ class MyClassAttendance {
   );
 }
 
-class MyClassDetail {
-  const MyClassDetail(
-    this.offering,
-    this.score,
-    this.rule,
+/// One student's days in one class, with all that is needed to draw every week of the session.
+class DayByDay {
+  const DayByDay(
     this.days, {
     required this.sessionStart,
     required this.sessionEnd,
@@ -273,9 +271,6 @@ class MyClassDetail {
     this.holidays = const {},
     DateTime? joinedOn,
   }) : joinedOn = joinedOn ?? sessionStart;
-  final Offering offering;
-  final Score score;
-  final MarksRule rule;
   final List<(DateTime, Mark)> days;
   final DateTime sessionStart;
   final DateTime sessionEnd;
@@ -284,10 +279,7 @@ class MyClassDetail {
   final Map<String, String> holidays; // "2027-01-15" -> "Maghe Sankranti"
   final DateTime joinedOn; // class days before this don't count for this student
 
-  factory MyClassDetail.fromJson(Map<String, dynamic> j) => MyClassDetail(
-    Offering.fromJson(j['offering'] as Map<String, dynamic>),
-    Score.fromJson(j['score'] as Map<String, dynamic>),
-    MarksRule.fromJson(j['rule'] as Map<String, dynamic>),
+  factory DayByDay.fromJson(Map<String, dynamic> j) => DayByDay(
     [for (final d in j['days'] as List) (_date((d as Map)['date']), Mark.parse(d['status'] as String))],
     sessionStart: _date(j['session_start']),
     sessionEnd: _date(j['session_end']),
@@ -309,6 +301,21 @@ class MyClassDetail {
       for (final d in w.days)
         if (d.counts && !d.future) d,
   ].length;
+}
+
+class MyClassDetail {
+  const MyClassDetail(this.offering, this.score, this.rule, this.calendar);
+  final Offering offering;
+  final Score score;
+  final MarksRule rule;
+  final DayByDay calendar;
+
+  factory MyClassDetail.fromJson(Map<String, dynamic> j) => MyClassDetail(
+    Offering.fromJson(j['offering'] as Map<String, dynamic>),
+    Score.fromJson(j['score'] as Map<String, dynamic>),
+    MarksRule.fromJson(j['rule'] as Map<String, dynamic>),
+    DayByDay.fromJson(j),
+  );
 }
 
 /// One box of the week table.
@@ -411,9 +418,14 @@ class AppSetting {
       AppSetting(j['key'] as String, j['value'] as String, j['description'] as String?);
 }
 
+const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// "20 Jan"
+String dayMonth(DateTime d) => '${d.day} ${_months[d.month - 1]}';
+
+/// "Wed 20 Jan"
+String shortDay(DateTime d) => '${_days[d.weekday - 1]} ${dayMonth(d)}';
+
 /// "Wed 20 Jan 2027"
-String niceDate(DateTime d) {
-  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return '${days[d.weekday - 1]} ${d.day} ${months[d.month - 1]} ${d.year}';
-}
+String niceDate(DateTime d) => '${shortDay(d)} ${d.year}';

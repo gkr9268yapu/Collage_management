@@ -197,8 +197,6 @@
 .replies-written summary { cursor: pointer; font-weight: 600; }
 .replies-written p { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .replies-written small { display: block; }
-.taken-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 8px 4px; margin: 12px 0 18px; padding: 0; list-style: none; text-align: center; }
-.taken-days small { display: block; margin-bottom: 2px; }
 
 /* ---------- admin: the panel next to a table ---------- */
 .with-panel.open { display: grid; grid-template-columns: minmax(0, 1fr) 356px; gap: 32px; }
@@ -225,8 +223,6 @@
 .changes td small { display: block; }
 ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .panel-tools { display: grid; gap: 10px; margin-top: 24px; }
-.gpa-line { color: var(--mute); }
-.gpa-line b { color: var(--ink); font-size: 25px; font-weight: 700; }
 .danger-zone { margin-top: 26px; padding-top: 12px; border-top: 1px solid var(--line); }
 
 /* ---------- People and access ---------- */
@@ -375,3 +371,111 @@ ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 
 /* a small window: the boxes to mark matter more than the days before */
 @media (max-width: 1240px) { .table.attendance .earlier { display: none; } }
+
+/* ---------- the page of one student ---------- */
+.student-top { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin: 14px 0 24px; }
+.student-top > div:nth-child(2) { flex: 1 1 260px; min-width: 0; }
+.student-top h1 { overflow-wrap: anywhere; }
+.student-top .avatar { background: var(--fill); color: #fff; }
+button.back { padding: 0; border: 0; background: none; }
+.more { position: relative; }
+.more .pop.menu { width: 220px; }
+.numbers { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 8px; }
+.numbers > div { padding: 13px 20px; }
+.numbers > div + div { border-left: 1px solid var(--line); }
+.numbers dt { color: var(--mute); font-size: 14.5px; }
+.numbers dd { font-size: 25px; line-height: 1.3; font-weight: 700; }
+.numbers dd small { font-size: 17px; font-weight: 650; }
+.jump { position: sticky; top: var(--top); z-index: 5; display: flex; align-items: flex-end; justify-content: space-between; gap: 6px 20px; margin-bottom: 26px; padding-top: 14px; border-bottom: 1px solid var(--line); background: var(--page); }
+.jump .tabs { min-width: 0; margin: 0 0 -1px; border: 0; }
+.jump .filter { margin-bottom: 6px; }
+.part { margin-bottom: 40px; scroll-margin-top: calc(var(--top) + 84px); }
+.part > h2 { margin-bottom: 10px; }
+aside.part h2 { font-size: 17px; }
+.opening .opens { cursor: pointer; }
+.opening .opens:hover { background: var(--soft); }
+.opening .n { white-space: nowrap; }
+.opening .is-open td { border-bottom-color: transparent; }
+.opening > thead th:last-child, .turn { width: 42px; }
+.turn { color: var(--mute); }
+.att-cell { width: 27%; min-width: 150px; }
+.att-cell .bar { margin-top: 5px; }
+.opening .inside > td { padding: 2px 12px 22px; }
+.subject-marks { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 30px; padding: 6px 18px 12px; border-left: 3px solid var(--line); }
+.subject-marks p { margin-top: 6px; }
+.last-days { display: inline-flex; gap: 4px; vertical-align: middle; }
+.weeks-table { width: 100%; border-collapse: separate; border-spacing: 5px; table-layout: fixed; }
+.table .weeks-table th { padding: 4px 0; border: 0; color: var(--mute); font-size: 14.5px; font-weight: 600; text-align: center; }
+.table .weeks-table tr > th:first-child { width: 70px; text-align: left; }
+.table .weeks-table td { height: 34px; padding: 3px 2px; border: 0; border-radius: 5px; background: var(--soft); color: var(--mute); font-size: 14.5px; text-align: center; }
+.table .weeks-table td:empty { background: none; }
+.table .weeks-table td b { margin-left: 4px; }
+.table .weeks-table .P { background: var(--good-bg); color: var(--good-ink); }
+.table .weeks-table .LP { background: var(--warn-bg); color: var(--warn-ink); }
+.table .weeks-table .A { background: var(--no-bg); color: var(--no-ink); }
+.table .weeks-table .gap { background: none; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.table .weeks-table .gap b { font-weight: 400; }
+.table .weeks-table .today { box-shadow: inset 0 0 0 2px var(--link); }
+.attendance-weeks dl { margin: 12px 0 8px; }
+.attendance-weeks dl > div { display: grid; grid-template-columns: 70px 1fr; gap: 6px; padding: 2px 0; }
+.attendance-weeks dt { color: var(--mute); }
+.timeline, .timeline ul { list-style: none; }
+.timeline > li { position: relative; margin-left: 34px; padding-bottom: 20px; }
+.timeline > li::before { content: ''; position: absolute; left: -27px; top: 0; bottom: 0; width: 2px; background: var(--line-strong); }
+.timeline > li:last-child { padding-bottom: 0; }
+.timeline > li::after { content: ''; position: absolute; left: -33px; top: 20px; width: 14px; height: 14px; border: 3px solid var(--link); border-radius: 50%; background: var(--link); box-shadow: 0 0 0 4px var(--page); }
+.timeline > .running::after { background: var(--page); }
+.timeline header { display: flex; justify-content: space-between; gap: 16px; padding: 13px 18px; border: 1px solid var(--line-strong); border-radius: 8px 8px 0 0; background: var(--soft); }
+.timeline header > div:last-child { text-align: right; }
+.timeline header b { font-size: 19px; font-weight: 700; }
+.timeline .running header b { color: var(--link); font-size: 17px; }
+.timeline small { display: block; }
+.timeline ul { border: solid var(--line-strong); border-width: 0 1px 1px; border-radius: 0 0 8px 8px; }
+.timeline ul li { display: grid; grid-template-columns: minmax(0, 1fr) auto 54px; align-items: center; gap: 16px; padding: 11px 18px; }
+.timeline ul li + li { border-top: 1px solid var(--line); }
+.timeline ul li > :last-child { text-align: right; }
+.timeline ul li > div b { font-weight: 500; }
+.grade-box { display: inline-block; min-width: 34px; padding: 2px 9px; border-radius: 5px; background: var(--tint); color: var(--link); font-weight: 700; text-align: center; }
+@media (min-width: 1241px) { .narrow-only { display: none; } }
+@media (max-width: 1240px) { aside.part { margin-top: 6px; } }
+@media (max-width: 760px) {
+  .student-top .avatar { width: 60px !important; height: 60px !important; }
+  .student-top .actions { justify-content: flex-start; }
+  .more .pop.menu { left: auto; right: 0; }
+  .numbers { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+  .numbers > div { padding: 10px 14px; }
+  .numbers > div:nth-child(odd) { border-left: 0; }
+  .numbers > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .jump { flex-direction: column-reverse; align-items: stretch; margin-left: -16px; margin-right: -16px; padding: 10px 16px 0; }
+  .jump .tabs { gap: 16px; scrollbar-width: none; font-size: 15.5px; }
+  .jump .tabs::-webkit-scrollbar { display: none; }
+  .jump .filter { align-self: flex-start; margin: 0; }
+  .part { scroll-margin-top: calc(var(--top) + 116px); }
+  .opening { table-layout: fixed; }
+  .opening th, .opening td { overflow-wrap: anywhere; }
+  .opening .table th, .opening .table td { overflow-wrap: normal; }
+  .scroll > .opening .table td:first-child:has(> small) { min-width: 0; }
+  .scroll > .opening .opens td:first-child { min-width: 0; white-space: normal; }
+  .opening > thead th:first-child { width: 34%; }
+  .opening > thead th.n { width: 29%; }
+  .days-table > thead th:first-child { width: 58%; }
+  .days-table > thead th.n { width: 34%; }
+  .opening > thead th { white-space: normal; }
+  .opening .opens .n { white-space: normal !important; }
+  .opening .inside > td { padding: 2px 0 18px; white-space: normal; }
+  .att-cell { width: 29%; min-width: 0; }
+  .turn { padding: 0 !important; }
+  .opening > thead th:last-child, .turn { width: 8%; }
+  .subject-marks { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 4px 0 8px 12px; }
+  .phone-hide { display: none; }
+  .weeks-table { border-spacing: 3px; }
+  .table .weeks-table tr > th:first-child { width: 20px; }
+  .table .weeks-table td { height: 48px; padding: 3px 1px; font-size: 13px; line-height: 1.25; }
+  .table .weeks-table td b { display: block; margin: 0; }
+  .timeline > li { margin-left: 24px; }
+  .timeline > li::before { left: -19px; }
+  .timeline > li::after { left: -25px; }
+  .timeline header, .timeline ul li { padding-left: 14px; padding-right: 14px; }
+  .timeline ul li { gap: 10px; grid-template-columns: minmax(0, 1fr) auto 40px; }
+}
+@media print { .jump { display: none; } }

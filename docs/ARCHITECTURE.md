@@ -847,6 +847,25 @@ React + TypeScript, built with Vite).
 - **A revert says no or warns** when the student was marked again, the full marks are lower now, the day became a holiday, or somebody above corrected it. A revert of attendance is written into `attendance_audit` too. When it changes the mark of handed-in work, the student gets the usual notification. Students see the mark, never who corrected it. The pages say "Set by X", because it is the same when the admin took the attendance of a whole day.
 - **Tests:** `backend/tests/test_class_changes.py`.
 
+## 8zh. One full page for a student (website and app)
+- **Why:** on the website a click on a student opened a small panel at the side. Now it opens a whole page,
+  `/students/{id}`, with everything in one place. The app shows the same things in four tabs.
+- **What is on it:** name and photo; GPA, credits, attendance now, work not handed in; the subjects of the chosen session
+  (a click shows every assignment, DQ and part of the total); every class day week by week; the academic history as a
+  timeline (newest first, with the GPA of the session and the GPA in all after it); personal details, guardian, studies.
+- **Who sees what is decided by the server, as before:** the admin sees everything. A teacher gets only their own classes from
+  `GET /students/{id}`; date of birth, address and guardian are not sent, and the history has its own admin-only address.
+- **The calendar** needs the dates of the session, so the server now sends them with every class (`DayByDay`: session start
+  and end, today, class weekdays, holidays, the day the student joined, the marks per day). The student's own attendance page
+  uses the same data and the same table. "Not taken" = a class day in the past without attendance.
+- **Two different percents, on purpose:** "Attendance now" = present days out of the days taken so far. "Of the whole
+  session" = out of all class days, as in the 68 marks. When a session is over, both are counted out of all class days.
+- **Work not handed in** counts only work whose due date has passed.
+- **Back to the same list:** search, filters and page of the student list are kept in the address (`?find=rai`), so Back
+  returns to exactly that list. Teachers still open in the side panel.
+- **Files:** website `pages/staff/Student.tsx`, `pages/admin/StudentTools.tsx` (Edit, PDF, More), `lib/weeks.ts`; app
+  `features/students/student_detail_screen.dart`, `student_tabs.dart`, `features/attendance/week_table.dart`.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

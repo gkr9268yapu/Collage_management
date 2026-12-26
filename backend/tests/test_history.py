@@ -66,6 +66,10 @@ def test_the_college_example(client, db, world, add):
     assert [(c["code"], c["credits"], c["earned"], c["letter"], c["points"], c["status"]) for c in first["courses"]] == [
         ("C00", 3.0, 3.0, "A", 4.0, "completed"), ("C01", 3.0, 3.0, "B", 3.0, "completed")]
     assert h["sessions"][2]["letter"] == "A"
+    # each session says when it ended and the GPA until then: 3.5, then 3.5 of 4 courses, then 22 / 6
+    assert [s["gpa_in_all"] for s in h["sessions"][:3]] == [3.5, 3.5, 3.67] and h["sessions"][6]["gpa_in_all"] == h["gpa"]
+    assert [s["running"] for s in h["sessions"]] == [False] * 8 + [True]
+    assert first["end_date"] > first["start_date"]
     assert h["program"]["started"] == "2025-01-01"
     assert h["credits_missing"] is False
 

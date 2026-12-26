@@ -1,11 +1,16 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mit_college/data/models.dart';
+import 'package:mit_college/features/admin/admin_common.dart' show fileAccessProvider;
 
-import 'admin_test.dart' show offering, tap;
+import 'admin_test.dart' show FakeFiles, offering, tap;
 import 'assignments_test.dart' show resultJson;
 import 'attendance_test.dart' show scoreJson;
-import 'grades_test.dart' show go, start;
+import 'grades_test.dart' show byKey, go, server, start;
+import 'history_test.dart' show course;
+import 'support.dart';
 
 /// Student details (Stage 6) as the server sends them.
 Map<String, dynamic> detailJson({bool admin = false, bool ended = false, int? sessionId = 11}) => {
@@ -36,7 +41,10 @@ Map<String, dynamic> detailJson({bool admin = false, bool ended = false, int? se
   'academic_session_id': sessionId,
   'classes': [
     {
-      'offering': offering(21),
+      'offering': {
+        ...offering(21),
+        if (ended) 'academic_session': {'id': 9, 'name': 'Nov-Dec 2026', 'status': 'completed'},
+      },
       'enrolled': true,
       'attendance': {
         'score': scoreJson(
@@ -44,6 +52,7 @@ Map<String, dynamic> detailJson({bool admin = false, bool ended = false, int? se
           p: 1,
           lp: 0,
           a: 1,
+          lateAsAbsent: 0,
           percent: 2.5,
           marks: ended ? 1.7 : null,
           classDays: 40,
@@ -53,6 +62,14 @@ Map<String, dynamic> detailJson({bool admin = false, bool ended = false, int? se
           {'date': '2027-01-18', 'status': 'P'},
           {'date': '2027-01-19', 'status': 'A'},
         ],
+        'session_start': '2027-01-04',
+        'session_end': '2027-01-29',
+        'today': '2027-01-20',
+        'class_weekdays': [1, 2, 3, 4, 5],
+        'holidays': [
+          {'date': '2027-01-15', 'name': 'Maghe Sankranti'},
+        ],
+        'joined_on': '2027-01-04',
       },
       'work': [
         {
@@ -91,43 +108,145 @@ Map<String, dynamic> detailJson({bool admin = false, bool ended = false, int? se
   ],
 };
 
+/// The academic history: one finished session, and the one that is running.
+Map<String, dynamic> timelineJson() => {
+  'student': {'id': 31, 'student_no': '115472', 'full_name': 'Asha Rai'},
+  'program': {'code': 'BIT', 'name': 'Bachelor of IT', 'total_credits': 120, 'started': '2026-09-07', 'active': true},
+  'gpa': 3.5,
+  'letter': 'B',
+  'credits': 6,
+  'credits_missing': false,
+  'sessions': [
+    {
+      'name': 'Sep-Oct 2026',
+      'start_date': '2026-09-07',
+      'end_date': '2026-10-30',
+      'running': false,
+      'courses': [course('INT 100', 'Introduction to IT', letter: 'A', points: 4)],
+      'credits': 6,
+      'gpa': 4,
+      'letter': 'A',
+      'gpa_in_all': 3.5,
+    },
+    {
+      'name': 'Jan-Feb 2027',
+      'start_date': '2027-01-04',
+      'end_date': '2027-01-29',
+      'running': true,
+      'courses': [course('CSE 215', 'Data Structures', status: 'enrolled')],
+      'credits': 0,
+      'gpa': null,
+      'letter': null,
+      'gpa_in_all': 3.5,
+    },
+  ],
+};
+
 void main() {
-  testWidgets('a teacher sees basic details, attendance, work and no total during the session', (tester) async {
+  String textOf(WidgetTester tester, String key) => tester.widget<Text>(byKey(key)).data!;
+
+  testWidgets('a teacher sees their classes, but no GPA, history or private details', (tester) async {
     final server = await start(tester, Role.teacher);
     server.on('GET', '/students/31', (_) => (200, detailJson()));
     await go(tester, '/students/31');
 
     expect(find.text('115472 · BIT · Section N'), findsOneWidget);
-    expect(find.byKey(const Key('student_email')), findsOneWidget);
-    expect(find.byKey(const Key('student_guardian')), findsNothing); // private: admin only
-    expect(find.byKey(const Key('student_edit')), findsNothing);
-    expect(find.text('2.5%'), findsOneWidget);
-    expect(find.text('1 of 40 class days · P 1 · LP 0 · A 1'), findsOneWidget); // no marks yet
-    expect(find.text('18/1 P'), findsOneWidget);
+    expect(byKey('student_edit'), findsNothing);
+    expect(textOf(tester, 'student_present'), '50%'); // 1 of the 2 days taken
+    expect(textOf(tester, 'student_missing'), '0');
+    expect(byKey('student_gpa'), findsNothing);
+    expect(byKey('student_tab_history'), findsNothing);
+    expect(textOf(tester, 'student_att_text_21'), 'Attendance: 1 of 2 days');
+    expect(find.text('15.2 / 20'), findsOneWidget); // the assignments together
+    expect(textOf(tester, 'student_total_21'), '16.9 / 88');
+
+    expect(find.textContaining('Essay'), findsNothing); // opens with a tap on the subject
+    await tap(tester, byKey('student_class_21'));
     expect(find.textContaining('Marks 76 / 100 · 2 days late · −20%'), findsOneWidget);
-    expect(find.text('So far 16.9 / 88'), findsOneWidget);
+
+    await tap(tester, byKey('student_tab_details'));
+    expect(find.text('asha@example.com'), findsOneWidget);
+    expect(byKey('student_guardian'), findsNothing); // private: admin only
+    expect(find.text('Address'), findsNothing);
     expect(server.calls('GET', '/students/31').single.uri.queryParameters, {'academic_session': 'current'});
   });
 
-  testWidgets('the admin sees private details, marks after the end, and can pick a session', (tester) async {
+  testWidgets('attendance: every day of the session, and the absent days written out', (tester) async {
+    final server = await start(tester, Role.teacher);
+    server.on('GET', '/students/31', (_) => (200, detailJson()));
+    await go(tester, '/students/31');
+    await tap(tester, byKey('student_tab_attendance'));
+
+    expect(textOf(tester, 'student_counts_21'), '1 present · 0 late · 1 absent');
+    expect(byKey('week_table'), findsOneWidget);
+    Finder inDay(String day, String text) => find.descendant(of: byKey('my_day_$day'), matching: find.text(text));
+    expect(inDay('2027-01-18', 'P'), findsOneWidget);
+    expect(inDay('2027-01-19', 'A'), findsOneWidget);
+    expect(inDay('2027-01-15', 'H'), findsOneWidget);
+    expect(inDay('2027-01-05', '–'), findsOneWidget); // not taken
+    expect(textOf(tester, 'student_a_dates_21'), 'Tue 19 Jan');
+    expect(textOf(tester, 'student_session_text_21'), 'Of the whole session: 2.5% (1 of 40 class days).');
+
+    await tap(tester, find.text('50%').last); // the same tap closes it again
+    expect(byKey('week_table'), findsNothing);
+  });
+
+  testWidgets('the admin sees the numbers, the history by session and the private details, on a small phone', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final server = await start(tester, Role.admin);
     server
       ..on('GET', '/students/31', (r) => (200, detailJson(admin: true, ended: true, sessionId: 9)))
-      ..on('GET', '/admin/students/31', (_) => (200, {}));
+      ..on('GET', '/admin/students/31/history', (_) => (200, timelineJson()));
     await go(tester, '/students/31');
 
-    expect(find.text('Ram Rai'), findsOneWidget);
-    expect(find.text('Pokhara'), findsOneWidget);
-    expect(find.byKey(const Key('student_edit')), findsOneWidget);
-    expect(find.byKey(const Key('open_history')), findsOneWidget);
-    final list = find.descendant(of: find.byKey(const Key('student_detail')), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.text('16.9 / 88 · F'), 150, scrollable: list);
-    expect(find.text('1 of 40 class days · P 1 · LP 0 · A 1 · 1.7 marks'), findsOneWidget);
-    await tester.scrollUntilVisible(find.byKey(const Key('student_session')), -150, scrollable: list);
+    expect(textOf(tester, 'student_gpa'), '3.50');
+    expect(textOf(tester, 'student_credits'), '6 of 120');
+    expect(textOf(tester, 'student_missing'), '0');
+    expect(textOf(tester, 'student_present'), '3%'); // the session ended: of all its class days
+    expect(byKey('student_edit'), findsOneWidget);
+    await tester.ensureVisible(byKey('student_total_21'));
+    expect(textOf(tester, 'student_total_21'), '16.9 / 88 · F');
 
-    await tap(tester, find.byKey(const Key('student_session')));
+    await tap(tester, byKey('student_session'));
     await tap(tester, find.text('Jan-Feb 2027').last);
     expect(server.calls('GET', '/students/31').last.uri.queryParameters, {'academic_session': '11'});
+
+    await tap(tester, byKey('student_tab_history'));
+    final now = tester.getTopLeft(byKey('history_session_Jan-Feb 2027')).dy;
+    expect(tester.getTopLeft(byKey('history_session_Sep-Oct 2026')).dy, greaterThan(now)); // newest first
+    expect(find.text('Running now'), findsOneWidget);
+    expect(find.text('GPA 4.00'), findsOneWidget);
+    expect(find.text('6 credits, GPA in all 3.50'), findsOneWidget);
+    expect(find.text('7 Sep to 30 Oct'), findsOneWidget);
+
+    await tap(tester, byKey('student_tab_details'));
+    for (final text in ['Ram Rai', 'Pokhara', 'Sun 1 May 2005', 'Mon 7 Sep 2026']) {
+      expect(find.text(text), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the history of a student is saved as a PDF', (tester) async {
+    final files = FakeFiles();
+    final fake = server(Role.admin)
+      ..on('GET', '/students/31', (_) => (200, detailJson(admin: true)))
+      ..on('GET', '/admin/students/31/history', (_) => (200, timelineJson()))
+      ..on('GET', '/admin/students/31/history/pdf', (_) => (200, Uint8List.fromList([37, 80, 68, 70])));
+    await pumpApp(
+      tester,
+      server: fake,
+      saved: sessionFor(Role.admin),
+      overrides: [fileAccessProvider.overrideWithValue(files)],
+    );
+    await go(tester, '/students/31');
+    await tap(tester, byKey('student_tab_history'));
+    await tap(tester, byKey('history_pdf'));
+    expect(files.savedName, 'academic_history_115472.pdf');
   });
 
   testWidgets('a refused student shows the server message', (tester) async {

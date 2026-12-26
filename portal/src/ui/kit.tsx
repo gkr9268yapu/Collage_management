@@ -163,6 +163,23 @@ export const Person = ({ person, sub, to }: { person: { id: number; full_name: s
   </div>
 )
 
+/** Closes a small window (a menu) with Escape or a click outside. */
+export function useAway(open: boolean, close: () => void) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const click = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && close()
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    document.addEventListener('mousedown', click)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('mousedown', click)
+      document.removeEventListener('keydown', key)
+    }
+  })
+  return ref
+}
+
 // ---------- forms ----------
 interface Wrap {
   label: ReactNode

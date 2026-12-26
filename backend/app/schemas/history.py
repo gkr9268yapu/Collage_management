@@ -20,10 +20,13 @@ class HistoryCourse(OutModel):
 class HistorySession(OutModel):
     name: str
     start_date: date
+    end_date: date
+    running: bool  # the session is not completed yet
     courses: list[HistoryCourse]
     credits: float  # earned
     gpa: float | None
     letter: str | None
+    gpa_in_all: float | None  # the GPA of this session and all the ones before it
 
 
 class HistoryProgram(OutModel):

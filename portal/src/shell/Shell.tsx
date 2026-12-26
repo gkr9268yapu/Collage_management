@@ -10,7 +10,7 @@ import { setLook, useDark } from '../lib/theme'
 import type { ChatOut, MeOut, NotificationsOut, SearchOut, UnreadOut } from '../lib/types'
 import { useToast } from '../ui/feedback'
 import { Icon } from '../ui/icons'
-import { Avatar, IconButton, useSettled } from '../ui/kit'
+import { Avatar, IconButton, useAway, useSettled } from '../ui/kit'
 import { hitLink, KIND_NAME } from '../pages/shared/Search'
 import { NotificationRows } from '../pages/shared/Notifications'
 import { CHAT, menuItem, type Item } from './menu'
@@ -102,23 +102,6 @@ export function Shell() {
   )
 }
 
-/** Closes a small window of the top bar with Escape or a click outside. */
-function useAway(open: boolean, close: () => void) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const click = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && close()
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && close()
-    document.addEventListener('mousedown', click)
-    document.addEventListener('keydown', key)
-    return () => {
-      document.removeEventListener('mousedown', click)
-      document.removeEventListener('keydown', key)
-    }
-  })
-  return ref
-}
-
 /** The founder can change what I may do at any moment: then the menu changes too, without a new login. */
 function useFreshMe() {
   const { setUser } = useAuth()
@@ -153,7 +136,7 @@ function TopSearch() {
         <div className="pop hits">
           {data.hits.length === 0 && <p className="mute pad">Nothing found for “{data.query}”.</p>}
           {data.hits.slice(0, 8).map((h) => (
-            <Link key={h.kind + h.id} to={hitLink(h, isAdmin(me))} onClick={leave}>
+            <Link key={h.kind + h.id} to={hitLink(h)} onClick={leave}>
               <div><b>{h.title}</b><small>{h.subtitle}</small></div>
               <small>{KIND_NAME[h.kind]}</small>
             </Link>

@@ -113,12 +113,17 @@ class HolidayDay(OutModel):
     name: str
 
 
-class MyClassDetail(MyClassAttendance):
-    rule: RuleOut
-    session_start: date  # the app draws every week of the session, start to end
+class DayByDay(OutModel):
+    """One student's days in one class, with all that is needed to draw every week of the session."""
+
+    session_start: date
     session_end: date
     today: date
     days: list[MyDay]
     class_weekdays: list[int]  # ISO 1 = Monday ... 7 = Sunday
     holidays: list[HolidayDay]
     joined_on: date  # class days before this don't count for this student
+
+
+class MyClassDetail(MyClassAttendance, DayByDay):
+    rule: RuleOut

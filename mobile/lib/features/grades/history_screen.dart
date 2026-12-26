@@ -8,32 +8,13 @@ import '../admin/admin_common.dart';
 import 'grade_providers.dart';
 
 /// All sessions of one student, with credits and GPA. [studentId] null = my own (students).
-class HistoryScreen extends ConsumerStatefulWidget {
+class HistoryScreen extends ConsumerWidget {
   const HistoryScreen({super.key, this.studentId});
   final int? studentId;
 
   @override
-  ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
-}
-
-class _HistoryScreenState extends ConsumerState<HistoryScreen> {
-  bool _downloading = false;
-
-  Future<void> _download(AcademicHistory h) async {
-    setState(() => _downloading = true);
-    final bytes = await attempt(context, () => ref.read(gradeRepositoryProvider).historyPdf(widget.studentId));
-    if (!mounted) return;
-    setState(() => _downloading = false);
-    if (bytes == null) return;
-    final number = h.student.studentNo.replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '_');
-    final name = 'academic_history_$number.pdf';
-    final saved = await ref.read(fileAccessProvider).saveBytes(name, bytes, 'application/pdf');
-    if (saved && mounted) showMessage(context, 'Saved $name');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final provider = historyProvider(widget.studentId);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = historyProvider(studentId);
     return Scaffold(
       appBar: AppBar(title: const Text('Academic history')),
       body: RefreshIndicator(
@@ -50,15 +31,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
                 children: [
-                  _Summary(h, showName: widget.studentId != null),
-                  FilledButton.icon(
-                    key: const Key('history_pdf'),
-                    icon: _downloading
-                        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.download),
-                    label: const Text('Download PDF'),
-                    onPressed: _downloading ? null : () => _download(h),
-                  ),
+                  _Summary(h, showName: studentId != null),
+                  HistoryPdfButton(h, studentId: studentId),
                   const SizedBox(height: 16),
                   if (h.sessions.isEmpty) const EmptyNote('No sessions yet.'),
                   for (final s in h.sessions) _SessionCard(s),
@@ -70,6 +44,42 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       ),
     );
   }
+}
+
+/// Saves the academic history as a PDF. [studentId] null = my own (students).
+class HistoryPdfButton extends ConsumerStatefulWidget {
+  const HistoryPdfButton(this.h, {super.key, this.studentId});
+  final AcademicHistory h;
+  final int? studentId;
+
+  @override
+  ConsumerState<HistoryPdfButton> createState() => _HistoryPdfButtonState();
+}
+
+class _HistoryPdfButtonState extends ConsumerState<HistoryPdfButton> {
+  bool _downloading = false;
+
+  Future<void> _download() async {
+    setState(() => _downloading = true);
+    final bytes = await attempt(context, () => ref.read(gradeRepositoryProvider).historyPdf(widget.studentId));
+    if (!mounted) return;
+    setState(() => _downloading = false);
+    if (bytes == null) return;
+    final number = widget.h.student.studentNo.replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '_');
+    final name = 'academic_history_$number.pdf';
+    final saved = await ref.read(fileAccessProvider).saveBytes(name, bytes, 'application/pdf');
+    if (saved && mounted) showMessage(context, 'Saved $name');
+  }
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    key: const Key('history_pdf'),
+    icon: _downloading
+        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+        : const Icon(Icons.download),
+    label: const Text('Download PDF'),
+    onPressed: _downloading ? null : _download,
+  );
 }
 
 class _Summary extends StatelessWidget {

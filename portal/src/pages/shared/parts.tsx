@@ -13,7 +13,7 @@ import { Area, Avatar, Bar, Button, Empty, Load } from '../../ui/kit'
 // ---------- attendance ----------
 /** How well it goes on the days taken until now (the official percent is out of the whole session). */
 export const soFar = (s: { points: number; days: number }) => (s.days ? Math.round((s.points / s.days) * 100) : null)
-const goodness = (n: number | null) => (n === null || n >= 85 ? 'var(--ok)' : n >= 75 ? 'var(--amber)' : 'var(--bad)')
+export const goodness = (n: number | null) => (n === null || n >= 85 ? 'var(--ok)' : n >= 75 ? 'var(--amber)' : 'var(--bad)')
 
 export function AttendanceBar({ title, score, color }: { title?: string; score: ScoreOut; color?: string }) {
   return (

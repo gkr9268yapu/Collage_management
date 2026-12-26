@@ -1,5 +1,7 @@
 import 'grade_models.dart' show StudentBrief;
 
+DateTime? _day(Object? v) => v == null ? null : DateTime.parse(v as String);
+
 /// The academic history of one student: every session with courses, credits, letters and GPA.
 /// The server works out every number; the app only shows them.
 class AcademicHistory {
@@ -44,15 +46,33 @@ class AcademicHistory {
 }
 
 class HistorySession {
-  const HistorySession({required this.name, required this.courses, required this.credits, this.gpa, this.letter});
+  const HistorySession({
+    required this.name,
+    required this.courses,
+    required this.credits,
+    this.gpa,
+    this.letter,
+    this.gpaInAll,
+    this.start,
+    this.end,
+    this.running = false,
+  });
   final String name;
+  final DateTime? start;
+  final DateTime? end;
+  final bool running; // not completed yet
   final List<HistoryCourse> courses;
   final double credits; // earned
   final double? gpa;
   final String? letter;
+  final double? gpaInAll; // this session and all the ones before it
 
   factory HistorySession.fromJson(Map<String, dynamic> j) => HistorySession(
     name: j['name'] as String,
+    start: _day(j['start_date']),
+    end: _day(j['end_date']),
+    running: j['running'] as bool? ?? false,
+    gpaInAll: (j['gpa_in_all'] as num?)?.toDouble(),
     courses: [for (final c in j['courses'] as List) HistoryCourse.fromJson(c as Map<String, dynamic>)],
     credits: (j['credits'] as num).toDouble(),
     gpa: (j['gpa'] as num?)?.toDouble(),

@@ -94,9 +94,11 @@ def history(db: Session, student: User) -> HistoryOut:
             average.add(course)
             everything.add(course)
             courses.append(course)
+        session = group[0].academic_session
         sessions.append(HistorySession(
-            name=group[0].academic_session.name, start_date=group[0].academic_session.start_date, courses=courses,
-            credits=sum(c.earned for c in courses), gpa=average.gpa, letter=letter_of(average.gpa, table)))
+            name=session.name, start_date=session.start_date, end_date=session.end_date,
+            running=session.status != "completed", courses=courses, credits=sum(c.earned for c in courses),
+            gpa=average.gpa, letter=letter_of(average.gpa, table), gpa_in_all=everything.gpa))
 
     program = student.student_profile.program
     return HistoryOut(

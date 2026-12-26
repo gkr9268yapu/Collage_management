@@ -1,7 +1,7 @@
-/** Students and teachers have the same page: a table, and a panel for the person you click. */
+/** Students and teachers have the same page: a table. A click opens the full page of a student, or a panel for a teacher. */
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, query, request, type ApiError } from '../../lib/api'
 import { keyOf, useGet, useSave } from '../../lib/data'
 import { many, whenIn } from '../../lib/format'
@@ -35,16 +35,17 @@ export function usePeople(kind: Kind, search: Record<string, string | number | b
 interface Props {
   kind: Kind
   bulk?: (ids: number[], clear: () => void) => ReactNode
-  panel: (p: PersonOut, tools: ReactNode) => ReactNode
+  panel?: (p: PersonOut, tools: ReactNode) => ReactNode // without it, a click opens the person's own page
 }
 
 export function PeoplePage({ kind, bulk, panel }: Props) {
   const [params, setParams] = useSearchParams()
-  const [find, setFind] = useState('')
-  const [program, setProgram] = useState('')
-  const [section, setSection] = useState('')
-  const [accounts, setAccounts] = useState('active')
-  const [page, setPage] = useState(0)
+  const go = useNavigate()
+  const [find, setFind] = useState(params.get('find') ?? '')
+  const [program, setProgram] = useState(params.get('program') ?? '')
+  const [section, setSection] = useState(params.get('section') ?? '')
+  const [accounts, setAccounts] = useState(params.get('accounts') ?? 'active')
+  const [page, setPage] = useState(Number(params.get('page') ?? 0))
   const [picked, setPicked] = useState<number[]>([])
   const [adding, setAdding] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -52,9 +53,19 @@ export function PeoplePage({ kind, bulk, panel }: Props) {
   const [account, setAccount] = useState<Account | null>(null)
   const programs = useGet<ProgramOut[]>('/admin/programs').data ?? []
   const sections = useGet<SectionOut[]>(kind === 'students' && program ? `/admin/programs/${program}/sections` : null).data ?? []
-  const people = usePeople(kind, { search: useSettled(find.trim()), program_id: program, section_id: section, accounts, limit: PAGE, offset: page * PAGE })
+  const search = useSettled(find.trim())
+  const people = usePeople(kind, { search, program_id: program, section_id: section, accounts, limit: PAGE, offset: page * PAGE })
   const open = params.get('open')
-  const show = (id: number | null) => setParams(id ? { open: String(id) } : {}, { replace: true })
+  // the list as it is now stands in the address, so that the way back from a person leads to the same list
+  const listNow = query({ find: search, program, section, accounts: accounts === 'active' ? '' : accounts, page: page || '' })
+  const address = (id: string | null) => query({ ...Object.fromEntries(new URLSearchParams(listNow)), open: id ?? '' })
+  const wanted = address(open)
+  const isNow = params.toString() === new URLSearchParams(wanted).toString()
+  useEffect(() => {
+    if (!isNow) setParams(new URLSearchParams(wanted), { replace: true })
+  }, [wanted, isNow, setParams])
+  const show = (id: number | null) =>
+    panel ? setParams(new URLSearchParams(address(id ? String(id) : null)), { replace: true }) : id && go(`/${kind}/${id}`, { state: { list: listNow } })
   const filter = (set: (v: string) => void) => (v: string) => { set(v); setPage(0); setPicked([]) }
   const Title = kind === 'students' ? 'Students' : 'Teachers'
   const list = people.data?.people ?? []
@@ -120,14 +131,14 @@ export function PeoplePage({ kind, bulk, panel }: Props) {
           </div>
         )}
       </div>
-      {open && <Panel key={open} kind={kind} id={Number(open)} programs={programs} onClose={() => show(null)} onAccount={setAccount} render={panel} />}
+      {open && panel && <Panel key={open} kind={kind} id={Number(open)} programs={programs} onClose={() => show(null)} onAccount={setAccount} render={panel} />}
 
       {adding && (
         <PersonForm kind={kind} person={null} programs={programs} program={program} section={section} onClose={() => setAdding(false)}
           onSaved={(r) => {
             const p = 'student' in r ? r.student : r.teacher
             setAccount({ name: p.full_name, login: p.login_id, password: r.temporary_password, until: r.temporary_password_expires_at })
-            show(p.id)
+            if (panel) show(p.id)
           }} />
       )}
       {account && <PasswordDialog account={account} onClose={() => setAccount(null)} />}
@@ -138,28 +149,38 @@ export function PeoplePage({ kind, bulk, panel }: Props) {
 }
 
 // ---------- one person ----------
-function Panel({ kind, id, programs, onClose, onAccount, render }: { kind: Kind; id: number; programs: ProgramOut[]; onClose: () => void; onAccount: (a: Account) => void; render: Props['panel'] }) {
-  const q = useGet<PersonOut>(`/admin/${kind}/${id}`)
+/** What the admin can do with an account. Each one asks first when it can't be done back with one click. */
+export function usePersonTools(kind: Kind, id: number, onAccount: (a: Account) => void, onDeleted: () => void) {
   const confirm = useConfirm()
-  const [edit, setEdit] = useState(false)
   const again = [`/admin/${kind}`, '/students']
   const reset = useSave((_: PersonOut) => api<TemporaryPasswordOut>(`/admin/users/${id}/reset-password`, { method: 'POST' }), {
     again, then: (r, p) => onAccount({ name: p.full_name, login: p.login_id, password: r.temporary_password, until: r.temporary_password_expires_at }),
   })
   const active = useSave((on: boolean) => api(`/admin/users/${id}/active`, { method: 'PATCH', json: { is_active: on } }), { again, done: (_, on) => (on ? 'The account is on' : 'The account is off') })
   const photo = useSave(() => api(`/admin/users/${id}/photo`, { method: 'DELETE' }), { again, done: 'Photo removed' })
-  const remove = useSave(() => api<DeleteResult>(`/admin/${kind}/${id}`, { method: 'DELETE' }), {
-    again, done: (r) => (r.result === 'deleted' ? 'Deleted' : 'This person already has classes or records, so the account was turned off instead'), then: (r) => r.result === 'deleted' && onClose(),
+  const gone = useSave(() => api<DeleteResult>(`/admin/${kind}/${id}`, { method: 'DELETE' }), {
+    again, done: (r) => (r.result === 'deleted' ? 'Deleted' : 'This person already has classes or records, so the account was turned off instead'), then: (r) => r.result === 'deleted' && onDeleted(),
   })
+  return {
+    busy: reset.isPending || active.isPending || photo.isPending || gone.isPending,
+    reset: async (p: PersonOut) => { if (await confirm({ title: 'Reset password?', text: `${p.full_name} is logged out everywhere and gets a new temporary password.`, yes: 'Reset' })) reset.mutate(p) },
+    turn: async (p: PersonOut, on: boolean) => { if (on || (await confirm({ title: `Turn off ${p.full_name}’s account?`, text: 'They can’t log in any more. All records stay, and you can turn it on again.', yes: 'Turn off', danger: true }))) active.mutate(on) },
+    removePhoto: async () => { if (await confirm({ title: 'Remove the photo?', text: 'For example when it is not a picture of this person.', yes: 'Remove', danger: true })) photo.mutate() },
+    remove: async (p: PersonOut) => { if (await confirm({ title: `Delete ${p.full_name}?`, text: 'Someone who already has classes or records is not deleted: their account is only turned off. You can bring a deleted person back on the page Change history, with a new password.', yes: 'Delete', danger: true })) gone.mutate() },
+  }
+}
+
+function Panel({ kind, id, programs, onClose, onAccount, render }: { kind: Kind; id: number; programs: ProgramOut[]; onClose: () => void; onAccount: (a: Account) => void; render: NonNullable<Props['panel']> }) {
+  const q = useGet<PersonOut>(`/admin/${kind}/${id}`)
+  const [edit, setEdit] = useState(false)
+  const { reset, turn, removePhoto, remove, busy } = usePersonTools(kind, id, onAccount, onClose)
   const tools = (p: PersonOut) => (
     <div className="panel-tools">
-      <Button busy={reset.isPending} onClick={async () => { if (await confirm({ title: 'Reset password?', text: `${p.full_name} is logged out everywhere and gets a new temporary password.`, yes: 'Reset' })) reset.mutate(p) }}>Reset password</Button>
+      <Button disabled={busy} onClick={() => reset(p)}>Reset password</Button>
       <Button onClick={() => setEdit(true)}>Edit details</Button>
-      {p.photo_id && <Button kind="quiet" busy={photo.isPending} onClick={async () => { if (await confirm({ title: 'Remove the photo?', text: 'For example when it is not a picture of this person.', yes: 'Remove', danger: true })) photo.mutate() }}>Remove photo</Button>}
-      {p.is_active
-        ? <Button kind="quiet" busy={active.isPending} onClick={async () => { if (await confirm({ title: `Turn off ${p.full_name}’s account?`, text: 'They can’t log in any more. All records stay, and you can turn it on again.', yes: 'Turn off', danger: true })) active.mutate(false) }}>Turn account off</Button>
-        : <Button kind="main" busy={active.isPending} onClick={() => active.mutate(true)}>Turn account on</Button>}
-      <Button kind="quiet" className="bad-text" busy={remove.isPending} onClick={async () => { if (await confirm({ title: `Delete ${p.full_name}?`, text: 'Someone who already has classes or records is not deleted: their account is only turned off. You can bring a deleted person back on the page Change history, with a new password.', yes: 'Delete', danger: true })) remove.mutate() }}>Delete</Button>
+      {p.photo_id && <Button kind="quiet" disabled={busy} onClick={removePhoto}>Remove photo</Button>}
+      <Button kind={p.is_active ? 'quiet' : 'main'} disabled={busy} onClick={() => turn(p, !p.is_active)}>{p.is_active ? 'Turn account off' : 'Turn account on'}</Button>
+      <Button kind="quiet" className="bad-text" disabled={busy} onClick={() => remove(p)}>Delete</Button>
     </div>
   )
   return (
@@ -184,7 +205,7 @@ function Panel({ kind, id, programs, onClose, onAccount, render }: { kind: Kind;
 
 // ---------- add and edit ----------
 type Created = CreatedStudentOut | CreatedTeacherOut
-function PersonForm({ kind, person, programs, program, section, onClose, onSaved }: { kind: Kind; person: PersonOut | null; programs: ProgramOut[]; program?: string; section?: string; onClose: () => void; onSaved?: (r: Created) => void }) {
+export function PersonForm({ kind, person, programs, program, section, onClose, onSaved }: { kind: Kind; person: PersonOut | null; programs: ProgramOut[]; program?: string; section?: string; onClose: () => void; onSaved?: (r: Created) => void }) {
   const s = person && isStudent(person) ? person : null
   const t = person && !isStudent(person) ? person : null
   const student = kind === 'students'

@@ -192,6 +192,7 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, 'tile_students');
     await tap(tester, 'person_31');
+    await tap(tester, 'student_tab_details');
     await tap(tester, 'admin_remove_photo');
     await tap(tester, 'confirm_admin_remove_photo');
     expect(s.calls('DELETE', '/admin/users/31/photo'), hasLength(1));
