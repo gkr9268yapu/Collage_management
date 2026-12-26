@@ -101,7 +101,7 @@ class ProfileScreen extends ConsumerWidget {
             ListTile(
               dense: true,
               title: Text(label),
-              subtitle: Text(value ?? '—', style: theme.textTheme.bodyLarge),
+              subtitle: Text(value ?? '–', style: theme.textTheme.bodyLarge),
             ),
           const Divider(height: 32),
           ListTile(

@@ -291,6 +291,7 @@ describe('admin', () => {
     await userEvent.click(row)
     expect(screen.getByRole('link', { name: 'Essay 1' })).toHaveAttribute('href', '/work/1?student=11')
     for (const text of ['Ram Rai', 'Pokhara', '1 May 2005', '6 Jul 2026']) expect(screen.getByText(text)).toBeVisible()
+    expect(figure('Email')).toBe('–') // a detail without a value keeps its line
     const sessions = [...document.querySelectorAll('.timeline > li')].map((x) => x.querySelector('header')!.textContent!.replace('Sept', 'Sep'))
     expect(sessions).toEqual(['Nov-Dec 20269 Nov to 1 JanRunning nowgrades come at the end', 'Sep-Oct 20267 Sep to 30 OctGPA 4.006 credits, GPA in all 3.50'])
   })

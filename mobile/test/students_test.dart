@@ -30,7 +30,7 @@ Map<String, dynamic> detailJson({bool admin = false, bool ended = false, int? se
             'date_of_birth': '2005-05-01',
             'guardian_name': 'Ram Rai',
             'guardian_phone': '9800000000',
-            'address': 'Pokhara',
+            'address': null,
           }
         : null,
   },
@@ -225,9 +225,11 @@ void main() {
     expect(find.text('7 Sep to 30 Oct'), findsOneWidget);
 
     await tap(tester, byKey('student_tab_details'));
-    for (final text in ['Ram Rai', 'Pokhara', 'Sun 1 May 2005', 'Mon 7 Sep 2026']) {
+    for (final text in ['Ram Rai', 'Sun 1 May 2005', 'Mon 7 Sep 2026']) {
       expect(find.text(text), findsOneWidget);
     }
+    expect(find.text('Address'), findsOneWidget); // a detail without a value keeps its line, with a dash
+    expect(find.text('–'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

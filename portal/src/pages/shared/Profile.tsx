@@ -14,7 +14,7 @@ export function Facts({ rows }: { rows: [string, string | number | null | undefi
   return (
     <dl className="facts">
       {rows.map(([k, v]) => (
-        <div key={k}><dt>{k}</dt><dd>{v || <span className="mute">Not given</span>}</dd></div>
+        <div key={k}><dt>{k}</dt><dd>{v || <span className="mute">–</span>}</dd></div>
       ))}
     </dl>
   )

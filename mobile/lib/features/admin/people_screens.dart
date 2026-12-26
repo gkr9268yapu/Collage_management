@@ -448,7 +448,7 @@ class PersonDetailScreen extends ConsumerWidget {
                 ListTile(
                   dense: true,
                   title: Text(label),
-                  subtitle: Text(v ?? '—', style: theme.textTheme.bodyLarge),
+                  subtitle: Text(v ?? '–', style: theme.textTheme.bodyLarge),
                 ),
               const Divider(height: 32),
               if (role == Role.student)

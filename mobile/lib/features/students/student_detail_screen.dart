@@ -324,7 +324,7 @@ class _Facts extends StatelessWidget {
                     SizedBox(width: 108, child: Text(label, style: quiet)),
                     Expanded(
                       child: value == null || value.isEmpty
-                          ? Text('Not given', style: quiet)
+                          ? Text('–', style: quiet)
                           : SelectableText(value, key: Key(key)),
                     ),
                   ],
