@@ -11,7 +11,7 @@ from app.models.academics import (
     Subject,
     TeacherAssignment,
 )
-from app.models.announcements import ChatRead, Message, Poll, PollOption, PollVote
+from app.models.announcements import ChatRead, Message, MessageHide, Poll, PollOption, PollVote
 from app.models.assignments import (
     Assignment,
     AssignmentQuestion,
@@ -19,7 +19,9 @@ from app.models.assignments import (
     ReminderSent,
     StoredFile,
     Submission,
+    SubmissionVersion,
     submission_files,
+    version_files,
 )
 from app.models.grades import ComponentMark, GradeComponent, GradeScale
 from app.models.attendance import AttendanceAudit, AttendanceRecord, AttendanceSheet
@@ -35,6 +37,7 @@ __all__ = [
     "NotificationSettings",
     "ChatRead",
     "Message",
+    "MessageHide",
     "Poll",
     "PollOption",
     "PollVote",
@@ -68,9 +71,11 @@ __all__ = [
     "StoredFile",
     "StudentProfile",
     "Submission",
+    "SubmissionVersion",
     "Subject",
     "TeacherAssignment",
     "TeacherProfile",
     "User",
     "submission_files",
+    "version_files",
 ]

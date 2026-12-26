@@ -4,27 +4,26 @@ Who may do what (checked here, on the server):
 - See and download: the class's active students, its teachers and the admin (app.core.access).
 - Add, change, remove: the class's teachers while the session is CURRENT; the admin always.
 - A teacher may add the same thing to their other sections of the subject in one go. The file is
-  stored once; it is deleted from the disk when the last class that has it removes it.
+  stored once. When the last class that has it removes it, it is kept for a while, so that Change history can
+  bring it back (services/files.py).
 """
-import logging
 import re
 from datetime import datetime
-from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, UploadFile, status
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.access import SEE, get_offering_for_user, may, visible_offerings_stmt
 from app.core.levels import is_admin
 from app.core.config import get_settings
 from app.core.database import utcnow
-from app.models import ClassOffering, Resource, StoredFile, User
+from app.models import ClassOffering, Resource, User
 from app.schemas.resources import OtherClass, ResourceEdit, ResourceOut, ResourcesOut
 from app.services.assignments import file_out, require_staff_can_change, save_file
+from app.services.files import note_use
 
-log = logging.getLogger(__name__)
 MAX_TITLE, MAX_DESCRIPTION, MAX_URL = 200, 500, 2000
 UNPROCESSABLE = status.HTTP_422_UNPROCESSABLE_CONTENT
 
@@ -152,19 +151,10 @@ def change(db: Session, user: User, resource_id: int, body: ResourceEdit) -> Res
 
 def remove(db: Session, user: User, resource_id: int) -> None:
     r = _get_to_change(db, user, resource_id)
-    stored: StoredFile | None = r.file
+    file_id = r.file_id
     db.delete(r)
-    db.flush()
-    path: Path | None = None
-    if stored is not None and not db.scalar(select(func.count(Resource.id)).where(Resource.file_id == stored.id)):
-        path = get_settings().upload_dir / stored.storage_path  # no other section has it
-        db.delete(stored)
+    note_use(db, [file_id])  # another section may still have it
     db.commit()
-    if path is not None:
-        try:
-            path.unlink(missing_ok=True)
-        except OSError:  # e.g. someone is downloading it right now: nobody can reach it any more, only the space stays used
-            log.warning("Could not delete the file of a removed resource: %s", path.name)
 
 
 # ---------- downloading ----------

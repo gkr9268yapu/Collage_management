@@ -207,7 +207,7 @@ class _WorkTile extends StatelessWidget {
           if (r.outsideApp) 'marked outside the app',
         ].join(' · '),
       ),
-      trailing: StatusChip.of(r.status),
+      trailing: StatusChip.of(r),
       onTap: () => context.push('/assignments/${a.id}'),
     );
   }

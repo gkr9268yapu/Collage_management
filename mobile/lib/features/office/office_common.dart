@@ -11,6 +11,7 @@ import '../admin/admin_common.dart';
 import '../assignments/assignment_providers.dart';
 import '../attendance/attendance_providers.dart' show historyProvider, summaryProvider, visibleSessionsProvider;
 import '../auth/auth_controller.dart';
+import '../course/resources_screens.dart' show classResourcesProvider;
 import '../grades/grade_providers.dart' show gradebookProvider, studentGradesProvider, subjectPartsProvider;
 import '../home/home_providers.dart';
 
@@ -40,6 +41,8 @@ void forgetLists(WidgetRef ref) {
   ref.invalidate(assignmentProvider);
   ref.invalidate(rosterProvider);
   ref.invalidate(submissionProvider);
+  ref.invalidate(discussionProvider);
+  ref.invalidate(classResourcesProvider);
   invalidateClasses(ref);
   ref.read(authControllerProvider.notifier).syncProfile();
 }

@@ -43,6 +43,8 @@ class Result {
     this.feedback,
     this.outsideApp = false,
     this.correction,
+    this.returned = false,
+    this.returnNote,
   });
 
   final WorkStatus status;
@@ -56,6 +58,8 @@ class Result {
   final String? feedback;
   final bool outsideApp; // mark typed for work sent outside the app (no late cut)
   final Correction? correction; // only for teachers and the admin
+  final bool returned; // given back: the student may hand in again
+  final String? returnNote; // the teacher's words for the student
 
   factory Result.fromJson(Map<String, dynamic> j) => Result(
     status: WorkStatus.parse(j['status'] as String),
@@ -69,6 +73,8 @@ class Result {
     feedback: j['feedback'] as String?,
     outsideApp: (j['outside_app'] as bool?) ?? false,
     correction: Correction.read(j['correction']),
+    returned: (j['returned'] as bool?) ?? false,
+    returnNote: j['return_note'] as String?,
   );
 
   bool get isMarked => marks != null;
@@ -256,18 +262,37 @@ class Author {
 }
 
 class Reply {
-  const Reply(this.id, this.submissionId, this.author, this.body, this.createdAt);
+  const Reply(this.id, this.submissionId, this.author, this.body, this.createdAt, {this.removed = false});
   final int id;
   final int submissionId;
   final Author author;
   final String body;
   final DateTime createdAt;
+  final bool removed; // I removed my own reply: only I still see it, and can put it back
   factory Reply.fromJson(Map<String, dynamic> j) => Reply(
     j['id'] as int,
     j['submission_id'] as int,
     Author.fromJson(j['author'] as Map<String, dynamic>),
     j['body'] as String,
     _time(j['created_at'])!,
+    removed: (j['removed'] as bool?) ?? false,
+  );
+}
+
+/// What a student had handed in before (only the student sees it).
+class Version {
+  const Version(this.id, this.answerText, this.answerFormat, this.files, this.submittedAt);
+  final int id;
+  final String? answerText;
+  final List<Map<String, dynamic>>? answerFormat;
+  final List<FileInfo> files;
+  final DateTime submittedAt;
+  factory Version.fromJson(Map<String, dynamic> j) => Version(
+    j['id'] as int,
+    j['answer_text'] as String?,
+    (j['answer_format'] as List?)?.cast<Map<String, dynamic>>(),
+    [for (final f in j['files'] as List) FileInfo.fromJson(f as Map<String, dynamic>)],
+    _time(j['submitted_at'])!,
   );
 }
 
@@ -286,6 +311,8 @@ class Submission {
     required this.result,
     this.replies = const [],
     this.repliesWritten = const [],
+    this.canChange = false,
+    this.versions = const [],
   });
 
   final int id;
@@ -297,6 +324,8 @@ class Submission {
   final Result result;
   final List<Reply> replies; // DQ: replies under this answer
   final List<Reply> repliesWritten; // DQ: replies this student wrote (teachers see them when marking)
+  final bool canChange; // the student who wrote it: may I hand in again now?
+  final List<Version> versions; // my earlier versions, the newest first
 
   factory Submission.fromJson(Map<String, dynamic> j) => Submission(
     id: j['id'] as int,
@@ -308,6 +337,8 @@ class Submission {
     result: Result.fromJson(j['result'] as Map<String, dynamic>),
     replies: _replies(j['replies']),
     repliesWritten: _replies(j['replies_written']),
+    canChange: (j['can_change'] as bool?) ?? false,
+    versions: [for (final v in (j['versions'] as List? ?? const [])) Version.fromJson(v as Map<String, dynamic>)],
   );
 }
 

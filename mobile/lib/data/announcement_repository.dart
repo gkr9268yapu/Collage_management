@@ -81,7 +81,9 @@ class AnnouncementRepository {
     ];
   });
 
-  Future<void> remove(int messageId) => _call(() => _dio.delete<void>('/messages/$messageId'));
+  /// For everyone (the class sees "Message removed"), or only for me.
+  Future<void> remove(int messageId, {bool forMe = false}) =>
+      _call(() => _dio.delete<void>('/messages/$messageId', queryParameters: {if (forMe) 'for_me': true}));
 
   Future<void> markRead(int offeringId, int lastMessageId) =>
       _call(() => _dio.post<void>('/offerings/$offeringId/messages/read', data: {'last_message_id': lastMessageId}));

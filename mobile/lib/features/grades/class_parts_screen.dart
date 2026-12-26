@@ -84,7 +84,7 @@ class _ClassPartsScreenState extends ConsumerState<ClassPartsScreen> {
         builder: (d) => AlertDialog(
           title: Text('Remove ${lost.join(' and ')}?'),
           content: const Text(
-            'Students already have marks for it. These marks are deleted too. This can\'t be undone.',
+            'Students already have marks for it. These marks are deleted too. You can get them back in the change history of the class.',
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),

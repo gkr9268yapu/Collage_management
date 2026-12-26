@@ -83,6 +83,11 @@ class AssignmentRepository {
     ),
   );
 
+  /// The student may hand in again, also after the closing date. A mark is taken away.
+  Future<Submission> giveBack(int submissionId, String? note) => _call(
+    () async => Submission.fromJson(await _send('POST', '/submissions/$submissionId/give-back', {'note': note})),
+  );
+
   /// Mark a student from the class list; with no answer in the app it is a mark for work
   /// sent outside the app (no late cut).
   Future<Submission> gradeStudent(int assignmentId, int studentId, {required double marks, String? feedback}) => _call(
@@ -120,6 +125,12 @@ class AssignmentRepository {
     return Submission.fromJson(await _send('POST', '/assignments/$assignmentId/submission', form));
   });
 
+  /// An earlier version takes the place of my present answer (which becomes an earlier version).
+  Future<Submission> putVersionBack(int assignmentId, int versionId) => _call(
+    () async =>
+        Submission.fromJson(await _send('POST', '/assignments/$assignmentId/submission/versions/$versionId/restore')),
+  );
+
   /// "Open Word file": the server reads a .docx and gives back its formatted text. Nothing is saved.
   Future<List<Map<String, dynamic>>> wordText(int assignmentId, PickedFile file) => _call(() async {
     final r = await _dio.post<List<Object?>>(
@@ -137,6 +148,8 @@ class AssignmentRepository {
       _call(() async => Reply.fromJson(await _send('POST', '/submissions/$submissionId/replies', {'body': body})));
 
   Future<void> deleteReply(int replyId) => _call(() => _send('DELETE', '/replies/$replyId'));
+
+  Future<void> restoreReply(int replyId) => _call(() => _send('POST', '/replies/$replyId/restore'));
 
   // ---------- files ----------
   Future<List<int>> download(int fileId) => _call(() async {

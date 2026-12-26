@@ -257,7 +257,7 @@ void main() {
       expect(find.byKey(const Key('chat_text')), findsNothing);
     });
 
-    testWidgets('long-press removes a message after asking', (tester) async {
+    testWidgets('long-press removes a message for everyone after asking', (tester) async {
       var removed = false;
       final server = chatServer(Role.teacher)
         ..on(
@@ -279,11 +279,38 @@ void main() {
       await openChat(tester, Role.teacher, server: server);
       await tester.longPress(find.byKey(const Key('msg_1')));
       await tester.pumpAndSettle();
-      expect(find.text('Remove message?'), findsOneWidget);
+      await tap(tester, find.byKey(const Key('msg_remove_all')));
+      expect(find.text('Remove for everyone?'), findsOneWidget);
       await tap(tester, find.byKey(const Key('confirm_yes')));
-      expect(server.calls('DELETE', '/messages/1'), hasLength(1));
+      expect(server.calls('DELETE', '/messages/1').single.queryParameters, isEmpty);
       expect(find.text('Message removed by Sita Sharma'), findsOneWidget);
       expect(find.text('spam'), findsNothing);
+    });
+
+    testWidgets('a student removes any message for themself, also the words "Message removed"', (tester) async {
+      final server = chatServer(
+        Role.student,
+        page: pageJson([msg(1, body: 'From the teacher'), msg(2, body: null, removed: true)]),
+      )..on('DELETE', '/messages/1', (_) => (204, null));
+      server.on('DELETE', '/messages/2', (_) => (204, null));
+      await openChat(tester, Role.student, server: server);
+      await tester.longPress(find.text('From the teacher')); // on the words themselves
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('msg_copy')), findsOneWidget);
+      expect(find.byKey(const Key('msg_remove_all')), findsNothing);
+      await tap(tester, find.byKey(const Key('msg_remove_me')));
+      await tap(tester, find.byKey(const Key('confirm_yes')));
+      expect(find.text('From the teacher'), findsNothing);
+      await tester.longPress(find.byKey(const Key('msg_2')));
+      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('msg_remove_me')));
+      await tap(tester, find.byKey(const Key('confirm_yes')));
+      expect(find.byKey(const Key('msg_2')), findsNothing);
+      for (final id in [1, 2]) {
+        expect(server.calls('DELETE', '/messages/$id').single.queryParameters, {'for_me': true});
+      }
+      await tester.pump(const Duration(seconds: 3)); // the next answer still has them
+      expect(find.text('From the teacher'), findsNothing);
     });
 
     testWidgets('older messages load on request', (tester) async {

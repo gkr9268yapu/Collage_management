@@ -35,7 +35,10 @@ def _current_offerings(user: User):
 
 def student_work(db: Session, user: User, now: datetime) -> list[UpcomingWorkOut]:
     handed_in = select(Submission.id).where(
-        Submission.assignment_id == Assignment.id, Submission.student_id == user.id).exists()
+        Submission.assignment_id == Assignment.id, Submission.student_id == user.id,
+        Submission.returned_at.is_(None)).exists()  # given back: hand in again
+    given_back = select(Submission.id).where(Submission.assignment_id == Assignment.id, Submission.student_id == user.id,
+                                             Submission.returned_at.is_not(None)).exists()
     offerings = _current_offerings(user).with_only_columns(ClassOffering.id)
     rows = db.execute(
         select(Assignment, ClassOffering)
@@ -44,7 +47,7 @@ def student_work(db: Session, user: User, now: datetime) -> list[UpcomingWorkOut
             Assignment.class_offering_id.in_(offerings),
             Assignment.published_at.is_not(None),
             Assignment.due_at.is_not(None),
-            or_(Assignment.due_at > now, Assignment.end_at > now),  # still open (maybe late)
+            or_(given_back, Assignment.due_at > now, Assignment.end_at > now),  # still open (maybe late)
             ~handed_in,
         )
         .order_by(Assignment.due_at, Assignment.id)

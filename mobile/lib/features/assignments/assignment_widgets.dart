@@ -9,18 +9,20 @@ import '../admin/admin_common.dart';
 import '../files/file_viewer_screen.dart';
 import 'assignment_providers.dart';
 
-/// Coloured label: Draft / Not submitted / Submitted / Late / Marked.
+/// Coloured label: Draft / Not submitted / Submitted / Late / Marked / Given back.
 class StatusChip extends StatelessWidget {
   const StatusChip(this.text, this.color, {super.key});
   final String text;
   final Color color;
 
-  factory StatusChip.of(WorkStatus s, {Key? key}) => StatusChip(s.label, switch (s) {
-    WorkStatus.missing => Colors.grey.shade700,
-    WorkStatus.submitted => Colors.blue.shade700,
-    WorkStatus.late => Colors.orange.shade800,
-    WorkStatus.graded => Colors.green.shade700,
-  }, key: key);
+  factory StatusChip.of(Result r, {Key? key}) => r.returned
+      ? StatusChip('Given back', Colors.orange.shade800, key: key)
+      : StatusChip(r.status.label, switch (r.status) {
+          WorkStatus.missing => Colors.grey.shade700,
+          WorkStatus.submitted => Colors.blue.shade700,
+          WorkStatus.late => Colors.orange.shade800,
+          WorkStatus.graded => Colors.green.shade700,
+        }, key: key);
 
   @override
   Widget build(BuildContext context) => Container(

@@ -38,7 +38,11 @@ Map<String, dynamic> resultJson({
   bool waived = false,
   num? finalMarks,
   String? feedback,
+  bool returned = false,
+  String? note,
 }) => {
+  'returned': returned,
+  'return_note': note,
   'status': status,
   'submitted_at': at,
   'late_days': late,
@@ -94,7 +98,11 @@ Map<String, dynamic> submissionJson({
   Map<String, dynamic>? result,
   List<Map<String, dynamic>> replies = const [],
   List<Map<String, dynamic>> written = const [],
+  bool canChange = false,
+  List<Map<String, dynamic>> versions = const [],
 }) => {
+  'can_change': canChange,
+  'versions': versions,
   'id': id,
   'assignment_id': 5,
   'student': person(31, '115472', 'Asha Rai'),
@@ -324,6 +332,45 @@ void main() {
       expect(body, {'marks': 95.0, 'feedback': 'Well done', 'waive_penalty': true, 'waive_reason': 'Medical note'});
       expect(find.text('Marks saved: 95 / 100  (late penalty removed)'), findsOneWidget);
     });
+
+    testWidgets('gives work back with a message', (tester) async {
+      final server = await open(tester, Role.teacher, teacherServer())
+        ..on('POST', '/submissions/70/give-back', (_) => (200, submissionJson()));
+      await tap(tester, byKey('as_5'));
+      await tap(tester, byKey('row_31'));
+      await tester.scrollUntilVisible(byKey('give_back'), 200, scrollable: find.byType(Scrollable).first);
+      await tap(tester, byKey('give_back'));
+      await tester.enterText(byKey('give_back_note'), ' Wrong file ');
+      await tap(tester, byKey('give_back_yes'));
+      expect(bodyOf(server.calls('POST', '/submissions/70/give-back').single), {'note': 'Wrong file'});
+      expect(find.text('Given back to Asha Rai'), findsOneWidget);
+    });
+
+    testWidgets('work that was given back says so, and is not given back twice', (tester) async {
+      final server = teacherServer()
+        ..on(
+          'GET',
+          '/submissions/70',
+          (_) => (
+            200,
+            submissionJson(
+              result: resultJson(status: 'submitted', at: nowUtc, returned: true, note: 'Wrong file'),
+            ),
+          ),
+        );
+      await open(tester, Role.teacher, server);
+      await tap(tester, byKey('as_5'));
+      await tap(tester, byKey('row_31'));
+      await tester.scrollUntilVisible(byKey('grade_save'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.textContaining('Wrong file'), findsOneWidget);
+      expect(byKey('give_back'), findsNothing);
+    });
+
+    testWidgets('the change history of the class opens from its work', (tester) async {
+      await open(tester, Role.teacher, teacherServer()..on('GET', '/changes', (_) => (200, <Object>[])));
+      await tap(tester, byKey('work_changes'));
+      expect(find.text('Change history'), findsOneWidget);
+    });
   });
 
   group('student', () {
@@ -420,6 +467,55 @@ void main() {
       expect(find.text('Hand in late?'), findsOneWidget);
       await tap(tester, find.text('Cancel'));
       expect(server.calls('POST', '/assignments/5/submission'), isEmpty);
+    });
+
+    testWidgets('sees why work was given back, and may hand in after the closing date', (tester) async {
+      final back = resultJson(status: 'submitted', at: nowUtc, returned: true, note: 'This is the wrong file');
+      await open(
+        tester,
+        Role.student,
+        studentServer(
+          a: assignmentJson(staff: false, mine: back),
+          mine: submissionJson(result: back, canChange: true),
+        ),
+      );
+      expect(find.text('Given back'), findsOneWidget); // in the list
+      await tap(tester, byKey('as_5'));
+      expect(find.textContaining('This is the wrong file'), findsOneWidget);
+      expect(byKey('late_warning'), findsOneWidget);
+      expect(find.text('Hand in again'), findsOneWidget);
+      await tester.ensureVisible(byKey('hand_in'));
+      await tester.pumpAndSettle();
+      await tap(tester, byKey('hand_in'));
+      expect(byKey('answer_text'), findsOneWidget);
+    });
+
+    testWidgets('puts an earlier version back', (tester) async {
+      final version = {
+        'id': 4,
+        'answer_text': 'My first words',
+        'answer_format': null,
+        'files': <Object>[],
+        'submitted_at': '2027-01-20T10:00:00',
+      };
+      final sub = submissionJson(
+        result: resultJson(status: 'submitted', at: nowUtc),
+        canChange: true,
+        versions: [version],
+      );
+      final server = await open(tester, Role.student, studentServer(mine: sub))
+        ..on('POST', '/assignments/5/submission/versions/4/restore', (_) => (200, sub));
+      await tap(tester, byKey('as_5'));
+      await tester.scrollUntilVisible(byKey('version_4'), 200, scrollable: find.byType(Scrollable).first);
+      await tap(tester, byKey('version_4'));
+      expect(find.text('My first words'), findsOneWidget);
+      await tester.ensureVisible(byKey('put_back_4'));
+      await tester.pumpAndSettle();
+      await tap(tester, byKey('put_back_4'));
+      expect(find.text('Put this version back?'), findsOneWidget);
+      await tap(tester, byKey('confirm_yes'));
+      expect(server.calls('POST', '/assignments/5/submission/versions/4/restore'), hasLength(1));
+      expect(find.text('This is your answer again'), findsOneWidget);
     });
 
     testWidgets('sees marks with the late cut and feedback; cannot change marked work', (tester) async {

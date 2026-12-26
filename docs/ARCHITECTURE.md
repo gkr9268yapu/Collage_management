@@ -207,7 +207,7 @@ All tables: MySQL 8, InnoDB, utf8mb4, `id BIGINT` primary key, `created_at` / `u
 ### Grades & assignments
 | Table | Main columns | Notes |
 |---|---|---|
-| `settings` | setting_key, setting_value | lp_weight, late_streak_absent, attendance_max_marks, past_edit_days, weeks_per_session, assignments_per_week, dq_per_week_min/max, session_days, temp_password_days |
+| `settings` | setting_key, setting_value | lp_weight, late_streak_absent, attendance_max_marks, past_edit_days, weeks_per_session, assignments_per_week, dq_per_week_min/max, session_days, temp_password_days, keep_deleted_days |
 | `grade_components` | subject_id, name, type, max_marks, sort_order | at most one `attendance` component per subject (enforced by DB) |
 | `component_marks` | component_id, class_offering_id, student_id, marks, entered_by | exam/other marks |
 | `assignments` | class_offering_id, component_id, week_no, kind (assignment/discussion), title, description, max_marks, due_at, published_at | `published_at` NULL = draft |
@@ -291,6 +291,9 @@ Anything else → **403**. T and S never see offerings of a `planned` academic s
 | GET | `/assignment-rules` (weekly plan, late rule) | A T S |
 | POST | `/assignments/{id}/publish` (publish / back to draft) | A T |
 | GET | `/submissions/{id}` | A T, S (own) |
+| POST | `/submissions/{id}/give-back` (the student can hand in again) | A T |
+| POST | `/assignments/{id}/submission/versions/{versionId}/restore` (an earlier answer comes back) | S (own) |
+| POST | `/replies/{id}/restore` | who removed their own reply |
 | GET | `/assignments/{id}/discussion` (DQ forum) | A T, S (after posting) |
 | POST | `/submissions/{id}/replies` | A T, S (class, after posting) |
 | DELETE | `/replies/{id}` | author, A T |
@@ -327,7 +330,8 @@ App flow: teachers and admin pick a subject → its sections → the chat; stude
 | POST | `/offerings/{id}/messages` (multipart: `body` and/or one `file`, 10 MB) | A T S of the class, current session only |
 | POST | `/offerings/{id}/polls` (`question`, 2–10 `options`, `allow_multiple`, `closes_at`) | A T |
 | POST | `/offerings/{id}/messages/read` (`last_message_id`, clears the badge) | A T S of the class |
-| DELETE | `/messages/{id}` (shows "Message removed") | sender; T also students' messages; A any |
+| DELETE | `/messages/{id}` (for everyone: shows "Message removed") | sender; T also students' messages; A any |
+| DELETE | `/messages/{id}?for_me=true` (only I no longer see it) | A T S (every message they can read) |
 | POST | `/polls/{id}/vote` (`option_ids`, can be changed while open) | S of the class |
 | GET | `/polls/{id}/votes` (who picked what) | A T |
 | GET | `/files/{id}` | also anyone in the chat the file was sent to (not after removal) |
@@ -825,7 +829,7 @@ React + TypeScript, built with Vite).
 ## 8ze. Change history: every change is written down and can be reverted (Stage 11b)
 - **It writes itself:** `app/services/change_log.py` listens to SQLAlchemy. Before a save it reads the old rows, at the commit the new ones, and adds one line for the whole action. A new page of the office is in the history without extra code, if its table is in `TRACKED`. `db.execute(update/delete/insert)` on such a table would go past it, so a test forbids that.
 - **Tables** (migration `0020`): `change_log` (who, when, as which level, title, reason, which change it reverts) and `change_rows` (each changed row, old and new values as JSON). No link to the person or thing, so the history stays when they are deleted.
-- **What is in it:** programs, subjects, sections, sessions, holidays, classes, their teachers and students, people, access, settings, mark parts of a subject and letter grades. A new first password is only told, never kept. Attendance and marks: section 8zg. Assignments, resources, handed-in work, photos and files come in part 2 of 11c.
+- **What is in it:** programs, subjects, sections, sessions, holidays, classes, their teachers and students, people, access, settings, mark parts of a subject and letter grades. A new first password is only told, never kept. Attendance and marks: section 8zg. Assignments, DQs, resources, handed-in work, photos and files: section 8zj.
 - **Reverting** (`app/services/changes.py`) puts the old values back through the same tables, so the revert is a line in the history too and can be reverted again. Deleted rows come back with their old number. That is why there is no `deleted_at` column: a deleted row lives in the history.
 - **Before a revert** the server really does it, looks at the result, and takes it back without saving. So the page can show what else changes, what somebody changed later, and why it is not possible.
 - **Who:** the founder sees everything; the admin and management (with `decide_access`) see what their own level did. An action of a founder is reverted only by that founder, or by another founder when the first one can't log in any more. The same rules as on the pages count: always one founder, nobody gives more than they may, attendance and marks must still fit.
@@ -840,7 +844,7 @@ React + TypeScript, built with Vite).
 - **Tests:** `mobile/test/office_test.dart`; `test_the_app_is_for_who_changes_or_approves` in `backend/tests/test_access_levels.py`.
 
 ## 8zg. Change history of classes: attendance and marks (Stage 11c, part 1)
-- **What is in it now too:** taking and changing attendance, typed marks, marks of handed-in and outside work, the extra mark parts of a class, publishing grades. `change_log.class_offering_id` (migration `0021`) says which class; empty = work of the office. Handing in is not in it yet.
+- **What is in it now too:** taking and changing attendance, typed marks, marks of handed-in and outside work, the extra mark parts of a class, publishing grades. `change_log.class_offering_id` (migration `0021`) says which class; empty = work of the office. Assignments, resources and handed-in work: section 8zj.
 - **Who sees it:** the teachers of the class, a head of program with the tick to correct (own program), the admin and the founder. `area=office|classes` keeps the two apart for the admin and the founder; `offering_id` is one class. The website has it at `/classes/:id/changes`, the app at `/attendance/class/:id/changes` (menu of the attendance sheet and of the gradebook).
 - **Corrections stay (1.27):** `corrected_by` on `attendance_records`, `component_marks` and `submissions` is the admin or head who set this value last. The rules are in `app/core/access.py`: `works_as` (who teaches the class works as its teacher, also when they are an admin), `rank` (head < admin < founder), `locked_by`, `refuse_if_locked`. A teacher can neither change nor revert such a value; the other students stay open. When the higher person reverts their own correction, the value is open again. A mark that the admin empties has no row, so the teacher can type a new one.
 - **How long:** attendance 7 days for the teacher (1.19), no limit for a head with the tick while the session runs (1.26) and for the admin. Marks: while the session runs. A revert asks the same functions as the page (`attendance.edit_problem`, `grades.can_edit`).
@@ -884,6 +888,27 @@ React + TypeScript, built with Vite).
 - **Import:** every detail can be a column, with its key or its name ("Permanent address: City"). The website has a button for an
   empty Excel file with all columns. Dates like 25/12/2006 are read like in the import of sessions.
 - **Tests:** `backend/tests/test_student_details.py`.
+
+## 8zj. Assignments, resources, handed-in work, files and chat (Stage 11c, part 2)
+- **In the change history of the class now too:** assignments and DQs with their questions, resources, replies that a teacher or
+  the admin removed, and work that was given back. All of it can be reverted with the rules of 8zg: the teacher of the class for
+  their own class, a change of a higher level only by that level. Photos of people are in the history of the office.
+- **Not in it:** what students do with their own answers and replies, and the chat. They have their own way back, or none.
+- **Earlier versions (students):** when an answer is handed in again, the old one goes to `submission_versions` with its files.
+  Only the student sees them. Putting one back swaps it with the present answer, so nothing gets lost. The rules are the same as
+  for changing an answer: until the due date and not marked yet.
+- **Give back (teacher, admin, head with the tick):** `submissions.returned_at`, `returned_by`, `return_note`. The answer stays, a
+  mark is taken away, the student is told. This one student can hand in again, also after the closing date, while the session
+  runs. Late days count from the new handing in, and the teacher can take the late cut away as always. It is refused for work
+  from outside the app, for a finished session, and when a higher level has set the mark.
+- **Own removed reply:** the writer still sees it and can put it back. Nobody else sees it.
+- **Files (`services/files.py`):** removing something never deletes its file at once. The file gets `files.unused_since`, and a
+  revert empties that again. After `keep_deleted_days` days (365; the admin changes it in the settings on the website, 30 to
+  3650) `scripts/send_reminders.py` deletes the file and old versions for good. A revert then says that the file is gone.
+- **Chat like WhatsApp:** "Remove for me" works for every message (`message_hides`), "Remove for everyone" for the own ones;
+  teachers also for messages of students, the admin for all. A removed message does not come back.
+- **Migration 0023.** It does not touch files that were removed before it.
+- **Tests:** `backend/tests/test_bring_back.py`.
 
 ## 9. Checking the schema
 

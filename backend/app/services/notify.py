@@ -7,6 +7,7 @@
 | grades are published                | the class's students                                |
 | a document or link is added         | the class's students (follows the Work switch)      |
 | a teacher marks work (new/changed)  | that student (pop-up follows their Grades switch)   |
+| a teacher gives work back           | that student (follows their Work switch)            |
 | not submitted, due within 24 hours  | that student (scripts/send_reminders.py)            |
 | a student hands in (first time)     | the class's teachers: bell only, no phone pop-up    |
 
@@ -95,7 +96,7 @@ def deliver(tokens: list[str], push: Push) -> dict[str, int]:
 
 # ---------- the bell list and the switches ----------
 KIND_FOR_TYPE = {"chat": "messages", "assignment": "work", "grades": "grades", "marked": "grades",
-                 "resource": "work", "submitted": "submitted"}
+                 "resource": "work", "given_back": "work", "submitted": "submitted"}
 SWITCHES = ("messages", "work", "grades")  # the kinds a person can turn off (pop-ups only)
 
 
@@ -233,6 +234,13 @@ def on_submitted(db: Session, a: Assignment, offering: ClassOffering, student: U
                 body=f"{_class_name(offering)} {what}" + (" · late" if late else ""),
                 data={"type": "submitted", "offering_id": str(offering.id), "assignment_id": str(a.id)})
     record(db, class_teachers(db, offering.id), push)
+
+
+def on_given_back(background: BackgroundTasks, db: Session, a: Assignment, offering: ClassOffering, student_id: int) -> None:
+    push = Push(title=_short(f"Hand in again: {a.title}", 120),
+                body=f"{_class_name(offering)} · your teacher gave your work back, open it to see why",
+                data={"type": "given_back", "offering_id": str(offering.id), "assignment_id": str(a.id)})
+    queue(background, db, [student_id], push)
 
 
 def on_marked(background: BackgroundTasks, db: Session, a: Assignment, offering: ClassOffering, student_id: int) -> None:

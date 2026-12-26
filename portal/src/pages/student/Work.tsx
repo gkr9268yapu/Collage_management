@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, formOf, query } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
 import { kindName, lateDays, many, num, when, whenIn } from '../../lib/format'
 import { SessionPicker, useSessions, weekDays, weekList, weekOf } from '../../lib/sessions'
-import type { AssignmentOut, FileOut, OfferingOut, SubmissionOut } from '../../lib/types'
+import type { AssignmentOut, FileOut, OfferingOut, SubmissionOut, VersionOut } from '../../lib/types'
 import type { Piece } from '../../rich/model'
 import { lazy, Suspense } from 'react'
 import type { EditorHandle } from '../../rich/RichEditor'
@@ -12,9 +12,9 @@ import { RichView } from '../../rich/RichView'
 import { useConfirm, useToast } from '../../ui/feedback'
 import { FILE_KINDS, FileList, MAX_BYTES } from '../../ui/files'
 import { Icon } from '../../ui/icons'
-import { Back, Button, Empty, FileButton, LinkButton, Load, Note, PageHead, Status, TabButtons, Tabs, Tag } from '../../ui/kit'
-import { Discussion, Marks, WorkFacts, WorkText } from '../shared/parts'
-import { isLate, toDo, useMyWork } from './Home'
+import { Back, Button, Empty, FileButton, LinkButton, Load, Note, PageHead, TabButtons, Tabs, Tag } from '../../ui/kit'
+import { Discussion, Marks, WorkFacts, WorkStatus, WorkText } from '../shared/parts'
+import { isLate, isToDo, toDo, useMyWork } from './Home'
 import { subjectOrder } from './subject'
 
 const RichEditor = lazy(() => import('../../rich/RichEditor').then((m) => ({ default: m.RichEditor })))
@@ -27,15 +27,15 @@ export function WorkTable({ items, subject }: { items: AssignmentOut[]; subject?
         <tbody>
           {items.map((a) => {
             const r = a.mine!
-            const todo = a.open && r.status === 'missing'
+            const todo = isToDo(a)
             return (
               <tr key={a.id}>
                 <td><Link to={`/work/${a.id}`}><b>{a.title}</b></Link><small>{kindName(a.kind)}{subject && `, ${subject(a)}`}</small></td>
                 <td>{a.week_no}</td>
                 <td className={todo && isLate(a) ? 'soon nowrap' : 'nowrap'}>{a.due_at ? when(a.due_at) : '–'}</td>
-                <td>{r.status === 'missing' && !a.open ? <span className="tag bad">Missed</span> : <Status value={r.status} />}</td>
+                <td>{r.status === 'missing' && !a.open ? <span className="tag bad">Missed</span> : <WorkStatus r={r} />}</td>
                 <td className="n">{r.final_marks === null ? '–' : `${num(r.final_marks)} / ${num(a.max_marks)}`}</td>
-                <td className="end"><LinkButton small to={`/work/${a.id}`} kind={todo ? 'main' : 'plain'}>{todo ? 'Submit' : 'Open'}</LinkButton></td>
+                <td className="end"><LinkButton small to={`/work/${a.id}`} kind={todo ? 'main' : 'plain'}>{todo ? (r.returned ? 'Hand in again' : 'Submit') : 'Open'}</LinkButton></td>
               </tr>
             )
           })}
@@ -101,6 +101,7 @@ function WeekCell({ a }: { a: AssignmentOut }) {
   const r = a.mine!
   const [text, look] =
     r.final_marks !== null ? [`${num(r.final_marks)}/${num(a.max_marks)}`, 'good']
+    : r.returned ? ['Given back', 'soon']
     : r.status !== 'missing' ? ['Handed in', 'mute']
     : a.open ? [isLate(a) ? 'Late' : 'Due', 'soon']
     : ['Missed', 'bad-text']
@@ -177,11 +178,18 @@ function OneWork({ a }: { a: AssignmentOut }) {
         {(sub) => {
           const r = sub?.result ?? a.mine!
           const past = lateDays(a.due_at, a.now) > 0
-          const can = a.open && r.marks === null && (sub === null || !past)
+          const can = sub ? sub.can_change : a.open
           if (writing) return <Answer a={a} sub={sub} onClose={() => setWriting(false)} />
           return (
             <section className="block mine">
-              <div className="block-head"><h2>{dq ? 'My answer' : 'My work'}</h2><Status value={r.status} /></div>
+              <div className="block-head"><h2>{dq ? 'My answer' : 'My work'}</h2><WorkStatus r={r} /></div>
+              {r.returned && (
+                <Note kind="warn">
+                  <b>Your teacher gave this work back. Hand in again.</b>
+                  {r.return_note && <p className="pre">{r.return_note}</p>}
+                  {past && <p>It is {many(lateDays(a.due_at, a.now), 'day')} late now: {num(Math.min(100, lateDays(a.due_at, a.now) * a.penalty_per_day))}% of your marks will be cut, unless your teacher decides otherwise.</p>}
+                </Note>
+              )}
               <Marks r={r} max={a.max_marks} />
               {sub && !r.outside_app ? (
                 <>
@@ -192,7 +200,8 @@ function OneWork({ a }: { a: AssignmentOut }) {
               ) : r.outside_app ? <p className="mute">Your teacher marked work you sent outside the portal.</p>
                 : can ? <p>{past ? <span className="soon">This is {many(lateDays(a.due_at, a.now), 'day')} late: {num(Math.min(100, lateDays(a.due_at, a.now) * a.penalty_per_day))}% of your marks will be cut.</span> : 'You have not handed in yet.'}</p>
                 : <p>Submitting is closed. You did not hand in this work.</p>}
-              {can && <Button kind="main" icon={sub ? 'edit' : 'up'} onClick={() => setWriting(true)}>{sub ? 'Change my answer' : dq ? 'Write my answer' : 'Hand in'}</Button>}
+              {can && <Button kind="main" icon={sub ? 'edit' : 'up'} onClick={() => setWriting(true)}>{r.returned ? 'Hand in again' : sub ? 'Change my answer' : dq ? 'Write my answer' : 'Hand in'}</Button>}
+              {sub && sub.versions.length > 0 && <Versions a={a} sub={sub} />}
             </section>
           )
         }}
@@ -204,6 +213,35 @@ function OneWork({ a }: { a: AssignmentOut }) {
         </section>
       )}
     </>
+  )
+}
+
+/** What I handed in before. Only I see it; one of them can take the place of my present answer. */
+function Versions({ a, sub }: { a: AssignmentOut; sub: SubmissionOut }) {
+  const confirm = useConfirm()
+  const id = useId()
+  const back = useSave((v: VersionOut) => api<SubmissionOut>(`/assignments/${a.id}/submission/versions/${v.id}/restore`, { method: 'POST' }), {
+    again: [`/assignments/${a.id}`, `/offerings/${a.offering_id}`, '/me'], done: 'This is your answer again',
+  })
+  const late = lateDays(a.due_at, a.now)
+  const cut = late > 0 ? ` This is ${many(late, 'day')} late: ${num(Math.min(100, late * a.penalty_per_day))}% of the marks you get will be cut.` : ''
+  return (
+    <section className="versions" aria-labelledby={id}>
+      <h3 id={id}>Earlier versions</h3>
+      <p className="mute">Only you see these.</p>
+      {sub.versions.map((v) => (
+        <details key={v.id}>
+          <summary>Handed in {whenIn(v.submitted_at)}</summary>
+          <div className="paper">{v.answer_text ? <RichView text={v.answer_text} format={v.answer_format} /> : <p className="mute">No written answer, only files.</p>}</div>
+          <FileList files={v.files} />
+          {sub.can_change && (
+            <Button small busy={back.isPending && back.variables?.id === v.id} disabled={back.isPending} onClick={async () => {
+              if (await confirm({ title: 'Put this version back?', text: `It is handed in now, and your present answer moves to the earlier versions.${cut}`, yes: 'Put back' })) back.mutate(v)
+            }}>Put this version back</Button>
+          )}
+        </details>
+      ))}
+    </section>
   )
 }
 
@@ -237,7 +275,7 @@ function Answer({ a, sub, onClose }: { a: AssignmentOut; sub: SubmissionOut | nu
     const text = editor.current?.text() ?? ''
     if (dq && !text) return toast('A DQ needs a written answer.', 'bad')
     if (!text && !kept.length && !added.length) return toast('Write an answer or attach a file.', 'bad')
-    if (late > 0 && !(await confirm({ title: 'Hand in late?', text: `This is ${many(late, 'day')} late: ${num(Math.min(100, late * a.penalty_per_day))}% of the marks you get will be cut. After handing in late you cannot change it.`, yes: 'Hand in' }))) return
+    if (late > 0 && !(await confirm({ title: 'Hand in late?', text: `This is ${many(late, 'day')} late: ${num(Math.min(100, late * a.penalty_per_day))}% of the marks you get will be cut. After handing in late you can’t change it.`, yes: 'Hand in' }))) return
     send.mutate()
   }
   async function leave() {

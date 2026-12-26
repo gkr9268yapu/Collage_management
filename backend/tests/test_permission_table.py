@@ -85,6 +85,7 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("PUT", "/assignments/{assignment_id}/students/{student_id}/grade"): ("staff", "work"),
     ("DELETE", "/assignments/{assignment_id}/students/{student_id}/grade"): ("staff", "work"),
     ("POST", "/assignments/{assignment_id}/submission"): ("student", "work"),
+    ("POST", "/assignments/{assignment_id}/submission/versions/{version_id}/restore"): ("student", "work"),
     ("GET", "/assignments/{assignment_id}/submission/mine"): ("student", "work"),
     ("POST", "/assignments/{assignment_id}/word-text"): ("student", "work"),
     ("GET", "/assignments/{assignment_id}/discussion"): ("any", "work"),
@@ -92,6 +93,8 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("PUT", "/submissions/{submission_id}/grade"): ("staff", "sub"),
     ("POST", "/submissions/{submission_id}/replies"): ("any", "sub"),
     ("DELETE", "/replies/{reply_id}"): ("any", "reply"),
+    ("POST", "/replies/{reply_id}/restore"): ("any", "reply"),
+    ("POST", "/submissions/{submission_id}/give-back"): ("staff", "sub"),
     ("GET", "/files/{file_id}"): ("any", "file"),
     # ---- grades ----
     ("GET", "/grade-scale"): ("any", None),
@@ -261,7 +264,7 @@ def records(client, db, world, admin_headers, monkeypatch, tmp_path):
         "offering_id": world.it_n.id, "assignment_id": dq["id"], "submission_id": sub["id"],
         "file_id": sub["files"][0]["id"], "reply_id": reply["id"], "student_id": world.student1.id,
         "component_id": parts["parts"][1]["id"], "message_id": message["id"], "poll_id": poll["id"],
-        "option_id": poll["options"][0]["id"], "teacher_id": world.teacher1.id,
+        "version_id": 1, "option_id": poll["options"][0]["id"], "teacher_id": world.teacher1.id,
     }
 
 
@@ -283,6 +286,8 @@ def body_for(method: str, path: str, r: dict, world) -> dict:
                          "due_at": "2027-01-25T10:00:00Z"}}
     if path.endswith("/grade") and method == "PUT":
         return {"json": {"marks": 1}}
+    if path.endswith("/give-back"):
+        return {"json": {}}
     if path.endswith("/replies"):
         return {"json": {"body": "hi"}}
     if path == "/offerings/{offering_id}/messages" and method == "POST":
@@ -379,7 +384,7 @@ SEES = {(m, p) for (m, p), (who, scope) in TABLE.items()
         if m == "GET" and who in ("any", "staff") and scope in ("class", "work", "sub", "person", "file")
         and "messages" not in p}
 CORRECTS = {("PUT", "/offerings/{offering_id}/attendance/day"), ("PUT", "/offerings/{offering_id}/grades"),
-            ("PUT", "/submissions/{submission_id}/grade"),
+            ("PUT", "/submissions/{submission_id}/grade"), ("POST", "/submissions/{submission_id}/give-back"),
             ("PUT", "/assignments/{assignment_id}/students/{student_id}/grade"),
             ("DELETE", "/assignments/{assignment_id}/students/{student_id}/grade")}
 CHOOSES = {k for k, (_, scope) in TABLE.items() if scope == "teachers"}

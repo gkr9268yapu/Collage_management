@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -197,6 +197,7 @@ class ChatScreen extends ConsumerStatefulWidget {
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _text = TextEditingController();
   List<ChatMessage> _messages = [];
+  final _gone = <int>{}; // removed for me: never shown again while an old answer still has them
   MessagesPage? _page; // the newest page (rights: can post / poll)
   bool _hasMore = false;
   bool _loadingOlder = false;
@@ -354,20 +355,67 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
   }
 
-  Future<void> _remove(ChatMessage m) async {
+  /// Long-press on a message, like in WhatsApp: copy, remove for me, remove for everyone.
+  Future<void> _menu(ChatMessage m) async {
+    final text = m.removed || m.poll != null ? null : m.body;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (text != null)
+              ListTile(
+                key: const Key('msg_copy'),
+                leading: const Icon(Icons.copy_outlined),
+                title: const Text('Copy'),
+                onTap: () => Navigator.pop(context, 'copy'),
+              ),
+            ListTile(
+              key: const Key('msg_remove_me'),
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Remove for me'),
+              subtitle: const Text('Only you no longer see it'),
+              onTap: () => Navigator.pop(context, 'me'),
+            ),
+            if (m.canDelete && !m.removed)
+              ListTile(
+                key: const Key('msg_remove_all'),
+                leading: const Icon(Icons.delete_forever_outlined),
+                title: const Text('Remove for everyone'),
+                subtitle: const Text('The class sees "Message removed" instead'),
+                onTap: () => Navigator.pop(context, 'everyone'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'copy') {
+      await Clipboard.setData(ClipboardData(text: text!));
+      if (mounted) showMessage(context, 'Copied');
+      return;
+    }
+    final forMe = choice == 'me';
     final yes = await confirm(
       context,
-      title: 'Remove message?',
-      message: 'Everyone will see "Message removed" instead.',
+      title: forMe ? 'Remove for you?' : 'Remove for everyone?',
+      message: "This message can't be brought back.",
       yes: 'Remove',
       danger: true,
     );
     if (!yes || !mounted) return;
     final done = await attempt(context, () async {
-      await _repo.remove(m.id);
+      await _repo.remove(m.id, forMe: forMe);
       return true;
     });
-    if (done == true) await _refresh();
+    if (done != true || !mounted) return;
+    if (forMe) {
+      setState(() => _gone.add(m.id));
+      ref.invalidate(chatsProvider);
+    } else {
+      await _refresh();
+    }
   }
 
   void _updated(ChatMessage m) => setState(() => _messages = mergeMessages(_messages, [m]));
@@ -376,7 +424,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget build(BuildContext context) {
     final info = ref.watch(classInfoProvider(widget.offeringId)).value;
     final page = _page;
-    final shown = _messages.reversed.toList(); // newest at the bottom (the list is reversed)
+    final shown = [
+      for (final m in _messages.reversed)
+        if (!_gone.contains(m.id)) m,
+    ]; // newest at the bottom (the list is reversed)
     return Scaffold(
       appBar: AppBar(
         title: Column(
@@ -429,7 +480,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         return MessageBubble(
                           m,
                           mine: m.sender.id == _myId,
-                          onRemove: m.canDelete ? () => _remove(m) : null,
+                          onMenu: () => _menu(m),
                           onUpdated: _updated,
                         );
                       },
@@ -529,10 +580,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
 /// One message: my own on the right, others on the left with their name.
 class MessageBubble extends ConsumerWidget {
-  const MessageBubble(this.m, {super.key, required this.mine, this.onRemove, required this.onUpdated});
+  const MessageBubble(this.m, {super.key, required this.mine, this.onMenu, required this.onUpdated});
   final ChatMessage m;
   final bool mine;
-  final VoidCallback? onRemove;
+  final VoidCallback? onMenu; // long-press
   final ValueChanged<ChatMessage> onUpdated;
 
   @override
@@ -557,7 +608,7 @@ class MessageBubble extends ConsumerWidget {
         children: [
           if (m.type == 'image' && m.file != null) _Photo(m.file!),
           if (m.type == 'file' && m.file != null) _FileCard(m.file!),
-          if (m.body != null) Padding(padding: const EdgeInsets.only(top: 2), child: SelectableText(m.body!)),
+          if (m.body != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(m.body!)),
         ],
       );
     }
@@ -565,7 +616,7 @@ class MessageBubble extends ConsumerWidget {
       constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * (mine ? 0.82 : 0.74)),
       child: GestureDetector(
         key: Key('msg_${m.id}'),
-        onLongPress: onRemove,
+        onLongPress: onMenu,
         child: Container(
           margin: const EdgeInsets.symmetric(vertical: 4),
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),

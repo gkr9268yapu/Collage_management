@@ -8,7 +8,7 @@ import type { AssignmentOut, Grade, PartMark, SoFar, ReplyOut, Result, ScoreOut,
 import { RichView } from '../../rich/RichView'
 import { useConfirm } from '../../ui/feedback'
 import { FileList } from '../../ui/files'
-import { Area, Avatar, Bar, Button, Empty, Load } from '../../ui/kit'
+import { Area, Avatar, Bar, Button, Empty, Load, Status, Tag } from '../../ui/kit'
 
 // ---------- attendance ----------
 /** How well it goes on the days taken until now (the official percent is out of the whole session). */
@@ -60,6 +60,8 @@ export function Marks({ r, max }: { r: Result; max: number }) {
   )
 }
 
+export const WorkStatus = ({ r }: { r: Result }) => (r.returned ? <Tag kind="warn">Given back</Tag> : <Status value={r.status} />)
+
 /** The answers of a DQ with their replies. */
 export function Discussion({ assignment, readOnly }: { assignment: AssignmentOut; readOnly?: boolean }) {
   const me = useMe()
@@ -95,6 +97,7 @@ function Replies({ post, assignment, readOnly }: { post: SubmissionOut; assignme
   const again = [`/assignments/${assignment.id}`]
   const send = useSave(() => api(`/submissions/${post.id}/replies`, { json: { body: text.trim() } }), { again, then: () => { setText(''); setWriting(false) } })
   const remove = useSave((r: ReplyOut) => api(`/replies/${r.id}`, { method: 'DELETE' }), { again, done: 'Reply removed' })
+  const back = useSave((r: ReplyOut) => api(`/replies/${r.id}/restore`, { method: 'POST' }), { again, done: 'Reply is back' })
   const canReply = !readOnly && (me.role !== 'student' || assignment.open)
   return (
     <div className="replies">
@@ -103,10 +106,11 @@ function Replies({ post, assignment, readOnly }: { post: SubmissionOut; assignme
           <Avatar person={r.author} size={28} />
           <div>
             <b>{r.author.full_name}</b> <small>{r.author.role !== 'student' && `${r.author.role}, `}{ago(r.created_at)}</small>
-            <p className="pre">{r.body}</p>
+            {r.removed && <p className="mute">You removed this reply. Only you still see it.</p>}
+            <p className={r.removed ? 'pre mute' : 'pre'}>{r.body}</p>
           </div>
-          {!readOnly && (r.author.id === me.id || me.role !== 'student') && (
-            <Button small kind="quiet" onClick={async () => { if (await confirm({ title: 'Remove this reply?', text: r.body.slice(0, 200), yes: 'Remove', danger: true })) remove.mutate(r) }}>Remove</Button>
+          {r.removed ? canReply && <Button small kind="quiet" busy={back.isPending} onClick={() => back.mutate(r)}>Put back</Button> : !readOnly && (r.author.id === me.id || me.role !== 'student') && (
+            <Button small kind="quiet" onClick={async () => { if (await confirm({ title: 'Remove this reply?', text: <><p>{r.body.slice(0, 200)}</p><p className="mute">{me.role === 'student' ? 'You can put it back while this DQ is open.' : 'You can get it back in the change history of the class.'}</p></>, yes: 'Remove', danger: true })) remove.mutate(r) }}>Remove</Button>
           )}
         </div>
       ))}

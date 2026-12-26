@@ -7,10 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/push.dart';
 import '../../data/assignment_models.dart' show FileInfo;
 import '../../data/assignment_repository.dart' show PickedFile;
+import '../../data/models.dart' show Role;
 import '../../data/resource_models.dart';
 import '../../data/resource_repository.dart';
 import '../admin/admin_common.dart';
 import '../assignments/assignment_providers.dart' show DeviceAttachmentAccess, attachmentAccessProvider;
+import '../assignments/class_assignments_screen.dart' show roleOf;
 import '../attendance/attendance_providers.dart' show classInfoProvider;
 import '../auth/auth_controller.dart';
 import '../files/file_viewer_screen.dart' show openFile;
@@ -76,7 +78,7 @@ class _ResourcesScreenState extends ConsumerState<ResourcesScreen> {
       title: 'Remove ${r.title}?',
       message:
           'The students of this class can no longer open it. If you added it to other sections too, it stays there. '
-          "This can't be undone.",
+          'You can get it back in the change history of the class.',
       yes: 'Remove',
       danger: true,
     );
@@ -135,7 +137,18 @@ class _ResourcesScreenState extends ConsumerState<ResourcesScreen> {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Resources')),
+      appBar: AppBar(
+        title: const Text('Resources'),
+        actions: [
+          if (roleOf(ref) != Role.student)
+            IconButton(
+              key: const Key('resource_changes'),
+              tooltip: 'Change history',
+              icon: const Icon(Icons.history_rounded),
+              onPressed: () => context.push('/attendance/class/$_id/changes'),
+            ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(classResourcesProvider(_id).future),
         child: ListView(

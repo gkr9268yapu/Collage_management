@@ -13,6 +13,7 @@ from app.schemas.assignments import (
     AssignmentIn,
     AssignmentOut,
     AssignmentUpdate,
+    GiveBackIn,
     GradeIn,
     ReplyIn,
     ReplyOut,
@@ -122,6 +123,16 @@ def grade_submission(submission_id: int, body: GradeIn, background: BackgroundTa
     return svc.submission_out(db, user, sub, a)
 
 
+@router.post("/submissions/{submission_id}/give-back", response_model=SubmissionOut)
+def give_back(submission_id: int, body: GiveBackIn, background: BackgroundTasks, user: User = Depends(staff),
+              db: Session = Depends(get_db)):
+    """The student can hand in again, also after the end date. A mark is taken away. The student is told."""
+    sub, a, offering = svc.get_submission(db, user, submission_id, CORRECT)
+    sub = svc.give_back(db, user, sub, a, offering, body.note)
+    notify.on_given_back(background, db, a, offering, sub.student_id)
+    return svc.submission_out(db, user, sub, a)
+
+
 @router.put("/assignments/{assignment_id}/students/{student_id}/grade", response_model=SubmissionOut)
 def grade_student(assignment_id: int, student_id: int, body: GradeIn, background: BackgroundTasks,
                   user: User = Depends(staff), db: Session = Depends(get_db)):
@@ -159,9 +170,22 @@ def hand_in(
     """Hand in (or change, until the due date) my answer: text and/or up to 5 files of 10 MB."""
     a, offering = svc.get_assignment(db, user, assignment_id)
     keep = [int(x) for x in keep_file_ids.split(",") if x.strip().isdigit()]
-    first = svc._mine(db, a, user) is None
+    before = svc._mine(db, a, user)
+    ring = before is None or before.returned_at is not None
     sub = svc.hand_in(db, user, a, offering, answer_text, files, keep, answer_format)
-    if first:  # the teachers' bell (changing an answer later doesn't ring again)
+    if ring:  # the teachers' bell (changing an answer later doesn't ring again)
+        notify.on_submitted(db, a, offering, user, late=sub.status == "late")
+    return svc.submission_out(db, user, sub, a)
+
+
+@router.post("/assignments/{assignment_id}/submission/versions/{version_id}/restore", response_model=SubmissionOut)
+def put_version_back(assignment_id: int, version_id: int, user: User = Depends(student_only), db: Session = Depends(get_db)):
+    """Hand in an earlier version of my answer again, as long as I may change it."""
+    a, offering = svc.get_assignment(db, user, assignment_id)
+    before = svc._mine(db, a, user)
+    ring = before is not None and before.returned_at is not None
+    sub = svc.put_version_back(db, user, a, offering, version_id)
+    if ring:
         notify.on_submitted(db, a, offering, user, late=sub.status == "late")
     return svc.submission_out(db, user, sub, a)
 
@@ -203,6 +227,12 @@ def delete_reply(reply_id: int, user: User = Depends(get_current_user), db: Sess
     """Remove a reply: its author, or a teacher/admin of the class."""
     svc.delete_reply(db, user, reply_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/replies/{reply_id}/restore", response_model=ReplyOut)
+def put_reply_back(reply_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Put a reply back that I removed."""
+    return svc.reply_out(svc.put_reply_back(db, user, reply_id))
 
 
 # ---------- files ----------

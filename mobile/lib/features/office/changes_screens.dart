@@ -158,7 +158,7 @@ class _ChangesScreenState extends ConsumerState<ChangesScreen> {
                 expandedInsets: EdgeInsets.zero,
                 segments: const [
                   ButtonSegment(value: false, label: Text('Office')),
-                  ButtonSegment(value: true, label: Text('Attendance, marks')),
+                  ButtonSegment(value: true, label: Text('Classes')),
                 ],
                 selected: {_classes},
                 onSelectionChanged: (v) => _filter(() {
@@ -254,7 +254,7 @@ class _ChangesScreenState extends ConsumerState<ChangesScreen> {
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
                 widget.offeringId != null
-                    ? 'The attendance and marks of this class. Tap a change to see it, or to revert it.'
+                    ? 'Attendance, marks, assignments and resources of this class. Tap a change to see it, or to revert it.'
                     : founder
                     ? 'Every change in the college. Tap one to see it, or to revert it.'
                     : _both

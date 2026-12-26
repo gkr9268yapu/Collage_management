@@ -26,6 +26,9 @@ const RULES: [string, Rule[]][] = [
     ['session_days', 'Days a login is remembered', '', 1, 365, true],
     ['temp_password_days', 'Days a temporary password works', '', 1, 90, true],
   ]],
+  ['Deleted files', [
+    ['keep_deleted_days', 'Days a deleted file is kept', 'Until then it can be brought back. After that it is gone for good', 30, 3650, true],
+  ]],
 ]
 
 export default function CollegeRules({ tabs }: { tabs: ReactNode }) {

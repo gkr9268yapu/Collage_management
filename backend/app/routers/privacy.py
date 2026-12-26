@@ -12,10 +12,11 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models import CollegeInfo
+from app.services import files
 
 router = APIRouter(tags=["privacy"])
 
-LAST_UPDATED = "17 December 2026"  # change when the text below changes
+LAST_UPDATED = "26 December 2026"  # change when the text below changes
 
 _PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -62,6 +63,9 @@ Notifications are delivered by Google Firebase Cloud Messaging, which receives t
 
 <h2>How long it is kept</h2>
 <p>Records are kept while the college uses the app, so past sessions and marks stay available.
+Files and photos that were deleted or replaced, and earlier versions of the work you handed in, are kept for
+{days} days, so a mistake can be put right. Then they are deleted for good. A chat message that was removed
+can't be brought back.
 When you leave, the college can deactivate your account; it can then no longer be used to log in.
 Backup copies of the server are kept for a limited number of days and then deleted.</p>
 
@@ -86,4 +90,4 @@ def privacy(db: Session = Depends(get_db)):
         contact = f'<a href="mailto:{email}">{email}</a>.'
     else:
         contact = "please ask the college office."
-    return HTMLResponse(_PAGE.format(name=name, updated=LAST_UPDATED, contact=contact))
+    return HTMLResponse(_PAGE.format(name=name, updated=LAST_UPDATED, contact=contact, days=files.keep_days(db)))

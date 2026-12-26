@@ -1,5 +1,5 @@
 """Assignments and DQ (discussion questions), their questions, students' submissions,
-uploaded files and the DQ forum replies."""
+uploaded files and the DQ forum replies. Earlier versions of handed-in work are kept too."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -18,6 +18,13 @@ submission_files = Table(
     Column("file_id", ForeignKey("files.id"), primary_key=True),
 )
 
+version_files = Table(
+    "submission_version_files",
+    Base.metadata,
+    Column("version_id", ForeignKey("submission_versions.id"), primary_key=True),
+    Column("file_id", ForeignKey("files.id"), primary_key=True),
+)
+
 
 class StoredFile(Base):
     """A file saved in backend/uploads/ (storage_path is relative to that folder)."""
@@ -31,6 +38,7 @@ class StoredFile(Base):
     mime_type: Mapped[str] = mapped_column(String(100))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+    unused_since: Mapped[datetime | None]  # nothing shows it any more; deleted later (services/files.py)
 
 
 class Assignment(TimestampMixin, Base):
@@ -84,12 +92,31 @@ class Submission(TimestampMixin, Base):
     graded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     graded_at: Mapped[datetime | None]
     corrected_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # who corrected the teacher (1.27)
+    returned_at: Mapped[datetime | None]  # given back: the student may hand in again
+    returned_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    return_note: Mapped[str | None] = mapped_column(String(500))
 
     student: Mapped[User] = relationship(lazy="joined", foreign_keys=[student_id])
     files: Mapped[list[StoredFile]] = relationship(secondary=submission_files, lazy="selectin")
     replies: Mapped[list[DiscussionReply]] = relationship(
         lazy="selectin", order_by="DiscussionReply.id", back_populates="submission"
     )
+
+
+class SubmissionVersion(Base):
+    """What a student had handed in before they handed in again. Only the student sees it, and can put it back."""
+
+    __tablename__ = "submission_versions"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("submissions.id"))
+    answer_text: Mapped[str | None] = mapped_column(Text)
+    answer_format: Mapped[str | None] = mapped_column(Text)
+    submitted_at: Mapped[datetime]
+    replaced_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+    last_change_id: Mapped[int | None] = mapped_column(BigInteger)  # changes up to here belong to this older version
+
+    files: Mapped[list[StoredFile]] = relationship(secondary=version_files, lazy="selectin")
 
 
 class DiscussionReply(TimestampMixin, Base):
@@ -100,8 +127,9 @@ class DiscussionReply(TimestampMixin, Base):
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     body: Mapped[str] = mapped_column(Text)
     deleted_at: Mapped[datetime | None]
+    deleted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # only this person puts it back
 
-    author: Mapped[User] = relationship(lazy="joined")
+    author: Mapped[User] = relationship(lazy="joined", foreign_keys=[author_id])
     submission: Mapped[Submission] = relationship(back_populates="replies")
 
 

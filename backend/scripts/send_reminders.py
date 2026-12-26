@@ -1,4 +1,5 @@
-"""Send the "not submitted, due within 24 hours" reminders (and delete bell notifications older than 30 days).
+"""Send the "not submitted, due within 24 hours" reminders. It also deletes bell notifications older than 30 days,
+and the files of things that were removed more than a year ago (setting keep_deleted_days).
 
     .\\.venv\\Scripts\\python.exe -m scripts.send_reminders           once (for testing)
     python -m scripts.send_reminders --loop                         every 15 minutes (the Docker
@@ -12,13 +13,14 @@ import time
 from app.core.database import SessionLocal
 from app.core.push import get_sender
 from app.services.assignments import now
-from app.services.inbox import forget_old
+from app.services import files, inbox
 from app.services.reminders import send_reminders
 
 
 def run_once() -> int:
     with SessionLocal() as db:
-        forget_old(db)
+        inbox.forget_old(db)
+        files.forget_old(db)
         return send_reminders(db, now())
 
 

@@ -23,18 +23,21 @@ from app.core.levels import acting_level
 from app.models import (
     AcademicSession,
     Assignment,
+    AssignmentQuestion,
     AttendanceRecord,
     AttendanceSheet,
     ChangeLog,
     ChangeRow,
     ClassOffering,
     ComponentMark,
+    DiscussionReply,
     Enrollment,
     GradeComponent,
     GradeScale,
     ManagementRight,
     Program,
     ProgramHead,
+    Resource,
     Section,
     SessionHoliday,
     Setting,
@@ -49,24 +52,24 @@ from app.models import (
 
 # parents first: a revert adds rows in this order, and deletes them in the opposite order
 TRACKED = (Program, Subject, Section, AcademicSession, SessionHoliday, User, StudentProfile, TeacherProfile, UserLevel,
-           ManagementRight, ProgramHead, ClassOffering, TeacherAssignment, Enrollment, GradeComponent, AttendanceSheet, AttendanceRecord,
-           ComponentMark, Submission, GradeScale, Setting)
+           ManagementRight, ProgramHead, ClassOffering, TeacherAssignment, Enrollment, GradeComponent, Assignment, AssignmentQuestion, Resource,
+           AttendanceSheet, AttendanceRecord, ComponentMark, Submission, DiscussionReply, GradeScale, Setting)
 BY_NAME = {m.__tablename__: m for m in TRACKED}
-NAMED = {**BY_NAME, "assignments": Assignment}  # also read for their names
 # what the database deletes by itself together with the row (ON DELETE CASCADE)
 WITH_IT = {
     AcademicSession: ((SessionHoliday, "academic_session_id"),),
     ClassOffering: ((TeacherAssignment, "class_offering_id"), (GradeComponent, "class_offering_id")),
+    Assignment: ((AssignmentQuestion, "assignment_id"),),
     User: ((StudentProfile, "user_id"), (TeacherProfile, "user_id"), (UserLevel, "user_id"),
            (ManagementRight, "user_id"), (ProgramHead, "user_id")),
 }
-# never written: passwords and logins are secret, and a photo is a file (Stage 11c)
+# never written: passwords and logins are secret
 SECRET = {"users": {"password_hash", "must_change_password", "temp_password_expires_at", "last_login_at",
-                    "failed_logins", "locked_until", "avatar_file_id"}}
+                    "failed_logins", "locked_until"}}
 NOISE = {"created_at", "updated_at", "given_at", "client_marked_at", "client_uuid", "version"}  # change by themselves;
 # kept only to bring a deleted row back
 # go together with a mark: saved and put back with it, but alone they are not a change
-QUIET = {"taken_by", "marked_by", "entered_by", "graded_by", "graded_at", "waived_by", "corrected_by"}
+QUIET = {"taken_by", "marked_by", "entered_by", "graded_by", "graded_at", "waived_by", "corrected_by", "returned_by", "deleted_by"}
 PUBLISHED = {"grades_published_at", "grades_published_by"}
 _CHUNK = 500
 
@@ -149,8 +152,11 @@ def describe(db: Session, **meta) -> None:
 
 # ---------- noticing the changes ----------
 def _watched(db: Session, obj) -> bool:
-    # handing in is the work of students: it comes with part 2 of Stage 11c
-    return isinstance(obj, TRACKED) and not (isinstance(obj, Submission) and db.info["who"]["user"].role == "student")
+    # Students get their own work back on its page: an earlier version of an answer, a reply they removed.
+    # Of the others only removing a reply is written down, not each reply.
+    if isinstance(obj, Submission | DiscussionReply) and db.info["who"]["user"].role == "student":
+        return False
+    return isinstance(obj, TRACKED) and not (isinstance(obj, DiscussionReply) and inspect(obj).pending)
 
 
 def _key(obj) -> tuple | None:
@@ -223,7 +229,7 @@ def _before_commit(db: Session) -> None:
     notes, meta = db.info.pop("change_notes", []), db.info.pop("change_meta", {})
     if not db.info.get("change_first") and not notes:
         return
-    from app.services.change_text import Names, class_of, title_of  # they read this file too
+    from app.services.change_text import Names, by_class  # they read this file too
 
     rows = collect(db)
     db.info.pop("change_first", None)
@@ -234,18 +240,27 @@ def _before_commit(db: Session) -> None:
             "level": meta.get("level") or who.get("level") or acting_level(who["user"])}
     if rows:
         names = Names(db, rows)
-        class_id = class_of(names, rows)
-        kind, title = title_of(names, rows, class_id)
-        if class_id is not None:  # in a class it counts whether this person teaches it
-            base["level"] = works_as(db, who["user"], db.get(ClassOffering, class_id))
-        change_id = conn.execute(insert(ChangeLog.__table__).values(
-            **base, class_offering_id=class_id, kind=meta.get("kind") or kind, title=(meta.get("title") or title)[:255],
-            reason=meta.get("reason"), reverts_id=meta.get("reverts_id"))).inserted_primary_key[0]
-        conn.execute(insert(ChangeRow.__table__), [
-            {"change_id": change_id, "table_name": r.table, "row_key": r.key, "label": names.row(r)[:255],
-             "old_values": r.old, "new_values": r.new} for r in rows])
+        parts = by_class(names, rows)
+        for class_id, part in (parts if len(parts) == 1 or not meta else {None: rows}).items():
+            _write(db, names, class_id, part, base, meta)
     for kind, title in notes:
         conn.execute(insert(ChangeLog.__table__).values(**base, kind=kind, title=title[:255], revertable=False))
+
+
+def _write(db: Session, names, class_id: int | None, rows: list[Row], base: dict, meta: dict) -> None:
+    """One line of the history. A document added to three classes at once is three lines, one for each class."""
+    from app.services.change_text import title_of
+
+    kind, title = title_of(names, rows, class_id)
+    if class_id is not None:  # in a class it counts whether this person teaches it
+        base = base | {"level": works_as(db, db.info["who"]["user"], db.get(ClassOffering, class_id))}
+    conn = db.connection()
+    change_id = conn.execute(insert(ChangeLog.__table__).values(
+        **base, class_offering_id=class_id, kind=meta.get("kind") or kind, title=(meta.get("title") or title)[:255],
+        reason=meta.get("reason"), reverts_id=meta.get("reverts_id"))).inserted_primary_key[0]
+    conn.execute(insert(ChangeRow.__table__), [
+        {"change_id": change_id, "table_name": r.table, "row_key": r.key, "label": names.row(r)[:255],
+         "old_values": r.old, "new_values": r.new} for r in rows])
 
 
 def forget(db: Session) -> None:

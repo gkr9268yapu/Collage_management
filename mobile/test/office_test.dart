@@ -412,7 +412,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Settings').last);
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Attendance, marks'));
+      await tap(tester, find.text('Classes'));
       expect(find.text('Took the attendance of 20 Jan 2027'), findsOneWidget);
       expect(find.text('Changed the program BIT'), findsNothing);
       expect(server.calls('GET', '/changes').last.queryParameters, {'area': 'classes', 'limit': 50, 'offset': 0});

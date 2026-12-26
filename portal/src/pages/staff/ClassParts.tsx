@@ -47,7 +47,7 @@ function Form({ g, onClose }: { g: Gradebook; onClose: () => void }) {
     const lost = mine.filter((p) => !rows.some((r) => r.id === p.id) && marked(p) > 0)
     if (lost.length) {
       const text = lost.map((p) => `${p.name} already has marks for ${many(marked(p), 'student')}.`).join(' ')
-      if (!(await confirm({ title: `Remove ${lost.map((p) => p.name).join(' and ')}?`, text: `${text} These marks are deleted too. This can’t be undone.`, yes: 'Remove', danger: true }))) return
+      if (!(await confirm({ title: `Remove ${lost.map((p) => p.name).join(' and ')}?`, text: `${text} These marks are deleted too. You can get them back in the change history of the class.`, yes: 'Remove', danger: true }))) return
     }
     save.mutate(lost.length > 0)
   }

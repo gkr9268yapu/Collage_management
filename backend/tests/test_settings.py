@@ -15,7 +15,8 @@ def test_defaults(client, admin_headers):
     assert s["attendance_max_marks"] == "68"
     assert s["session_days"] == "30"
     assert s["temp_password_days"] == "7"  # temporary passwords work 7 days
-    assert len(s) == 12
+    assert s["keep_deleted_days"] == "365"  # deleted files can come back for a year
+    assert len(s) == 13
 
 
 def test_update_valid_values(client, admin_headers):

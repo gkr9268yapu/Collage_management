@@ -200,7 +200,7 @@ def test_1_14_the_details_are_in_plain_words(client, db, w, t1):
     sub = hand_in(client, w, new_work(client, t1, w))
     ok(grade(client, t1, sub, 18, feedback="Good"))
     page = detail(client, t1, last(client, t1)["id"])
-    assert page["items"] == [{"what": "Marked work", "label": "student S001 (S001), Essay", "action": "changed", "fields": [
+    assert page["items"] == [{"what": "Handed-in work", "label": "student S001 (S001), Essay", "action": "changed", "fields": [
         {"name": "Mark", "old": "–", "new": "18"}, {"name": "Feedback", "old": "–", "new": "Good"}]}]
 
 

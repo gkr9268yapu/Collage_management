@@ -74,8 +74,10 @@ def mark_read(offering_id: int, body: ReadIn, user: User = Depends(get_current_u
 
 
 @router.delete("/messages/{message_id}", status_code=status.HTTP_204_NO_CONTENT)
-def remove_message(message_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    svc.remove(db, user, message_id)
+def remove_message(message_id: int, for_me: bool = Query(False, description="only I don't see it any more"),
+                   user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """For everyone (my own; teachers also those of students; the admin all), or only for me (every message)."""
+    (svc.remove_for_me if for_me else svc.remove)(db, user, message_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

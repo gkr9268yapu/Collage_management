@@ -82,11 +82,30 @@ class _Post extends ConsumerWidget {
   }
 
   Future<void> _remove(BuildContext context, WidgetRef ref, Reply r) async {
-    if (!await confirm(context, title: 'Remove this reply?', message: r.body, yes: 'Remove', danger: true)) return;
+    final back = staff
+        ? 'You can get it back in the change history of the class.'
+        : 'You can put it back while this DQ is open.';
+    if (!await confirm(
+      context,
+      title: 'Remove this reply?',
+      message: '${r.body}\n\n$back',
+      yes: 'Remove',
+      danger: true,
+    )) {
+      return;
+    }
     if (!context.mounted) return;
     final done = await attempt(
       context,
       () => ref.read(assignmentRepositoryProvider).deleteReply(r.id).then((_) => true),
+    );
+    if (done == true) ref.invalidate(discussionProvider(post.assignmentId));
+  }
+
+  Future<void> _putBack(BuildContext context, WidgetRef ref, Reply r) async {
+    final done = await attempt(
+      context,
+      () => ref.read(assignmentRepositoryProvider).restoreReply(r.id).then((_) => true),
     );
     if (done == true) ref.invalidate(discussionProvider(post.assignmentId));
   }
@@ -129,7 +148,13 @@ class _Post extends ConsumerWidget {
             AnswerText(text: post.answerText ?? '', pieces: post.answerFormat),
             FileList(post.files),
             for (final reply in post.replies)
-              ReplyTile(reply, onRemove: reply.author.id == myId || staff ? () => _remove(context, ref, reply) : null),
+              ReplyTile(
+                reply,
+                onRemove: !reply.removed && (reply.author.id == myId || staff)
+                    ? () => _remove(context, ref, reply)
+                    : null,
+                onPutBack: reply.removed && canReply ? () => _putBack(context, ref, reply) : null,
+              ),
             Row(
               children: [
                 if (canReply)
@@ -157,9 +182,10 @@ class _Post extends ConsumerWidget {
 
 /// One reply, indented under the answer.
 class ReplyTile extends StatelessWidget {
-  const ReplyTile(this.reply, {super.key, this.onRemove});
+  const ReplyTile(this.reply, {super.key, this.onRemove, this.onPutBack});
   final Reply reply;
   final VoidCallback? onRemove;
+  final VoidCallback? onPutBack; // my own reply that I removed
 
   @override
   Widget build(BuildContext context) {
@@ -183,10 +209,17 @@ class ReplyTile extends StatelessWidget {
               children: [
                 Text('$who · ${niceDateTime(reply.createdAt)}', style: Theme.of(context).textTheme.labelSmall),
                 const SizedBox(height: 2),
+                if (reply.removed)
+                  const Text(
+                    'You removed this reply. Only you still see it.',
+                    style: TextStyle(fontStyle: FontStyle.italic),
+                  ),
                 Text(reply.body),
               ],
             ),
           ),
+          if (onPutBack != null)
+            TextButton(key: Key('restore_reply_${reply.id}'), onPressed: onPutBack, child: const Text('Put back')),
           if (onRemove != null)
             IconButton(
               key: Key('remove_reply_${reply.id}'),

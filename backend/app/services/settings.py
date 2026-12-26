@@ -19,6 +19,7 @@ RULES: dict[str, tuple[type, float, float]] = {
     "dq_per_week_max": (int, 0, 20),
     "session_days": (int, 1, 365),
     "temp_password_days": (int, 1, 90),
+    "keep_deleted_days": (int, 30, 3650),
 }
 
 

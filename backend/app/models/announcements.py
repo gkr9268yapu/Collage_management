@@ -1,6 +1,6 @@
 """Announcements (Stage 7): one chat per class (subject + section + session), with files,
 photos and polls. The tables messages/polls/poll_options/poll_votes come from docs/schema.sql;
-chat_reads (who has read up to which message) from migration 0008."""
+chat_reads (who has read up to which message) from migration 0008; message_hides from 0023."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -68,6 +68,15 @@ class PollVote(Base):
     voted_at: Mapped[datetime]
 
     student: Mapped[User] = relationship(lazy="joined")
+
+
+class MessageHide(Base):
+    """"Remove for me": this person does not see this message any more."""
+
+    __tablename__ = "message_hides"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id"), primary_key=True)
 
 
 class ChatRead(Base):

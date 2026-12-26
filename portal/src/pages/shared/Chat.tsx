@@ -7,7 +7,7 @@ import { ago, clock, fromInput, isoDay, longDay, many, toDate, whenIn } from '..
 import { useMe } from '../../lib/session'
 import { SessionPicker, useSessions } from '../../lib/sessions'
 import type { ChatOut, MessageOut, MessagesPage, PollOut, VoterOut } from '../../lib/types'
-import { useConfirm, useToast } from '../../ui/feedback'
+import { useToast } from '../../ui/feedback'
 import { FILE_KINDS, FileList, MAX_BYTES } from '../../ui/files'
 import { Icon } from '../../ui/icons'
 import { Avatar, Bar, Button, Check, Dialog, Empty, FileButton, IconButton, Input, Load, Note, PageHead, SearchBox, useBlobUrl } from '../../ui/kit'
@@ -66,10 +66,11 @@ function Room({ id, title }: { id: number; title?: ChatOut['offering'] }) {
 
   // the newest page moves on when messages arrive: what falls out of it stays in "older"
   const seen = useRef(new Map<number, MessageOut>())
+  const [gone, setGone] = useState<number[]>([]) // removed for me: not shown again while the lists still have them
   newest.data?.messages.forEach((m) => seen.current.set(m.id, m))
   latest.data?.messages.forEach((m) => seen.current.set(m.id, m))
   older.forEach((m) => seen.current.has(m.id) || seen.current.set(m.id, m))
-  const messages = [...seen.current.values()].sort((a, b) => a.id - b.id)
+  const messages = [...seen.current.values()].filter((m) => !gone.includes(m.id)).sort((a, b) => a.id - b.id)
   const last = messages.at(-1)?.id
 
   useLayoutEffect(() => {
@@ -130,7 +131,7 @@ function Room({ id, title }: { id: number; title?: ChatOut['offering'] }) {
                 return (
                   <div key={m.id}>
                     {newDay && <div className="day-line"><span>{longDay(d)}</span></div>}
-                    <Message m={m} mine={m.sender.id === me.id} follows={follows} onChange={refresh} />
+                    <Message m={m} mine={m.sender.id === me.id} follows={follows} onChange={refresh} onGone={() => { setGone((g) => [...g, m.id]); void cache.invalidateQueries({ queryKey: keyOf('/announcements') }) }} />
                   </div>
                 )
               })}
@@ -154,9 +155,8 @@ export function Linked({ text }: { text: string }) {
   return text.split(/(https?:\/\/[^\s<>"]+)/g).map((part, i) => (i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : part))
 }
 
-function Message({ m, mine, follows, onChange }: { m: MessageOut; mine: boolean; follows: boolean; onChange: () => void }) {
-  const confirm = useConfirm()
-  const remove = useSave(() => api(`/messages/${m.id}`, { method: 'DELETE' }), { done: 'Message removed', then: onChange })
+function Message({ m, mine, follows, onChange, onGone }: { m: MessageOut; mine: boolean; follows: boolean; onChange: () => void; onGone: () => void }) {
+  const [asking, setAsking] = useState(false)
   return (
     <article className={`message${follows ? ' follows' : ''}${mine ? ' mine' : ''}`}>
       {follows ? <time className="hover-time">{clock(toDate(m.created_at))}</time> : <Avatar person={m.sender} />}
@@ -171,10 +171,27 @@ function Message({ m, mine, follows, onChange }: { m: MessageOut; mine: boolean;
           </>
         )}
       </div>
-      {m.can_delete && !m.removed && (
-        <IconButton icon="trash" label="Remove message" onClick={async () => { if (await confirm({ title: 'Remove message?', text: 'Everyone will see “Message removed” instead.', yes: 'Remove', danger: true })) remove.mutate() }} />
-      )}
+      <IconButton icon="trash" label="Remove message" onClick={() => setAsking(true)} />
+      {asking && <RemoveDialog m={m} onClose={() => setAsking(false)} onChange={onChange} onGone={onGone} />}
     </article>
+  )
+}
+
+/** Like in WhatsApp: only for me, or for everyone (my own message; a teacher also those of students). */
+function RemoveDialog({ m, onClose, onChange, onGone }: { m: MessageOut; onClose: () => void; onChange: () => void; onGone: () => void }) {
+  const all = m.can_delete && !m.removed
+  const everyone = useSave(() => api(`/messages/${m.id}`, { method: 'DELETE' }), { done: 'Message removed for everyone', then: () => { onClose(); onChange() } })
+  const me = useSave(() => api(`/messages/${m.id}?for_me=true`, { method: 'DELETE' }), { done: 'Message removed for you', then: () => { onClose(); onGone() } })
+  const busy = everyone.isPending || me.isPending
+  return (
+    <Dialog title="Remove message?" onClose={onClose} narrow={!all}>
+      <div className="ask">{all ? 'For everyone: the class sees “Message removed” instead. For you: only you no longer see it.' : 'Only you will no longer see this message.'} It can’t be brought back.</div>
+      <div className="dialog-actions">
+        <Button disabled={busy} onClick={onClose}>Cancel</Button>
+        <Button kind={all ? 'plain' : 'danger'} busy={me.isPending} disabled={busy} onClick={() => me.mutate()}>Remove for me</Button>
+        {all && <Button kind="danger" busy={everyone.isPending} disabled={busy} onClick={() => everyone.mutate()}>Remove for everyone</Button>}
+      </div>
+    </Dialog>
   )
 }
 

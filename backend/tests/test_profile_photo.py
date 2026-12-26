@@ -72,14 +72,15 @@ def test_photo_is_squared_and_small_and_replaces_the_old_one(client, db, world, 
     r = upload(client, s1, picture(300, 900, kind="PNG", mode="RGBA", color=(0, 0, 255, 0)), "me.png", "image/png")
     second = r.json()["photo_id"]
     assert second != first
-    assert db.get(StoredFile, first) is None  # the old one is gone, file too
-    assert len(list((uploads / "photos").iterdir())) == 1
+    # the old one is not shown any more, but waits for a while (test_bring_back.py)
+    assert db.get(StoredFile, first).unused_since is not None and db.get(StoredFile, second).unused_since is None
+    assert client.get(f"{API}/files/{first}", headers=auth(client, "T001", "teacher")).status_code == 403
     img = Image.open(io.BytesIO(photo(client, s1, world.student1.id).content))
     assert img.size == (512, 512) and img.getpixel((256, 256)) == (255, 255, 255)  # transparent → white
 
     r = client.delete(f"{API}/me/photo", headers=s1)
     assert r.json()["photo_id"] is None
-    assert list((uploads / "photos").iterdir()) == []
+    assert len(list((uploads / "photos").iterdir())) == 2
     assert photo(client, s1, world.student1.id).status_code == 404
 
 

@@ -20,6 +20,7 @@ from app.core.security import generate_temporary_password, hash_password
 from app.models import (
     AcademicSession,
     Assignment,
+    AssignmentQuestion,
     AttendanceAudit,
     AttendanceRecord,
     AttendanceSheet,
@@ -30,13 +31,15 @@ from app.models import (
     GradeComponent,
     GradeScale,
     Setting,
+    StoredFile,
     StudentProfile,
     Submission,
+    SubmissionVersion,
     User,
     UserLevel,
 )
 from app.schemas.changes import ChangeDetail, ChangeField, ChangeItem, ChangeLink, ChangeOut
-from app.services import access, attendance, change_log, grades, people, sessions
+from app.services import access, attendance, change_log, files, grades, people, sessions
 from app.services.change_log import BY_NAME, PUBLISHED, QUIET, TRACKED, WITH_IT, Row, key_of, read, typed
 from app.services.change_text import FIELDS, WHAT, Names, fields_of, when_text
 from app.services.notify import forget_all_devices, on_marked
@@ -44,6 +47,7 @@ from app.services.notify import forget_all_devices, on_marked
 LEVEL_NAMES = {**lv.LEVELS, "teacher": "Teacher", "student": "Student", "staff": "Without a level"}
 MAX_ITEMS = 100
 ACCESS_TABLES = {"user_levels", "management_rights", "program_heads"}
+FILE_COLUMNS = {"resources": "file_id", "users": "avatar_file_id"}
 _COUNTED_AGAIN = "The attendance marks and percentages of the classes are counted again at once"
 
 
@@ -117,7 +121,7 @@ def _why_not_in_class(db: Session, actor: User, change: ChangeLog, rows: list[Ro
         return None
     if "class_offerings" in tables:
         return None if classes.may(db, actor, offering) else "Only the teacher of the class or the admin can do this"
-    what = classes.OWN if "grade_components" in tables else classes.CORRECT
+    what = classes.CORRECT if tables & {"component_marks", "submissions"} else classes.OWN
     if grades.can_edit(db, actor, offering, what):
         return None
     if offering.academic_session.status != "current":
@@ -270,7 +274,8 @@ def revert(db: Session, actor: User, change_id: int, reason: str) -> int:
 _AGAIN = {AttendanceSheet: "the attendance of this day was taken again by now. Delete or change that one first",
           AttendanceRecord: "this student was marked again on that day",
           ComponentMark: "this student has a new mark by now. Remove that one first",
-          Submission: "this student has handed in or was marked again by now"}
+          Submission: "this student has handed in or was marked again by now",
+          AssignmentQuestion: "the questions were changed again by now. Revert that change first"}
 
 
 def _save(db: Session, added: bool, label: str, hint: str = "", model=None) -> None:
@@ -311,7 +316,8 @@ def _with_parent(rows: list[Row]) -> set[tuple[str, str]]:
     return out
 
 
-def _changed_later(db: Session, actor: User, change: ChangeLog, r: Row, column: str, label: str) -> str:
+def _changed_later(db: Session, actor: User, change: ChangeLog, r: Row, column: str, label: str,
+                   offering: ClassOffering | None) -> str:
     """Somebody changed the same value again after this change. Reverting also overwrites that (1.16), but a lower
     level never overwrites what a higher level did (1.11)."""
     later = next((c for c, values in db.execute(
@@ -327,6 +333,9 @@ def _changed_later(db: Session, actor: User, change: ChangeLog, r: Row, column: 
     if later.level == lv.FOUNDER and later.actor_id != actor.id:
         raise Blocked(f"“{field}” of {label} was changed again later by {later.actor_name}, a founder. "
                       "Each founder reverts only their own changes")
+    if offering and "corrected_by" not in BY_NAME[r.table].__table__.c \
+            and classes.RANKS.get(later.level, 0) > classes.rank(actor, offering):
+        raise Blocked(f"“{field}” of {label} was changed again later by {later.actor_name}, {LEVEL_NAMES[later.level]}, so it stays")
     return f"“{field}” of {label} was changed again by {later.actor_name}, {when_text(later.made_at)}. The revert also overwrites that"
 
 
@@ -363,6 +372,7 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
         by.setdefault(BY_NAME[r.table], []).append(r)
     now = {m: read(db, m, [key_of(m, r.key) for r in rs], lock=True) for m, rs in by.items()}
     together = _with_parent(rows)
+    _same_version(db, change, by.get(Submission, ()), names)
     if GradeScale in by:
         _whole_scale(db, by[GradeScale])
 
@@ -377,6 +387,8 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
                 raise Blocked(f"{label} has an access level. Take it away first, on the page People and access")
             if work and (stays := work.stays(label, now[model][key])):
                 raise Blocked(stays)
+            if model is Assignment and _answers(db, obj.id):
+                raise Blocked(f"Students have answered “{label}” by now, so it can’t be deleted")
             if model is AttendanceRecord:
                 db.execute(delete_rows(AttendanceAudit).where(AttendanceAudit.record_id == obj.id))
             if model is AttendanceSheet:
@@ -416,13 +428,33 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
     _still_right(db, actor, rows, had_founder, names, warnings)
     if work:
         _right_class(db, work, rows, names)
+    files.note_use(db, [v.get(FILE_COLUMNS[r.table]) for r in rows if r.table in FILE_COLUMNS for v in (r.old, r.new) if v])
     db.flush()
     return list(dict.fromkeys(warnings))
+
+
+def _answers(db: Session, assignment_id: int) -> list[Submission]:
+    return list(db.scalars(select(Submission).where(Submission.assignment_id == assignment_id)))
+
+
+def _same_version(db: Session, change: ChangeLog, rows, names: Names) -> None:
+    """A mark, or giving work back, belongs to what was handed in at that time."""
+    for r in rows:
+        if db.scalar(select(SubmissionVersion.id).where(
+                SubmissionVersion.submission_id == int(r.key), SubmissionVersion.last_change_id >= change.id).limit(1)):
+            raise Blocked(f"{names.row(r)}: the student has handed in again since then. Mark the new work on its page")
+
+
+def _file_there(db: Session, r: Row, label: str) -> None:
+    file_id = r.old.get(FILE_COLUMNS.get(r.table))
+    if file_id and db.get(StoredFile, file_id) is None:
+        raise Blocked(f"{label}: the file is not there any more. Deleted files are kept for {files.keep_days(db)} days")
 
 
 def _bring_back(db: Session, model, r: Row, names: Names, warnings: list[str], work: ClassWork | None) -> None:
     obj = model(**{c: typed(model, c, v) for c, v in r.old.items()})
     label = names.row(r)
+    _file_there(db, r, label)
     if model is User:  # the password is never written into the history
         obj.password_hash = hash_password(generate_temporary_password())
         obj.must_change_password, obj.temp_password_expires_at = True, utcnow() - timedelta(minutes=1)
@@ -454,7 +486,8 @@ def _old_values(db: Session, actor: User, change: ChangeLog, model, r: Row, now:
         return 0
     for c in todo:
         if now[c] != r.new[c] and c != "role" and c not in QUIET:  # the kind of login follows from the levels, see _right_access
-            warnings.append(_changed_later(db, actor, change, r, c, label))
+            warnings.append(_changed_later(db, actor, change, r, c, label, work and work.offering))
+    _file_there(db, r, label)
     obj = db.get(model, key_of(model, r.key))
     for c in todo:
         setattr(obj, c, typed(model, c, r.old[c]))
@@ -572,6 +605,9 @@ def _right_class(db: Session, work: ClassWork, rows: list[Row], names: Names) ->
         if obj.marks > top.max_marks:
             raise Blocked(f"{names.row(r)}: the old mark was {float(obj.marks):g}, but the full marks are only {float(top.max_marks):g} now")
     session = work.offering.academic_session
+    for r in rows:
+        if r.table == "assignments" and (a := db.get(Assignment, int(r.key))) is not None:
+            _right_work(a, r, _answers(db, a.id), session.weeks)
     try:
         if any(r.table == "attendance_sheets" for r in rows):
             sessions.attendance_still_fits(db, session)
@@ -580,6 +616,20 @@ def _right_class(db: Session, work: ClassWork, rows: list[Row], names: Names) ->
     if any(r.table == "class_offerings" and set(r.new or ()) <= PUBLISHED for r in rows) and session.status != "completed" \
             and work.offering.grades_published_at is not None:
         raise Blocked("The session is open again. Grades can be published only after the admin marks it completed")
+
+
+def _right_work(a: Assignment, r: Row, answers: list[Submission], weeks: int) -> None:
+    if a.week_no > weeks:
+        raise Blocked(f"“{a.title}” was in week {a.week_no}, but this session has only {weeks} weeks now")
+    if not answers:
+        return
+    if a.published_at is None:
+        raise Blocked(f"Students have answered “{a.title}” by now, so it can’t go back to draft")
+    if r.op == "changed" and "kind" in r.old:
+        raise Blocked(f"Students have answered “{a.title}” by now, so it can’t change between assignment and DQ")
+    highest = max((s.marks for s in answers if s.marks is not None), default=0)
+    if highest > a.max_marks:
+        raise Blocked(f"“{a.title}” has a mark of {float(highest):g}, which is more than {float(a.max_marks):g}")
 
 
 def _right_settings(db: Session) -> None:

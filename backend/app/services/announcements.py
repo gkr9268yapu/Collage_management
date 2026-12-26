@@ -8,19 +8,21 @@ Who may do what (checked here, on the server):
 - Create a poll: teachers of the class and the admin. Vote: students of the class.
 - Polls: one choice or several (allow_multiple), an optional closing time, students can change
   their vote while it is open, everyone sees the counts, only staff see who voted for what.
-- Remove a message: the sender; a teacher may also remove a student's message in their class;
+- Remove for everyone: the sender; a teacher may also remove a student's message in their class;
   the admin may remove any. The message stays as "Message removed" (content hidden, file locked).
+- Remove for me: every message, any time; only this person does not see it any more.
+  Like in WhatsApp neither of the two can be undone, and they are not in the Change history (rule 1.28).
 """
 from datetime import datetime
 
 from fastapi import HTTPException, UploadFile, status
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.orm import Session
 
 from app.core.access import get_offering_for_user, in_academic_session, my_offerings_stmt
 from app.core.levels import is_admin
 from app.core.database import utcnow
-from app.models import ChatRead, ClassOffering, Message, Poll, PollOption, PollVote, User
+from app.models import ChatRead, ClassOffering, Message, MessageHide, Poll, PollOption, PollVote, User
 from app.schemas.academics import offering_out
 from app.schemas.announcements import (
     ChatOut,
@@ -33,6 +35,7 @@ from app.schemas.announcements import (
     VoterOut,
 )
 from app.services import assignments as assignment_svc
+from app.services.files import note_use
 
 MAX_TEXT = 4000
 PAGE = 30
@@ -118,6 +121,11 @@ def _preview(m: Message) -> str:
     return (m.body or "")[:120]
 
 
+def _shown_to(user: User):
+    """Not the messages this person removed for themself."""
+    return Message.id.not_in(select(MessageHide.message_id).where(MessageHide.user_id == user.id))
+
+
 # ---------- the chat list ----------
 def chats(db: Session, user: User, academic_session: str) -> list[ChatOut]:
     stmt = in_academic_session(my_offerings_stmt(user), academic_session)
@@ -127,14 +135,14 @@ def chats(db: Session, user: User, academic_session: str) -> list[ChatOut]:
         select(ChatRead).where(ChatRead.user_id == user.id, ChatRead.class_offering_id.in_(ids)))}
     last_ids = dict(db.execute(
         select(Message.class_offering_id, func.max(Message.id))
-        .where(Message.class_offering_id.in_(ids)).group_by(Message.class_offering_id)).all())
+        .where(Message.class_offering_id.in_(ids), _shown_to(user)).group_by(Message.class_offering_id)).all())
     last = {m.class_offering_id: m for m in db.scalars(
         select(Message).where(Message.id.in_(list(last_ids.values()) or [0])))}
     out = []
     for o in sorted(offerings, key=lambda o: (o.subject.name, o.section.name)):
         unread = db.scalar(select(func.count(Message.id)).where(
             Message.class_offering_id == o.id, Message.id > reads.get(o.id, 0),
-            Message.sender_id != user.id, Message.deleted_at.is_(None))) or 0
+            Message.sender_id != user.id, Message.deleted_at.is_(None), _shown_to(user))) or 0
         m = last.get(o.id)
         out.append(ChatOut(
             offering=offering_out(o), unread=unread, can_post=_is_current(o),
@@ -147,7 +155,7 @@ def chats(db: Session, user: User, academic_session: str) -> list[ChatOut]:
 # ---------- one chat ----------
 def page(db: Session, user: User, offering: ClassOffering, before: int | None, limit: int) -> MessagesPage:
     limit = max(1, min(limit, 100))
-    stmt = select(Message).where(Message.class_offering_id == offering.id)
+    stmt = select(Message).where(Message.class_offering_id == offering.id, _shown_to(user))
     if before is not None:
         stmt = stmt.where(Message.id < before)
     rows = list(db.scalars(stmt.order_by(Message.id.desc()).limit(limit + 1)).unique())
@@ -213,7 +221,14 @@ def get_message(db: Session, user: User, message_id: int) -> tuple[Message, Clas
     return m, get_offering_for_user(db, user, m.class_offering_id)
 
 
+def remove_for_me(db: Session, user: User, message_id: int) -> None:
+    get_message(db, user, message_id)  # 403 when it is not my class
+    db.execute(insert(MessageHide).prefix_with("IGNORE").values(user_id=user.id, message_id=message_id))  # twice is fine
+    db.commit()
+
+
 def remove(db: Session, user: User, message_id: int) -> None:
+    """For everyone."""
     m, offering = get_message(db, user, message_id)
     if m.deleted_at is not None:
         return
@@ -222,6 +237,7 @@ def remove(db: Session, user: User, message_id: int) -> None:
         raise _error(status.HTTP_403_FORBIDDEN, "You can only remove your own messages"
                      + (" and students' messages" if user.role == "teacher" else ""))
     m.deleted_at, m.deleted_by = now(), user.id
+    note_use(db, [m.file_id])
     db.commit()
 
 

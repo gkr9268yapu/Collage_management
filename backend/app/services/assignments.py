@@ -15,6 +15,15 @@ Dates and the late rule (this college)
 Changing things
 - Teacher: while the class's session is current. Admin: always.
 - An assignment with submissions can't be deleted or turned back into a draft.
+- Everything here is in the Change history (app/services/change_log.py), except handing in.
+
+Getting handed-in work back (Stage 11c)
+- What a student had handed in before is kept as an earlier version. Only the student sees it, and can put it
+  back as long as the answer can be changed.
+- The teacher can give work back, for example when the wrong file came. Then this one student can hand in again
+  while the session runs, also after the end date. The late days count from the new hand-in. A mark is taken away.
+  Until the student hands in again, the old work stays where it is.
+- Who removed a reply in a DQ can put it back. (What teachers and the admin removed is in the Change history.)
 
 Work sent outside the app (e.g. WhatsApp)
 - The teacher/admin can type a mark for a student who handed in nothing in the app. It is saved as
@@ -28,7 +37,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.access import OWN, SEE, correction, corrector, get_offering_for_user, refuse_if_locked
@@ -38,10 +47,12 @@ from app.core.levels import is_admin
 from app.models import (
     Assignment,
     AssignmentQuestion,
+    ChangeRow,
     ClassOffering,
     DiscussionReply,
     StoredFile,
     Submission,
+    SubmissionVersion,
     User,
 )
 from app.schemas.assignments import (
@@ -57,9 +68,11 @@ from app.schemas.assignments import (
     RosterRow,
     RulesOut,
     SubmissionOut,
+    VersionOut,
 )
 from app.services import rich_text, word_file
 from app.services.attendance import roster
+from app.services.files import note_use
 from app.services.settings import get_float, get_int
 
 ALLOWED_EXTENSIONS = {".pdf", ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx", ".txt",
@@ -173,6 +186,7 @@ def result_of(db: Session, a: Assignment, sub: Submission | None) -> Result:
         status=sub.status, submitted_at=sub.submitted_at, late_days=days, marks=marks,
         penalty_percent=percent, penalty_waived=sub.penalty_waived, waive_reason=sub.waive_reason,
         final_marks=final, feedback=sub.feedback, outside_app=sub.outside_app,
+        returned=sub.returned_at is not None, return_note=sub.return_note,
     )
 
 
@@ -180,6 +194,23 @@ def is_open(a: Assignment, offering: ClassOffering) -> bool:
     """Can students hand in now?"""
     return (a.published_at is not None and offering.academic_session.status == "current"
             and (a.end_at is None or now() <= a.end_at))
+
+
+def why_closed(a: Assignment, offering: ClassOffering, sub: Submission | None) -> tuple[int, str] | None:
+    """Why this student can't hand in, or change the answer `sub`, now. None = they can."""
+    moment = now()
+    if offering.academic_session.status != "current":
+        return status.HTTP_403_FORBIDDEN, "This session has finished"
+    if sub is not None and sub.returned_at is not None:
+        return None  # the teacher gave it back: open for this student, also after the end date
+    if a.end_at is not None and moment > a.end_at:
+        return status.HTTP_403_FORBIDDEN, "Submitting is closed (the end date has passed)"
+    if sub is not None:
+        if sub.marks is not None:
+            return status.HTTP_409_CONFLICT, "Your work is already marked; it can't be changed"
+        if a.due_at is not None and moment > a.due_at:
+            return status.HTTP_409_CONFLICT, "You can change your answer only until the due date"
+    return None
 
 
 # ---------- output ----------
@@ -193,7 +224,7 @@ def file_out(f: StoredFile) -> FileOut:
 
 def reply_out(r: DiscussionReply) -> ReplyOut:
     return ReplyOut(id=r.id, submission_id=r.submission_id, author=person(r.author), body=r.body,
-                    created_at=r.created_at)
+                    created_at=r.created_at, removed=r.deleted_at is not None)
 
 
 def _submissions(db: Session, a: Assignment) -> list[Submission]:
@@ -218,7 +249,10 @@ def assignment_out(db: Session, user: User, a: Assignment, offering: ClassOfferi
         now=now(), open=is_open(a, offering), penalty_per_day=get_float(db, "late_penalty_percent", 10),
     )
     if user.role == "student":
-        out.mine = result_of(db, a, _mine(db, a, user))
+        sub = _mine(db, a, user)
+        out.mine = result_of(db, a, sub)
+        if out.mine.returned:
+            out.open = why_closed(a, offering, sub) is None
     else:
         subs = _submissions(db, a)
         out.counts = Counts(
@@ -236,10 +270,18 @@ def submission_out(db: Session, user: User, sub: Submission, a: Assignment) -> S
         answer_format=json.loads(sub.answer_format) if sub.answer_format else None,
         files=[file_out(f) for f in sub.files], result=result_of(db, a, sub),
     )
+    if user.id == sub.student_id:
+        out.can_change = why_closed(a, db.get(ClassOffering, a.class_offering_id), sub) is None
+        out.versions = [
+            VersionOut(id=v.id, answer_text=v.answer_text, files=[file_out(f) for f in v.files],
+                       answer_format=json.loads(v.answer_format) if v.answer_format else None, submitted_at=v.submitted_at)
+            for v in db.scalars(select(SubmissionVersion).where(SubmissionVersion.submission_id == sub.id)
+                                .order_by(SubmissionVersion.id.desc()))]
     if user.role != "student" and sub.corrected_by:
         out.result.correction = correction(db, user, db.get(ClassOffering, a.class_offering_id), sub.corrected_by)
     if a.kind == "discussion":
-        out.replies = [reply_out(r) for r in sub.replies if r.deleted_at is None]
+        # my own reply that I removed is still shown to me, so that I can put it back
+        out.replies = [reply_out(r) for r in sub.replies if r.deleted_at is None or r.author_id == r.deleted_by == user.id]
         if user.role != "student":  # for marking the DQ: what this student wrote to classmates
             written = db.scalars(
                 select(DiscussionReply)
@@ -280,10 +322,11 @@ def _apply(db: Session, a: Assignment, body: AssignmentIn, offering: ClassOfferi
         end = due + timedelta(days=get_int(db, "late_days", 3))
     a.kind, a.week_no, a.title, a.description = body.kind, body.week_no, body.title, body.description
     a.max_marks, a.due_at, a.end_at = body.max_marks, due, end
-    if a.id is not None and a.questions:
-        a.questions.clear()  # remove the old questions first (question numbers must stay unique)
-        db.flush()
-    a.questions = [AssignmentQuestion(order_no=i + 1, question_text=q.strip()) for i, q in enumerate(body.questions)]
+    texts, there = [q.strip() for q in body.questions], list(a.questions)
+    for q, words in zip(there, texts, strict=False):  # the rows stay, so the history shows only what is different
+        q.question_text = words
+    a.questions = there[:len(texts)] + [
+        AssignmentQuestion(order_no=i + 1, question_text=texts[i]) for i in range(len(there), len(texts))]
 
 
 def create(db: Session, user: User, offering: ClassOffering, body: AssignmentIn) -> Assignment:
@@ -365,6 +408,7 @@ def grade(db: Session, user: User, sub: Submission, a: Assignment, offering: Cla
         setattr(sub, name, value)
     sub.corrected_by = corrector(db, user, offering)
     sub.waived_by = user.id if body.waive_penalty else None
+    sub.returned_at = sub.returned_by = sub.return_note = None  # marked: it does not wait for the student any more
     sub.status = "graded"
     sub.graded_by = user.id
     sub.graded_at = now()
@@ -402,7 +446,40 @@ def clear_outside_mark(db: Session, user: User, a: Assignment, offering: ClassOf
     db.commit()
 
 
+def give_back(db: Session, user: User, sub: Submission, a: Assignment, offering: ClassOffering, note: str | None) -> Submission:
+    """The student can hand in again, also after the end date. A mark is taken away (Change history can bring it back)."""
+    require_staff_can_change(user, offering)
+    if offering.academic_session.status != "current":
+        raise _error(status.HTTP_409_CONFLICT, "This session has finished, so the student can't hand in again")
+    if sub.outside_app:
+        raise _error(status.HTTP_409_CONFLICT, "This student handed in nothing here, so there is nothing to give back")
+    if sub.returned_at is not None:
+        raise _error(status.HTTP_409_CONFLICT, "This work was already given back")
+    refuse_if_locked(db, user, offering, sub.corrected_by, f"the mark of {sub.student.full_name}")
+    sub.marks = sub.feedback = sub.waive_reason = sub.waived_by = sub.graded_by = sub.graded_at = sub.corrected_by = None
+    sub.penalty_waived = False
+    sub.status = "late" if late_days(a, sub.submitted_at) > 0 else "submitted"
+    sub.returned_at, sub.returned_by, sub.return_note = now(), user.id, (note or "").strip() or None
+    db.commit()
+    return sub
+
+
 # ---------- students: hand in ----------
+def _keep_version(db: Session, sub: Submission) -> None:
+    """What is handed in now becomes an earlier version. (Changes up to now, like a mark, belong to that version.)"""
+    db.add(SubmissionVersion(
+        submission_id=sub.id, answer_text=sub.answer_text, answer_format=sub.answer_format, submitted_at=sub.submitted_at,
+        files=list(sub.files), last_change_id=db.scalar(select(func.max(ChangeRow.change_id)).where(
+            ChangeRow.table_name == "submissions", ChangeRow.row_key == str(sub.id)))))
+
+
+def _put_answer(sub: Submission, a: Assignment, text: str | None, formatted: str | None, files: list[StoredFile]) -> None:
+    sub.answer_text, sub.answer_format, sub.files = text, formatted, files
+    sub.submitted_at = now()
+    sub.status = "late" if late_days(a, sub.submitted_at) > 0 else "submitted"
+    sub.returned_at = sub.returned_by = sub.return_note = None
+
+
 def save_file(user: User, upload: UploadFile, limit: int | None = None) -> StoredFile:
     settings = get_settings()
     limit = limit or settings.max_upload_bytes
@@ -449,17 +526,9 @@ def read_word_file(upload: UploadFile) -> list[dict]:
 
 def hand_in(db: Session, student: User, a: Assignment, offering: ClassOffering, answer_text: str | None,
             uploads: list[UploadFile], keep_file_ids: list[int], answer_format: str | None = None) -> Submission:
-    if offering.academic_session.status != "current":
-        raise _error(status.HTTP_403_FORBIDDEN, "This session has finished")
-    moment = now()
-    if a.end_at is not None and moment > a.end_at:
-        raise _error(status.HTTP_403_FORBIDDEN, "Submitting is closed (the end date has passed)")
     sub = _mine(db, a, student)
-    if sub is not None:
-        if sub.marks is not None:
-            raise _error(status.HTTP_409_CONFLICT, "Your work is already marked; it can't be changed")
-        if a.due_at is not None and moment > a.due_at:
-            raise _error(status.HTTP_409_CONFLICT, "You can change your answer only until the due date")
+    if why := why_closed(a, offering, sub):
+        raise _error(*why)
 
     text, formatted = (answer_text or "").strip() or None, None
     if answer_format:
@@ -479,14 +548,33 @@ def hand_in(db: Session, student: User, a: Assignment, offering: ClassOffering, 
         raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, "The answer is too long (50 000 characters at most)")
 
     new_files = [save_file(student, u) for u in uploads]
+    before = list(sub.files) if sub else []
     if sub is None:
         sub = Submission(assignment_id=a.id, student_id=student.id)
         db.add(sub)
-    sub.answer_text = text
-    sub.answer_format = formatted
-    sub.submitted_at = moment
-    sub.status = "late" if late_days(a, moment) > 0 else "submitted"
-    sub.files = kept + new_files
+    elif new_files or len(kept) < len(before) or (text, formatted) != (sub.answer_text, sub.answer_format):
+        _keep_version(db, sub)
+    _put_answer(sub, a, text, formatted, kept + new_files)
+    note_use(db, [f.id for f in before])
+    db.commit()
+    db.refresh(sub)
+    return sub
+
+
+def put_version_back(db: Session, student: User, a: Assignment, offering: ClassOffering, version_id: int) -> Submission:
+    """The earlier version is handed in now, and what was handed in becomes an earlier version."""
+    sub = _mine(db, a, student)
+    version = db.get(SubmissionVersion, version_id)
+    if sub is None or version is None or version.submission_id != sub.id:
+        raise _error(status.HTTP_404_NOT_FOUND, "This version is not there any more")
+    if why := why_closed(a, offering, sub):
+        raise _error(*why)
+    files = list(version.files)
+    changed = [f.id for f in [*sub.files, *files]]
+    _keep_version(db, sub)
+    _put_answer(sub, a, version.answer_text, version.answer_format, files)
+    db.delete(version)
+    note_use(db, changed)
     db.commit()
     db.refresh(sub)
     return sub
@@ -536,8 +624,27 @@ def delete_reply(db: Session, user: User, reply_id: int) -> None:
         if user.role == "student":
             raise _error(status.HTTP_403_FORBIDDEN, "You can only remove your own replies")
         require_staff_can_change(user, offering)
-    reply.deleted_at = now()
+    reply.deleted_at, reply.deleted_by = now(), user.id
     db.commit()
+
+
+def put_reply_back(db: Session, user: User, reply_id: int) -> DiscussionReply:
+    """Only by the person who removed it."""
+    reply = db.get(DiscussionReply, reply_id)
+    if reply is None:
+        raise _error(status.HTTP_404_NOT_FOUND, "Reply not found")
+    a, offering = get_assignment(db, user, db.get(Submission, reply.submission_id).assignment_id)  # 403 if not your class
+    if reply.deleted_at is None:
+        return reply
+    if reply.deleted_by != user.id:
+        raise _error(status.HTTP_403_FORBIDDEN, "Only the person who removed this reply can put it back")
+    if user.role != "student":
+        require_staff_can_change(user, offering)
+    elif not is_open(a, offering):
+        raise _error(status.HTTP_403_FORBIDDEN, "This DQ is closed")
+    reply.deleted_at = reply.deleted_by = None
+    db.commit()
+    return reply
 
 
 # ---------- downloading a file ----------

@@ -45,7 +45,7 @@ function Resources({ o }: { o: OfferingOut }) {
   const save = useSave((v: { id: number; json: unknown }) => api(`/resources/${v.id}`, { method: 'PUT', json: v.json }), { again: [path], done: 'Saved', quiet: true })
   const remove = useSave((r: ResourceOut) => api(`/resources/${r.id}`, { method: 'DELETE' }), { again: [path], done: 'Removed' })
   async function ask(r: ResourceOut) {
-    if (await confirm({ title: `Remove ${r.title}?`, text: 'The students of this class can no longer open it. If you added it to other sections too, it stays there. This can’t be undone.', yes: 'Remove', danger: true })) remove.mutate(r)
+    if (await confirm({ title: `Remove ${r.title}?`, text: 'The students of this class can no longer open it. If you added it to other sections too, it stays there. You can get it back in the change history of the class.', yes: 'Remove', danger: true })) remove.mutate(r)
   }
   return (
     <Load q={q}>

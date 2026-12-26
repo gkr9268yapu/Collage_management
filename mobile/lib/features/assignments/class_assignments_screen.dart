@@ -106,7 +106,18 @@ class ClassAssignmentsScreen extends ConsumerWidget {
     final offering = info.value;
     final canAdd = staff && offering != null && (role == Role.admin || offering.sessionStatus == SessionStatus.current);
     return Scaffold(
-      appBar: AppBar(title: Text(offering?.title ?? 'Assignments')),
+      appBar: AppBar(
+        title: Text(offering?.title ?? 'Assignments'),
+        actions: [
+          if (staff)
+            IconButton(
+              key: const Key('work_changes'),
+              tooltip: 'Change history',
+              icon: const Icon(Icons.history_rounded),
+              onPressed: () => context.push('/attendance/class/$offeringId/changes'),
+            ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(classAssignmentsProvider(offeringId).future),
         child: AsyncView(
@@ -221,7 +232,7 @@ class _ItemTile extends StatelessWidget {
         ? (a.published
               ? StatusChip('${c?.submitted ?? 0}/${c?.students ?? 0} in', Colors.blue.shade700)
               : StatusChip('Draft', Colors.grey.shade700))
-        : StatusChip.of(mine?.status ?? WorkStatus.missing);
+        : StatusChip.of(mine ?? const Result(status: WorkStatus.missing));
     final lines = [
       ...dateLines(a).take(1),
       if (staff && c != null && c.toMark > 0) '${c.toMark} to mark',

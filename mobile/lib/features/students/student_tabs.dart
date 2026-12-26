@@ -191,7 +191,7 @@ class _SubjectsTabState extends State<SubjectsTab> {
                 if (w.result.outsideApp) 'outside the app',
               ].join(' · '),
             ),
-            trailing: StatusChip.of(w.result.status),
+            trailing: StatusChip.of(w.result),
             onTap: w.submissionId != null && !w.result.outsideApp
                 ? () => context.push('/submissions/${w.submissionId}')
                 : () => context.push('/assignments/${w.assignmentId}'),

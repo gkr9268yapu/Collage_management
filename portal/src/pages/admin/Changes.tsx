@@ -18,7 +18,7 @@ const OFFICE: Kinds = {
   access: 'Access', people: 'People', programs: 'Programs, subjects, sections', sessions: 'Sessions and holidays', classes: 'Classes and teachers',
   enrollments: 'Students in classes', grades: 'Mark parts and letters', settings: 'Settings',
 }
-const CLASSES: Kinds = { attendance: 'Attendance', marks: 'Marks' }
+const CLASSES: Kinds = { attendance: 'Attendance', marks: 'Marks', work: 'Assignments and DQs', resources: 'Resources' }
 const DONE = { added: 'Added', changed: 'Changed', deleted: 'Deleted' }
 
 /** All changes this person may see, or with a class in the address only the work in that class. */
@@ -57,8 +57,8 @@ export default function ChangesPage() {
     <div className={open ? 'with-panel open' : 'with-panel'}>
       <div>
         <PageHead crumb={o.data && <ClassCrumb o={o.data} />} title="Change history"
-          sub={`${offering ? 'The attendance and marks of this class.' : founder ? 'Every change in the college.' : both ? 'What the admins changed, and the attendance and marks of all classes.' : 'What your level changed.'} Click a change to see it, or to revert it.`} />
-        {both && <TabButtons value={area as 'office' | 'classes'} onChange={(v) => { setKind(''); setPage(0); setParams(v === 'classes' ? { area: v } : {}, { replace: true }) }} items={[['office', 'Office'], ['classes', 'Attendance and marks']]} />}
+          sub={`${offering ? 'Attendance, marks, assignments and resources of this class.' : founder ? 'Every change in the college.' : both ? 'What the admins changed, and the work in all classes.' : 'What your level changed.'} Click a change to see it, or to revert it.`} />
+        {both && <TabButtons value={area as 'office' | 'classes'} onChange={(v) => { setKind(''); setPage(0); setParams(v === 'classes' ? { area: v } : {}, { replace: true }) }} items={[['office', 'Office'], ['classes', 'Classes']]} />}
         <div className="filters">
           <SearchBox value={find} onChange={filter(setFind)} placeholder="Person or thing" />
           <Filter label="Kind" value={kind} onChange={(e) => filter(setKind)(e.target.value)}>

@@ -7,6 +7,7 @@
 - Who sees a photo: the person, admins, and anyone who shares a class with them (the same classes the
   app already shows: chat, lists, My teachers). Admins' photos: anyone logged in (they post in any chat).
 - The admin can remove anyone's photo.
+- An old photo is kept for a while, so that Change history can bring it back (services/files.py).
 """
 import io
 import uuid
@@ -21,6 +22,7 @@ from app.core.access import SEE, visible_offerings_stmt
 from app.core.levels import is_admin
 from app.core.config import get_settings
 from app.models import ClassOffering, Enrollment, StoredFile, TeacherAssignment, User
+from app.services.files import note_use
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 MAX_PIXELS = 40_000_000  # a 40-megapixel picture is plenty; bigger = probably a trick file
@@ -74,16 +76,6 @@ def _square_jpeg(data: bytes) -> bytes:
         raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, "This is not a JPG or PNG photo") from None
 
 
-def _remove_file(db: Session, file_id: int | None) -> None:
-    f = db.get(StoredFile, file_id) if file_id else None
-    if f is None:
-        return
-    path = get_settings().upload_dir / f.storage_path
-    db.delete(f)
-    db.flush()
-    path.unlink(missing_ok=True)
-
-
 def set_photo(db: Session, user: User, upload: UploadFile) -> None:
     data = upload.file.read(MAX_PHOTO_BYTES + 1)
     if len(data) > MAX_PHOTO_BYTES:
@@ -102,8 +94,7 @@ def set_photo(db: Session, user: User, upload: UploadFile) -> None:
         db.flush()
         old = user.avatar_file_id
         user.avatar_file_id = f.id
-        db.flush()
-        _remove_file(db, old)
+        note_use(db, [old])
         db.commit()
     except Exception:
         db.rollback()
@@ -114,8 +105,7 @@ def set_photo(db: Session, user: User, upload: UploadFile) -> None:
 def remove_photo(db: Session, user: User) -> None:
     old = user.avatar_file_id
     user.avatar_file_id = None
-    db.flush()
-    _remove_file(db, old)
+    note_use(db, [old])
     db.commit()
 
 

@@ -6,13 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.core.levels import LEVELS
 from app.core.student_fields import DETAILS, LONG_LABELS
-from app.models import ChangeRow
-from app.services.change_log import NAMED, NOISE, PUBLISHED, Row, read
+from app.models import ChangeRow, StoredFile
+from app.services.change_log import BY_NAME, NOISE, PUBLISHED, Row, read
 
 KINDS = {"access": "Access", "people": "People", "programs": "Programs, subjects and sections",
          "sessions": "Sessions and holidays", "classes": "Classes and their teachers",
          "enrollments": "Students in classes", "grades": "Mark parts and letter grades", "settings": "Settings",
-         "attendance": "Attendance", "marks": "Marks"}
+         "attendance": "Attendance", "marks": "Marks", "work": "Assignments and DQs", "resources": "Resources"}
 TICKS = {"see_reports": "See reports and charts", "see_students": "See student records", "see_employees": "See employees",
          "see_salaries": "See salaries", "see_ratings": "See teacher ratings", "decide_leave": "Decide leave",
          "decide_section": "Decide section shifts", "decide_salaries": "Decide salaries",
@@ -24,7 +24,7 @@ SETTINGS = {  # the same words as on the page Settings
     "assignments_per_week": "Assignments in a usual week", "dq_per_week_min": "DQs in a usual week, at least",
     "dq_per_week_max": "DQs in a usual week, at most", "weeks_per_session": "Weeks in a new session",
     "session_days": "Days a login is remembered", "temp_password_days": "Days a temporary password works",
-    "requests_answered_by": "Who answers the requests",
+    "requests_answered_by": "Who answers the requests", "keep_deleted_days": "Days a deleted file is kept",
 }
 WHAT = {
     "programs": "Program", "subjects": "Subject", "sections": "Section", "academic_sessions": "Session",
@@ -33,7 +33,8 @@ WHAT = {
     "class_offerings": "Class", "teacher_assignments": "Teacher of a class", "enrollments": "Student in a class",
     "grade_components": "Mark part", "grade_scale": "Letter grade", "settings": "Setting",
     "attendance_sheets": "Attendance of a day", "attendance_records": "Attendance", "component_marks": "Mark",
-    "submissions": "Marked work",
+    "submissions": "Handed-in work", "assignments": "Assignment or DQ", "assignment_questions": "Question",
+    "resources": "Resource", "discussion_replies": "Reply in a DQ",
 }
 FIELDS = {
     "code": "Code", "name": "Name", "total_credits": "Credits for the degree", "credits": "Credits", "is_active": "In use",
@@ -47,16 +48,21 @@ FIELDS = {
     "may_move": "Move classes and choose substitutes", "type": "Filled from", "max_marks": "Full marks",
     "letter": "Letter", "min_percent": "From %", "points": "Points", "description": "Description", "setting_value": "Value",
     "sheet_date": "Date", "marks": "Mark", "feedback": "Feedback", "penalty_waived": "Late penalty removed",
-    "waive_reason": "Why it was removed",
+    "waive_reason": "Why it was removed", "avatar_file_id": "Photo", "kind": "Kind", "week_no": "Week",
+    "due_at": "Due date", "end_at": "Closes", "published_at": "Students see it", "question_text": "Question",
+    "url": "Web address", "file_id": "File", "body": "Reply", "deleted_at": "Removed",
+    "returned_at": "Given back to the student", "return_note": "Message to the student",
     **LONG_LABELS,  # the details of a student
 }
 HIDDEN = {("submissions", "status"), ("submissions", "student_id"), ("component_marks", "student_id"),
-          ("component_marks", "class_offering_id"), ("attendance_records", "student_id")}  # the label says it already
+          ("component_marks", "class_offering_id"), ("attendance_records", "student_id"),
+          ("assignments", "class_offering_id"), ("resources", "class_offering_id")}  # the label says it already
 ATTENDANCE = {"P": "Present", "LP": "Late", "A": "Absent"}
 REFERS = {"program_id": "programs", "section_id": "sections", "subject_id": "subjects",
           "academic_session_id": "academic_sessions", "class_offering_id": "class_offerings",
           "teacher_id": "users", "student_id": "users", "sheet_id": "attendance_sheets",
-          "component_id": "grade_components", "assignment_id": "assignments"}
+          "component_id": "grade_components", "assignment_id": "assignments",
+          "submission_id": "submissions", "author_id": "users"}
 DATE_DETAILS = [k for k, d in DETAILS.items() if d.kind == "date"]
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 PROFILES = ("student_profiles", "teacher_profiles")
@@ -100,7 +106,7 @@ class Names:
         if not keys or "," in next(iter(keys)):
             return
         kind = int if table != "settings" else str
-        for key, values in read(self.db, NAMED[table], [(kind(k),) for k in keys]).items():
+        for key, values in read(self.db, BY_NAME[table], [(kind(k),) for k in keys]).items():
             self._seen[(table, str(key[0]))] = values
 
     def find(self, table: str, key) -> dict | None:
@@ -131,7 +137,7 @@ class Names:
             return f"{subject['name']}, {self.name('sections', v['section_id'])}, {self.name('academic_sessions', v['academic_session_id'])}"
         if table == "attendance_sheets":
             return day_text(date.fromisoformat(v["sheet_date"]))
-        if table == "assignments":
+        if table in ("assignments", "resources"):
             return v["title"]
         return v["code"] if table == "programs" else v["name"]
 
@@ -152,7 +158,7 @@ class Names:
         if r.table == "settings":
             return SETTINGS.get(r.key, r.key)
         if r.table in ("teacher_assignments", "enrollments", "session_holidays", "grade_components", "grade_scale",
-                       "attendance_records", "component_marks", "submissions") and r.op == "changed":
+                       "attendance_records", "component_marks", "submissions", "assignment_questions", "discussion_replies") and r.op == "changed":
             v = self.find(r.table, r.key) or v
         if r.table in ("teacher_assignments", "enrollments"):
             return self.name("users", v.get("teacher_id") or v.get("student_id"))
@@ -162,6 +168,11 @@ class Names:
             return f"{self.name('users', v['student_id'])}, {self.name('grade_components', v['component_id'])}"
         if r.table == "submissions":
             return f"{self.name('users', v['student_id'])}, {self.name('assignments', v['assignment_id'])}"
+        if r.table == "assignment_questions":
+            return f"{self.name('assignments', v['assignment_id'])}, question {v['order_no']}"
+        if r.table == "discussion_replies":
+            words = " ".join(v["body"].split())
+            return f"{self.name('users', v['author_id'])}: “{words[:80] + '…' if len(words) > 80 else words}”"
         if r.table == "session_holidays":
             return f"{day_text(date.fromisoformat(v['holiday_date']))}, {v['name']}"
         if r.table == "grade_scale":
@@ -170,8 +181,19 @@ class Names:
 
     def value(self, column: str, value) -> str:
         """One value for the page."""
+        if column == "published_at":
+            return "No" if value is None else "Yes"
         if value is None or value == "":
             return "–"
+        if column == "file_id":
+            return self.db.connection().scalar(select(StoredFile.__table__.c.original_name).where(
+                StoredFile.__table__.c.id == value)) or "A file that is not kept any more"
+        if column == "avatar_file_id":
+            return "A photo"
+        if column in ("due_at", "end_at"):
+            return when_text(datetime.fromisoformat(value))
+        if column == "kind":
+            return "DQ" if value == "discussion" else "Assignment"
         if column in REFERS:
             return self.name(REFERS[column], value)
         if isinstance(value, bool):
@@ -182,7 +204,7 @@ class Names:
             return ATTENDANCE[value]
         if column in ("start_date", "end_date", "holiday_date", "sheet_date", *DATE_DETAILS):
             return day_text(date.fromisoformat(value))
-        if column == "grades_published_at":
+        if column in ("grades_published_at", "returned_at", "deleted_at"):
             return "Yes"
         if column == "setting_value" and value in ("both", "management"):
             return "The founder and management" if value == "both" else "Only management"
@@ -194,22 +216,24 @@ class Names:
 _DONE = {"added": "Added", "changed": "Changed", "deleted": "Deleted"}
 
 
-def class_of(names: Names, rows: list[Row]) -> int | None:
-    """The class, if all of this is the work of one class: attendance, marks, its own mark parts, publishing grades.
-    None = the work of the office."""
-    found = set()
+def by_class(names: Names, rows: list[Row]) -> dict[int | None, list[Row]]:
+    """The rows of each class, if all of this is work in classes: attendance, marks, its own mark parts, publishing
+    grades, assignments, resources, replies. {None: all rows} = the work of the office."""
+    found: dict[int | None, list[Row]] = {}
     for r in rows:
         v = (names.find(r.table, r.key) if r.op == "changed" else r.all) or {}
         if r.table == "attendance_records":
             v = names.find("attendance_sheets", v["sheet_id"])
-        elif r.table == "submissions":
+        elif r.table in ("submissions", "assignment_questions"):
             v = names.find("assignments", v["assignment_id"])
+        elif r.table == "discussion_replies":
+            v = names.find("assignments", names.find("submissions", v["submission_id"])["assignment_id"])
         elif r.table == "class_offerings" and r.op == "changed" and set(r.new) <= PUBLISHED:
             v = {"class_offering_id": int(r.key)}
-        elif r.table not in ("attendance_sheets", "component_marks", "grade_components"):
-            return None
-        found.add(v["class_offering_id"])
-    return found.pop() if len(found) == 1 else None
+        elif r.table not in ("attendance_sheets", "component_marks", "grade_components", "assignments", "resources"):
+            return {None: rows}
+        found.setdefault(v["class_offering_id"], []).append(r)
+    return {None: rows} if None in found else found
 
 
 def _class_title(names: Names, by: dict[str, list[Row]], class_id: int) -> tuple[str, str]:
@@ -228,6 +252,18 @@ def _class_title(names: Names, by: dict[str, list[Row]], class_id: int) -> tuple
         return "attendance", f"Changed the attendance of {who(rows)} on {names.name('attendance_sheets', sheet)}: {where}"
     if "grade_components" in by:
         return "marks", f"Changed the extra mark parts of {where}"
+    if "assignments" in by or "assignment_questions" in by:
+        return "work", f"{_work(names, by)}: {where}"
+    if "resources" in by:
+        rows = by["resources"]
+        what = f"the resource {names.row(rows[0])}" if len(rows) == 1 else many(len(rows), "resource")
+        return "resources", f"{_DONE[rows[0].op]} {what}: {where}"
+    if "discussion_replies" in by:
+        r = by["discussion_replies"][0]
+        v = names.find(r.table, r.key)
+        dq = names.name("assignments", names.find("submissions", v["submission_id"])["assignment_id"])
+        done = "Removed" if r.new.get("deleted_at") else "Put back"
+        return "work", f"{done} a reply of {names.name('users', v['author_id'])} in {dq}: {where}"
     if "class_offerings" in by:
         done = by["class_offerings"][0].new.get("grades_published_at")
         return "marks", f"{'Published' if done else 'Took back'} the grades of {where}"
@@ -236,7 +272,23 @@ def _class_title(names: Names, by: dict[str, list[Row]], class_id: int) -> tuple
            "deleted" if r.op == "changed" and "marks" in r.new and r.new["marks"] is None else r.op for r in rows}
     done = {"added": "Gave marks to", "deleted": "Removed the marks of"}.get(next(iter(ops)) if len(ops) == 1 else "", "Changed the marks of")
     for_what = names.row(rows[0]).split("), ", 1)[-1]
+    if all(r.op == "changed" and r.new.get("returned_at") for r in rows):
+        return "work", f"Gave back the work of {who(rows)} for {for_what}: {where}"
     return "marks", f"{done} {who(rows)} for {for_what}: {where}"
+
+
+def _work(names: Names, by: dict[str, list[Row]]) -> str:
+    r = by.get("assignments", [None])[0]
+    if r is None:
+        q = by["assignment_questions"][0]
+        v = names.find(q.table, q.key) if q.op == "changed" else q.all
+        return f"Changed the questions of {names.name('assignments', v['assignment_id'])}"
+    v = names.find(r.table, r.key) if r.op == "changed" else r.all
+    done = _DONE[r.op]
+    if r.op == "changed" and set(r.new) == {"published_at"} and "assignment_questions" not in by:
+        done = "Published" if r.new["published_at"] else "Hid"
+    kind = "DQ" if v["kind"] == "discussion" else "assignment"
+    return f"{done} {v['title']}" if v["title"].lower().startswith(kind.lower()) else f"{done} the {kind} {v['title']}"
 
 
 def title_of(names: Names, rows: list[Row], class_id: int | None) -> tuple[str, str]:
@@ -295,6 +347,8 @@ def _people(names: Names, by: dict[str, list[Row]]) -> tuple[str, str] | None:
     if new_or_gone:
         return "people", f"{_DONE[new_or_gone[0].op]} {who}"
     whom = names.name("users", ids[0]) if len(ids) == 1 else who
+    if all(set(r.new) == {"avatar_file_id"} for r in accounts) and accounts and not any(t in by for t in PROFILES):
+        return "people", f"{'Changed' if accounts[0].new['avatar_file_id'] else 'Removed'} the photo of {whom}"
     if all(set(r.new) == {"is_active"} for r in accounts) and accounts and not any(t in by for t in PROFILES):
         return "people", f"Turned {'on' if accounts[0].new['is_active'] else 'off'} the login of {whom}"
     return "people", f"Changed the details of {whom}"
@@ -334,6 +388,8 @@ def fields_of(names: Names, r: Row) -> list[tuple[str, str | None, str | None]]:
         new = names.value(column, r.new[column]) if r.new is not None else None
         if r.op != "changed" and (old or new) == "–":
             continue
+        if column == "avatar_file_id" and old == new:
+            old, new = "The old photo", "A new photo"
         out.append((label, old, new))
     return out
 

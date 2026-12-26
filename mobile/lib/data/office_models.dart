@@ -105,7 +105,12 @@ class AccessPage {
 
 // ---------- Change history ----------
 /// The work in classes: of the teachers, and of who corrects it.
-const classChangeKinds = {'attendance': 'Attendance', 'marks': 'Marks'};
+const classChangeKinds = {
+  'attendance': 'Attendance',
+  'marks': 'Marks',
+  'work': 'Assignments and DQs',
+  'resources': 'Resources',
+};
 
 /// The kinds of changes of the office, in the order of the filter.
 const changeKinds = {

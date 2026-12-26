@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/assignment_models.dart';
 import '../admin/admin_common.dart';
+import '../../data/admin_models.dart' show SessionStatus;
+import '../attendance/attendance_providers.dart' show classInfoProvider;
 import '../office/office_common.dart' show NoteBox;
 import '../rich_text/rich_answer.dart';
 import 'assignment_providers.dart';
@@ -71,6 +73,23 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
     Navigator.of(context).pop();
   }
 
+  /// The student may hand in again; a mark is taken away.
+  Future<void> _giveBack(Submission s, Assignment a) async {
+    final note = await showDialog<String>(context: context, builder: (_) => _GiveBackDialog(s));
+    if (note == null || !mounted) return;
+    setState(() => _saving = true);
+    final done = await attempt(
+      context,
+      () => ref.read(assignmentRepositoryProvider).giveBack(s.id, note.trim().isEmpty ? null : note.trim()),
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (done == null) return;
+    refreshAssignment(ref, a);
+    showMessage(context, 'Given back to ${s.student.fullName}');
+    Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final value = ref.watch(submissionProvider(widget.submissionId));
@@ -100,6 +119,7 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
     final given = double.tryParse(_marks.text.trim());
     final finalMarks = given == null ? null : finalAfterPenalty(given, r.lateDays, a.penaltyPerDay, waived: _waive);
     final text = Theme.of(context).textTheme;
+    final running = ref.watch(classInfoProvider(a.offeringId)).value?.sessionStatus == SessionStatus.current;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -142,6 +162,13 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
           ),
         ],
         const SizedBox(height: 8),
+        if (r.returned) ...[
+          NoteBox(key: const Key('given_back'), [
+            'You gave this work back. It stays here until ${s.student.fullName} hands in again.'
+                '${r.returnNote == null ? '' : '\n\n${r.returnNote}'}',
+          ]),
+          const SizedBox(height: 12),
+        ],
         if (r.correction != null) ...[
           NoteBox([r.correction!.text]),
           const SizedBox(height: 12),
@@ -200,7 +227,73 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
           onPressed: _saving || locked ? null : () => _save(s, a),
           child: const Text('Save marks'),
         ),
+        if (running && !locked && !r.returned && !r.outsideApp) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const Key('give_back'),
+            icon: const Icon(Icons.reply),
+            label: const Text('Give back to the student'),
+            onPressed: _saving ? null : () => _giveBack(s, a),
+          ),
+        ],
       ],
     );
   }
+}
+
+/// Asks before giving work back, with an optional message for the student. Answers with the message.
+class _GiveBackDialog extends StatefulWidget {
+  const _GiveBackDialog(this.s);
+  final Submission s;
+  @override
+  State<_GiveBackDialog> createState() => _GiveBackDialogState();
+}
+
+class _GiveBackDialogState extends State<_GiveBackDialog> {
+  final _note = TextEditingController();
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Give the work back?'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${widget.s.student.fullName} can then hand in again, also after the closing time.'
+            '${widget.s.result.isMarked ? ' The mark and the feedback are taken away.' : ''}'
+            ' You can revert this in the change history of the class.',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('give_back_note'),
+            controller: _note,
+            minLines: 2,
+            maxLines: 5,
+            maxLength: 500,
+            decoration: const InputDecoration(
+              labelText: 'Message (optional)',
+              hintText: 'For example: this is the wrong file',
+              alignLabelWithHint: true,
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      FilledButton(
+        key: const Key('give_back_yes'),
+        onPressed: () => Navigator.pop(context, _note.text),
+        child: const Text('Give back'),
+      ),
+    ],
+  );
 }

@@ -123,7 +123,7 @@ export interface ChangeOut {
   made_at: string
   actor_name: string
   level: string
-  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks'
+  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources'
   offering_id: number | null
   title: string
   reason: string | null
@@ -278,6 +278,9 @@ export interface FileOut {
   name: string
   mime_type: string
   size_bytes: number
+}
+export interface GiveBackIn {
+  note?: string | null
 }
 export interface Grade {
   total: number
@@ -667,6 +670,7 @@ export interface ReplyOut {
   author: PersonOut
   body: string
   created_at: string
+  removed: boolean
 }
 export interface ResourceEdit {
   title: string
@@ -701,6 +705,8 @@ export interface Result {
   feedback: string | null
   outside_app: boolean
   correction: Correction | null
+  returned: boolean
+  return_note: string | null
 }
 export interface RevertIn {
   reason: string
@@ -1002,6 +1008,8 @@ export interface SubmissionOut {
   result: Result
   replies: ReplyOut[]
   replies_written: ReplyOut[]
+  can_change: boolean
+  versions: VersionOut[]
 }
 export interface SummaryOut {
   offering_id: number
@@ -1111,6 +1119,13 @@ export interface UserBrief {
   login_id: string
   full_name: string
   photo_id: number | null
+}
+export interface VersionOut {
+  id: number
+  answer_text: string | null
+  answer_format: Record<string, unknown>[] | null
+  files: FileOut[]
+  submitted_at: string
 }
 export interface VoteIn {
   option_ids: number[]

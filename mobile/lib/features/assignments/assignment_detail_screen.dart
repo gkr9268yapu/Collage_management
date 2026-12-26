@@ -6,6 +6,7 @@ import '../students/student_detail_screen.dart' show openStudent;
 import '../../data/assignment_models.dart';
 import '../../data/models.dart';
 import '../admin/admin_common.dart';
+import '../office/office_common.dart' show NoteBox;
 import '../rich_text/rich_answer.dart';
 import 'assignment_providers.dart';
 import 'assignment_widgets.dart';
@@ -91,7 +92,7 @@ class _StaffMenu extends ConsumerWidget {
         if (!await confirm(
           context,
           title: 'Delete "${a.title}"?',
-          message: 'This cannot be undone.',
+          message: 'You can get it back in the change history of the class.',
           yes: 'Delete',
           danger: true,
         )) {
@@ -184,7 +185,7 @@ class _StaffPart extends ConsumerWidget {
                         if (r.result.correction != null) 'set by ${r.result.correction!.by}',
                       ].join(' · '),
                     ),
-                    trailing: StatusChip.of(r.result.status),
+                    trailing: StatusChip.of(r.result),
                     onTap: r.submissionId != null && !r.result.outsideApp
                         ? () => context.push('/submissions/${r.submissionId}')
                         : r.result.correction?.locked ?? false
@@ -213,15 +214,20 @@ class _StudentPart extends ConsumerWidget {
       onRetry: () => ref.invalidate(mySubmissionProvider(a.id)),
       data: (sub) {
         final r = sub?.result ?? a.mine ?? const Result(status: WorkStatus.missing);
-        final pastDue = a.dueAt != null && a.serverNow.isAfter(a.dueAt!);
-        final canHandIn = a.open && !r.isMarked && (sub == null || !pastDue);
+        final canHandIn = sub?.canChange ?? a.open;
         final late = a.lateDaysNow;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (r.returned) ...[
+              NoteBox(key: const Key('given_back'), [
+                'Your teacher gave this work back. Hand in again.${r.returnNote == null ? '' : '\n\n${r.returnNote}'}',
+              ], warning: true),
+              const SizedBox(height: 12),
+            ],
             Section(
               title: 'My work',
-              trailing: StatusChip.of(r.status, key: const Key('my_status')),
+              trailing: StatusChip.of(r, key: const Key('my_status')),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -255,7 +261,7 @@ class _StudentPart extends ConsumerWidget {
               ),
             ),
             if (canHandIn) ...[
-              if (sub == null && late > 0)
+              if ((sub == null || r.returned) && late > 0)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
@@ -268,7 +274,15 @@ class _StudentPart extends ConsumerWidget {
               FilledButton.icon(
                 key: const Key('hand_in'),
                 icon: Icon(sub == null ? Icons.upload : Icons.edit),
-                label: Text(sub == null ? (a.isDq ? 'Post my answer' : 'Hand in') : 'Change my answer'),
+                label: Text(
+                  r.returned
+                      ? 'Hand in again'
+                      : sub != null
+                      ? 'Change my answer'
+                      : a.isDq
+                      ? 'Post my answer'
+                      : 'Hand in',
+                ),
                 onPressed: () => context.push('/assignments/${a.id}/hand-in'),
               ),
             ] else if (sub == null)
@@ -283,11 +297,74 @@ class _StudentPart extends ConsumerWidget {
                   onPressed: () => context.push('/assignments/${a.id}/discussion'),
                 ),
               ),
+            if (sub != null && sub.versions.isNotEmpty) ...[const SizedBox(height: 16), _Versions(a, sub)],
           ],
         );
       },
     );
   }
+}
+
+/// What I handed in before. Only I see it; one of them can take the place of my present answer.
+class _Versions extends ConsumerWidget {
+  const _Versions(this.a, this.sub);
+  final Assignment a;
+  final Submission sub;
+
+  Future<void> _putBack(BuildContext context, WidgetRef ref, Version v) async {
+    final late = a.lateDaysNow;
+    final yes = await confirm(
+      context,
+      title: 'Put this version back?',
+      message:
+          'It is handed in now, and your present answer moves to the earlier versions.'
+          '${late > 0 ? ' This is $late day${late == 1 ? '' : 's'} late: ${marksText((late * a.penaltyPerDay).clamp(0, 100).toDouble())}% of the marks you get will be cut.' : ''}',
+      yes: 'Put back',
+    );
+    if (!yes || !context.mounted) return;
+    final done = await attempt(context, () => ref.read(assignmentRepositoryProvider).putVersionBack(a.id, v.id));
+    if (done == null || !context.mounted) return;
+    refreshAssignment(ref, a);
+    showMessage(context, 'This is your answer again');
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Section(
+    title: 'Earlier versions',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Only you see these.'),
+        for (final v in sub.versions)
+          ExpansionTile(
+            key: Key('version_${v.id}'),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 12),
+            expandedAlignment: Alignment.topLeft,
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            shape: const Border(),
+            title: Text('Handed in ${niceDateTime(v.submittedAt)}'),
+            children: [
+              if ((v.answerText ?? '').isEmpty)
+                const Text('No written answer, only files.')
+              else
+                AnswerText(text: v.answerText!, pieces: v.answerFormat),
+              FileList(v.files),
+              if (sub.canChange)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: OutlinedButton.icon(
+                    key: Key('put_back_${v.id}'),
+                    icon: const Icon(Icons.undo),
+                    label: const Text('Put this version back'),
+                    onPressed: () => _putBack(context, ref, v),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    ),
+  );
 }
 
 /// A mark for work the student sent outside the app (e.g. WhatsApp). No late cut.

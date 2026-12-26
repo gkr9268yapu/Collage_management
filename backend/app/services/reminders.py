@@ -39,7 +39,8 @@ class DueSoon:
 def _open_work(db: Session, now: datetime, student_id: int | None = None):
     """(assignment, offering, student id) for published work of current classes that a student hasn't handed in."""
     handed_in = select(Submission.id).where(
-        Submission.assignment_id == Assignment.id, Submission.student_id == Enrollment.student_id).exists()
+        Submission.assignment_id == Assignment.id, Submission.student_id == Enrollment.student_id,
+        Submission.returned_at.is_(None)).exists()  # given back: hand in again
     stmt = (
         select(Assignment, ClassOffering, Enrollment.student_id)
         .join(ClassOffering, ClassOffering.id == Assignment.class_offering_id)

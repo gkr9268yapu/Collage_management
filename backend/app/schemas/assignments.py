@@ -88,6 +88,8 @@ class Result(OutModel):
     feedback: str | None = None
     outside_app: bool = False  # mark typed for work sent outside the app (no late penalty)
     correction: Correction | None = None  # only for teachers and the admin
+    returned: bool = False  # given back: the student may hand in again
+    return_note: str | None = None
 
 
 class AssignmentOut(OutModel):
@@ -119,6 +121,21 @@ class ReplyOut(OutModel):
     author: PersonOut
     body: str
     created_at: datetime
+    removed: bool = False  # I removed my own reply: only I still see it, and can put it back
+
+
+class GiveBackIn(InModel):
+    note: str | None = Field(default=None, max_length=500)  # for the student, e.g. "This is the wrong file"
+
+
+class VersionOut(OutModel):
+    """What I had handed in before."""
+
+    id: int
+    answer_text: str | None
+    answer_format: list[dict] | None
+    files: list[FileOut]
+    submitted_at: datetime
 
 
 class SubmissionOut(OutModel):
@@ -131,6 +148,8 @@ class SubmissionOut(OutModel):
     result: Result
     replies: list[ReplyOut] = []  # replies under this answer (DQ)
     replies_written: list[ReplyOut] = []  # replies this student wrote to classmates (DQ; teachers)
+    can_change: bool = False  # the student who wrote it: may I hand in again now?
+    versions: list[VersionOut] = []  # only for the student who wrote it, the newest first
 
 
 class RosterRow(OutModel):

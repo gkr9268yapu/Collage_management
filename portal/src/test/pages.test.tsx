@@ -65,6 +65,44 @@ describe('student', () => {
     all.push(message(2, 'In room 4'))
     expect(await screen.findByText('In room 4', {}, { timeout: 3000 })).toBeVisible()
   }, 10_000)
+  it('removes a message for me or for everyone, like in WhatsApp', async () => {
+    const message = (id: number, body: string, can_delete: boolean) => ({ id, offering_id: 7, sender: { id: can_delete ? 1 : 9, login_id: 'x', full_name: can_delete ? 'Asha Rai' : 'Hari Thapa', role: can_delete ? 'student' : 'teacher', photo_id: null }, type: 'text', body, file: null, poll: null, created_at: `2026-12-23T05:0${id}:00`, removed: false, removed_by: null, can_delete })
+    const all = [message(1, 'From the teacher', false), message(2, 'My own', true)]
+    const sent = serve({ ...base(me), 'GET /announcements': [{ offering: CLASS, unread: 0, last_message: null, can_post: true }], 'POST /offerings/7/messages/read': {}, 'DELETE /messages/1': undefined, 'DELETE /messages/2': undefined, 'GET /offerings/7/messages': { messages: all, has_more: false, can_post: true, can_poll: false, read_only_reason: null } })
+    open('/classes/7/chat')
+    await screen.findByText('From the teacher', {}, { timeout: 4000 })
+    await userEvent.click(screen.getAllByRole('button', { name: 'Remove message' })[0]!)
+    expect(screen.queryByRole('button', { name: 'Remove for everyone' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Remove for me' }))
+    await waitFor(() => expect(screen.queryByText('From the teacher')).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'Remove message' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove for everyone' }))
+    await waitFor(() => expect(sent.filter((s) => s.method === 'DELETE').map((s) => s.path)).toEqual(['/messages/1?for_me=true', '/messages/2']))
+  })
+  it('sees why work was given back, and puts an earlier version back', async () => {
+    const result = { ...RESULT, status: 'submitted' as const, submitted_at: '2026-12-21T05:00:00', returned: true, return_note: 'This is the wrong file' }
+    const old = { id: 4, answer_text: 'My first words', answer_format: null, files: [], submitted_at: '2026-12-20T05:00:00' }
+    const mine = { id: 50, assignment_id: 30, student: { id: 1, login_id: '115472', full_name: 'Asha Rai', photo_id: null }, answer_text: 'My second words', answer_format: null, files: [], result, replies: [], replies_written: [], can_change: true, versions: [old] }
+    const sent = serve({ ...base(me), 'GET /assignments/30': work({ kind: 'assignment', mine: result }), 'GET /offerings/7': CLASS, 'GET /assignments/30/submission/mine': mine, 'POST /assignments/30/submission/versions/4/restore': mine })
+    open('/work/30')
+    expect(await screen.findByText('This is the wrong file', {}, { timeout: 5000 })).toBeVisible()
+    expect(screen.getByText('Given back')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Hand in again' })).toBeVisible()
+    await userEvent.click(screen.getByText(/^Handed in .*20 Dec/, { selector: 'summary' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Put this version back' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Put back' }))
+    await waitFor(() => expect(sent.some((s) => s.method === 'POST' && s.path.endsWith('/versions/4/restore'))).toBe(true))
+  })
+  it('puts a removed reply back', async () => {
+    const student = { id: 1, login_id: '115472', full_name: 'Asha Rai', photo_id: null }
+    const reply = { id: 8, author: { ...student, role: 'student' }, body: 'I agree', created_at: '2026-12-21T05:00:00', removed: true }
+    const post = { id: 50, assignment_id: 30, student, answer_text: 'My view', answer_format: null, files: [], result: { ...RESULT, status: 'submitted' as const, submitted_at: '2026-12-21T05:00:00' }, replies: [reply], replies_written: [], can_change: true, versions: [] }
+    const sent = serve({ ...base(me), 'GET /assignments/30': work(), 'GET /offerings/7': CLASS, 'GET /assignments/30/submission/mine': post, 'GET /assignments/30/discussion': [post], 'POST /replies/8/restore': { ...reply, removed: false } })
+    open('/work/30')
+    expect(await screen.findByText(/You removed this reply/, {}, { timeout: 5000 })).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Put back' }))
+    await waitFor(() => expect(sent.some((s) => s.path === '/replies/8/restore')).toBe(true))
+  })
   it('says so when there is nothing to hand in', async () => {
     serve({ ...base(me), 'GET /offerings/mine': [] })
     open('/')
@@ -157,6 +195,18 @@ describe('teacher', () => {
     await userEvent.keyboard('7{Enter}8')
     await userEvent.click(screen.getByRole('button', { name: 'Save Project' }))
     await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ component_id: 5, marks: [{ student_id: 12, marks: '7' }, { student_id: 14, marks: '8' }] }))
+  })
+  it('gives work back to a student, with a message', async () => {
+    const student = { id: 11, login_id: '1', full_name: 'Bikash Lama', photo_id: null }
+    const result = { ...RESULT, status: 'submitted' as const, submitted_at: '2026-12-21T05:00:00' }
+    const answer = { id: 50, assignment_id: 30, student, answer_text: 'Hello', answer_format: null, files: [], result, replies: [], replies_written: [], can_change: false, versions: [] }
+    const roster = { student, submission_id: 50, enrolled: true, result }
+    const sent = serve({ ...base(me), 'GET /assignments/30': work({ kind: 'assignment', mine: null, counts: { students: 1, submitted: 1, late: 0, graded: 0 } }), 'GET /offerings/7': CLASS, 'GET /assignments/30/submissions': [roster], 'GET /submissions/50': answer, 'POST /submissions/50/give-back': answer })
+    open('/work/30?student=11')
+    await userEvent.click(await find('button', 'Give back'))
+    await userEvent.type(screen.getByLabelText(/^Message to the student/), 'Wrong file')
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Give back' }))
+    await waitFor(() => expect(sent.find((s) => s.path === '/submissions/50/give-back')?.body).toEqual({ note: 'Wrong file' }))
   })
   it('has all weeks ready, and fills in a DQ without choosing the week', async () => {
     const list: AssignmentOut[] = []

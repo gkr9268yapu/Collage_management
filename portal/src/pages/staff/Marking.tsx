@@ -7,10 +7,11 @@ import { ago, kindName, many, num, whenIn } from '../../lib/format'
 import { useMe } from '../../lib/session'
 import type { AssignmentOut, OfferingOut, RosterRow, SubmissionOut } from '../../lib/types'
 import { RichView } from '../../rich/RichView'
+import { FormDialog } from '../../ui/form'
 import { useConfirm } from '../../ui/feedback'
 import { FileList } from '../../ui/files'
-import { Area, Avatar, Back, Button, Check, Empty, Input, LinkButton, Load, Note, PageHead, Status, TabButtons, Tag } from '../../ui/kit'
-import { Discussion, Marks, WorkFacts, WorkText } from '../shared/parts'
+import { Area, Avatar, Back, Button, Check, Empty, Input, LinkButton, Load, Note, PageHead, TabButtons, Tag } from '../../ui/kit'
+import { Discussion, Marks, WorkFacts, WorkStatus, WorkText } from '../shared/parts'
 import { classTitle } from './Classes'
 
 type Show = 'answers' | 'task' | 'talk'
@@ -45,7 +46,7 @@ function Marking({ a, o }: { a: AssignmentOut; o?: OfferingOut }) {
         {runs && <LinkButton icon="edit" to={`/work/${a.id}/edit`}>Edit</LinkButton>}
         {runs && a.published && !answered && <Button busy={publish.isPending} onClick={() => publish.mutate(false)}>Back to draft</Button>}
         {runs && !answered && (
-          <Button icon="trash" busy={remove.isPending} onClick={async () => { if (await confirm({ title: `Delete “${a.title}”?`, text: 'This can’t be undone.', yes: 'Delete', danger: true })) remove.mutate() }}>Delete</Button>
+          <Button icon="trash" busy={remove.isPending} onClick={async () => { if (await confirm({ title: `Delete “${a.title}”?`, text: 'You can get it back in the change history of the class.', yes: 'Delete', danger: true })) remove.mutate() }}>Delete</Button>
         )}
       </PageHead>
       <TabButtons value={show} onChange={setShow} items={[
@@ -55,16 +56,16 @@ function Marking({ a, o }: { a: AssignmentOut; o?: OfferingOut }) {
       ]} />
       {show === 'task' ? <div className="narrow-page"><WorkFacts a={a} /><WorkText a={a} /></div>
         : show === 'talk' ? <Discussion assignment={a} readOnly={!runs} />
-        : <Load q={roster}>{(rows) => (rows.length ? <Desk a={a} rows={rows} again={again} canMark={!!o && mayCorrect(me, o)} /> : <Empty>No students are in this class yet.</Empty>)}</Load>}
+        : <Load q={roster}>{(rows) => (rows.length ? <Desk a={a} rows={rows} again={again} canMark={!!o && mayCorrect(me, o)} running={o?.academic_session.status === 'current'} /> : <Empty>No students are in this class yet.</Empty>)}</Load>}
     </>
   )
 }
 
 /** The class on the left, one student's answer and marks on the right. */
-function Desk({ a, rows, again, canMark }: { a: AssignmentOut; rows: RosterRow[]; again: string[]; canMark: boolean }) {
+function Desk({ a, rows, again, canMark, running }: { a: AssignmentOut; rows: RosterRow[]; again: string[]; canMark: boolean; running: boolean }) {
   const [params, setParams] = useSearchParams()
   const [filter, setFilter] = useState<'all' | 'mark' | 'missing'>('all')
-  const waits = (r: RosterRow) => r.submission_id !== null && r.result.marks === null
+  const waits = (r: RosterRow) => r.submission_id !== null && r.result.marks === null && !r.result.returned // given back: waits for the student
   const chosen = rows.find((r) => String(r.student.id) === params.get('student')) ?? null
   const open = (r: RosterRow | null) => setParams(r ? { student: String(r.student.id) } : {}, { replace: true })
   const shown = rows.filter((r) => r === chosen || filter === 'all' || (filter === 'mark' ? waits(r) : r.submission_id === null))
@@ -84,7 +85,7 @@ function Desk({ a, rows, again, canMark }: { a: AssignmentOut; rows: RosterRow[]
               <button type="button" className={r === chosen ? 'on' : ''} aria-current={r === chosen || undefined} onClick={() => open(r)}>
                 <Avatar person={r.student} size={34} />
                 <span><b>{r.student.full_name}</b><small>{r.student.login_id}{!r.enrolled && ', left the class'}</small></span>
-                {r.result.final_marks !== null ? <b className="n">{num(r.result.final_marks)} / {num(a.max_marks)}</b> : <Status value={r.result.status} />}
+                {r.result.final_marks !== null ? <b className="n">{num(r.result.final_marks)} / {num(a.max_marks)}</b> : <WorkStatus r={r.result} />}
               </button>
             </li>
           ))}
@@ -92,13 +93,13 @@ function Desk({ a, rows, again, canMark }: { a: AssignmentOut; rows: RosterRow[]
         </ul>
       </div>
       <section className="desk-main">
-        {chosen ? <Answer key={chosen.student.id} a={a} row={chosen} again={again} canMark={canMark} onNext={next ? () => open(next) : undefined} onBack={() => open(null)} /> : <Empty>Choose a student to read the answer and give marks.</Empty>}
+        {chosen ? <Answer key={chosen.student.id} a={a} row={chosen} again={again} canMark={canMark} running={running} onNext={next ? () => open(next) : undefined} onBack={() => open(null)} /> : <Empty>Choose a student to read the answer and give marks.</Empty>}
       </section>
     </div>
   )
 }
 
-function Answer({ a, row, again, canMark, onNext, onBack }: { a: AssignmentOut; row: RosterRow; again: string[]; canMark: boolean; onNext?: () => void; onBack: () => void }) {
+function Answer({ a, row, again, canMark, running, onNext, onBack }: { a: AssignmentOut; row: RosterRow; again: string[]; canMark: boolean; running: boolean; onNext?: () => void; onBack: () => void }) {
   const top = useRef<HTMLDivElement>(null)
   const r = row.result
   const inPortal = row.submission_id !== null && !r.outside_app
@@ -128,13 +129,19 @@ function Answer({ a, row, again, canMark, onNext, onBack }: { a: AssignmentOut; 
           )}
         </Load>
       )}
+      {r.returned && (
+        <Note kind="warn">
+          <b>You gave this work back.</b> It stays here until {row.student.full_name} hands in again.
+          {r.return_note && <p className="pre">{r.return_note}</p>}
+        </Note>
+      )}
       {r.correction && <Note>{r.correction.by} set this mark{canMark && r.correction.locked ? `, so it stays. Ask ${r.correction.by} if it is wrong` : ''}.</Note>}
-      {canMark && !r.correction?.locked ? <MarkForm a={a} row={row} again={again} onNext={onNext} /> : <Marks r={r} max={a.max_marks} />}
+      {canMark && !r.correction?.locked ? <MarkForm key={String(r.returned)} a={a} row={row} again={again} canGiveBack={inPortal && running && !r.returned} onNext={onNext} /> : <Marks r={r} max={a.max_marks} />}
     </div>
   )
 }
 
-function MarkForm({ a, row, again, onNext }: { a: AssignmentOut; row: RosterRow; again: string[]; onNext?: () => void }) {
+function MarkForm({ a, row, again, canGiveBack, onNext }: { a: AssignmentOut; row: RosterRow; again: string[]; canGiveBack: boolean; onNext?: () => void }) {
   const r = row.result
   const confirm = useConfirm()
   const outside = row.submission_id === null || r.outside_app
@@ -142,6 +149,7 @@ function MarkForm({ a, row, again, onNext }: { a: AssignmentOut; row: RosterRow;
   const [feedback, setFeedback] = useState(r.feedback ?? '')
   const [waive, setWaive] = useState(r.penalty_waived)
   const [why, setWhy] = useState(r.waive_reason ?? '')
+  const [giving, setGiving] = useState(false)
   const next = useRef(false)
   const grade = `/assignments/${a.id}/students/${row.student.id}/grade`
   const save = useSave(
@@ -150,6 +158,9 @@ function MarkForm({ a, row, again, onNext }: { a: AssignmentOut; row: RosterRow;
     }),
     { again: [...again, '/submissions'], done: `Marks saved for ${row.student.full_name}`, then: () => next.current && onNext?.() },
   )
+  const giveBack = useSave((note: string) => api<SubmissionOut>(`/submissions/${row.submission_id}/give-back`, { json: { note: note || null } }), {
+    again: [...again, '/submissions'], done: `Given back to ${row.student.full_name}`, quiet: true,
+  })
   const clear = useSave(() => api(grade, { method: 'DELETE' }), { again, done: 'Mark removed', then: () => { setMarks(''); setFeedback('') } })
   const late = r.penalty_percent > 0 && !outside
   const cut = late && !waive && marks !== '' ? Number(marks) * (1 - r.penalty_percent / 100) : null
@@ -175,7 +186,13 @@ function MarkForm({ a, row, again, onNext }: { a: AssignmentOut; row: RosterRow;
         {r.outside_app && r.marks !== null && (
           <Button kind="quiet" busy={clear.isPending} onClick={async () => { if (await confirm({ title: 'Remove this mark?', yes: 'Remove', danger: true })) clear.mutate() }}>Remove mark</Button>
         )}
+        {canGiveBack && <Button kind="quiet" icon="reply" onClick={() => setGiving(true)}>Give back</Button>}
       </div>
+      {giving && (
+        <FormDialog title="Give the work back?" save="Give back" onClose={() => setGiving(false)} onSave={(v) => giveBack.mutateAsync(String(v.note))}
+          intro={<p>{row.student.full_name} can then hand in again, also after the closing time.{r.marks !== null && ' The mark and the feedback are taken away.'} You can revert this in the change history of the class.</p>}
+          fields={[{ name: 'note', label: 'Message to the student (optional)', type: 'area', maxLength: 500, hint: 'For example: this is the wrong file' }]} />
+      )}
     </form>
   )
 }

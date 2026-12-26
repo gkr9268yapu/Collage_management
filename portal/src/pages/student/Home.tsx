@@ -9,9 +9,11 @@ import { Empty, LinkButton, Load, PageHead } from '../../ui/kit'
 import { AttendanceBar } from '../shared/parts'
 import { SubjectArt, subjectColor, subjectOrder } from './subject'
 
-/** Work I can still hand in, the soonest first. */
+/** Work I can still hand in: nothing handed in yet, or given back by the teacher. */
+export const isToDo = (a: AssignmentOut) => a.open && (a.mine?.status === 'missing' || !!a.mine?.returned)
+/** The soonest first. */
 export const toDo = (list: AssignmentOut[]) =>
-  list.filter((a) => a.open && a.mine?.status === 'missing').sort((a, b) => (a.due_at ?? '9').localeCompare(b.due_at ?? '9'))
+  list.filter(isToDo).sort((a, b) => (a.due_at ?? '9').localeCompare(b.due_at ?? '9'))
 export const isLate = (a: AssignmentOut) => !!a.due_at && a.due_at < a.now
 const label = (a: AssignmentOut) => (a.kind === 'discussion' ? `DQ, week ${a.week_no}` : `Assignment, week ${a.week_no}`)
 
