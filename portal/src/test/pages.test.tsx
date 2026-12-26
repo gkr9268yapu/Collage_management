@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AssignmentOut, DayOut, StudentOut } from '../lib/types'
+import type { AssignmentOut, DayOut, DetailField, DetailGroup, StudentOut } from '../lib/types'
 import { base, CLASS, fail, open, person, RESULT, SCORE, serve, SESSION } from './server'
 
 const find = (role: string, name: string | RegExp) => screen.findByRole(role, { name }, { timeout: 5000 })
@@ -267,7 +267,13 @@ describe('admin', () => {
   const work = (id: number, status: string, due_at: string) => ({ assignment_id: id, kind: 'assignment', week_no: 1, title: `Essay ${id}`, max_marks: 20, due_at, submission_id: null, result: { ...RESULT, status, final_marks: status === 'graded' ? 18 : null } })
   const parts = [{ component_id: null, name: 'Attendance', type: 'attendance', max_marks: 68, earned: 6.8, note: null }, { component_id: 1, name: 'Assignments', type: 'assignment', max_marks: 40, earned: 18, note: null }]
   const classOf = { offering: CLASS, enrolled: true, attendance: { score: { ...SCORE, days: 5, present: 3, late: 1, absent: 1, points: 4, percent: 10, class_days: 40 }, ...calendar }, work: [work(1, 'graded', '2020-01-01T00:00:00'), work(2, 'missing', '2020-01-01T00:00:00'), work(3, 'missing', '2099-01-01T00:00:00')], parts, so_far: { total: 24.8, max_total: 108 }, grade: null }
-  const profile = { ...student, private: { date_of_birth: '2005-05-01', guardian_name: 'Ram Rai', guardian_phone: '98', address: 'Pokhara' } }
+  const field = (key: string, label: string, value: string | null = null, more: Partial<DetailField> = {}): DetailField => ({ key, label, column: label, kind: 'text', max: 80, options: [], value, ...more })
+  const details: DetailGroup[] = [
+    { key: 'identity', title: 'Identity', fields: [field('date_of_birth', 'Date of birth', '2005-05-01', { kind: 'date' }), field('gender', 'Gender', null, { kind: 'choice', options: ['Female', 'Male', 'Other'] }), field('national_id', 'National ID number')] },
+    { key: 'contact', title: 'Contact', fields: [field('phone', 'Phone', null, { kind: 'phone', max: 30 }), field('second_email', 'Second email', null, { kind: 'email' })] },
+    { key: 'present', title: 'Present address', fields: [field('address', 'Address line 1', 'Pokhara'), field('address_city', 'City', null, { column: 'Present address: City' })] },
+  ]
+  const profile = { ...student, private: { details, date_of_birth: '2005-05-01', guardian_name: 'Ram Rai', guardian_phone: '98', address: 'Pokhara' } }
   const detail = { student: profile, sessions: [SESSION, { ...SESSION, id: 4, name: 'Sep-Oct 2026', status: 'completed' }], academic_session_id: 5, classes: [classOf] }
   const course = (code: string, letter: string | null) => ({ code, name: `Course ${code}`, credits: 3, earned: letter ? 3 : 0, letter, points: letter ? 4 : null, status: letter ? 'completed' : 'enrolled' })
   const history = {
@@ -294,6 +300,56 @@ describe('admin', () => {
     expect(figure('Email')).toBe('–') // a detail without a value keeps its line
     const sessions = [...document.querySelectorAll('.timeline > li')].map((x) => x.querySelector('header')!.textContent!.replace('Sept', 'Sep'))
     expect(sessions).toEqual(['Nov-Dec 20269 Nov to 1 JanRunning nowgrades come at the end', 'Sep-Oct 20267 Sep to 30 OctGPA 4.006 credits, GPA in all 3.50'])
+  })
+  it('shows all details in groups, with a dash where nothing is known', async () => {
+    serve(page)
+    open('/students/11')
+    const group = await screen.findByRole('region', { name: 'Identity' }, { timeout: 5000 })
+    expect([...group.querySelectorAll('dl > div')].map((x) => x.textContent)).toEqual(['Date of birth1 May 2005', 'Gender–', 'National ID number–'])
+    expect(within(screen.getByRole('region', { name: 'Present address' })).getByText('City').nextElementSibling).toHaveTextContent('–')
+  })
+  it('edits the details in groups and sends only what changed', async () => {
+    const sent = serve({ ...page, 'GET /admin/students/11': { ...student, details }, 'PUT /admin/students/11': { ...student, details } })
+    open('/students/11')
+    await userEvent.click(await find('button', 'Edit'))
+    const form = within(await find('dialog', 'Edit Asha Rai'))
+    const group = (name: string) => form.getByText(name, { selector: 'summary b' }).closest('details')!
+    expect(group('Identity').querySelector('summary')).toHaveTextContent('1 of 3 filled in')
+    expect(group('Contact').querySelector('summary')).toHaveTextContent('empty')
+    expect([...document.querySelectorAll('.form-group')].some((d) => (d as HTMLDetailsElement).open)).toBe(false)
+    await userEvent.type(within(group('Contact')).getByLabelText('Second email'), 'wrong')
+    group('Contact').open = false
+    await userEvent.click(form.getByRole('button', { name: 'Save' }))
+    expect(group('Contact').open).toBe(true) // the wrong box can be seen
+    expect(sent.some((s) => s.method === 'PUT')).toBe(false)
+    await userEvent.type(within(group('Contact')).getByLabelText('Second email'), '@example.com')
+    await userEvent.selectOptions(within(group('Identity')).getByLabelText('Gender'), 'Female')
+    await userEvent.clear(within(group('Present address')).getByLabelText('Address line 1'))
+    await userEvent.click(form.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ student_no: '115472', full_name: 'Asha Rai', program_id: 1, section_id: CLASS.section.id, batch_year: 2025, details: { second_email: 'wrong@example.com', gender: 'Female', address: null } }))
+  })
+  it('adds a student with an empty form of all details', async () => {
+    const empty = details.map((g) => ({ ...g, fields: g.fields.map((f) => ({ ...f, value: null })) }))
+    const sent = serve({ ...page, 'GET /admin/student-details': empty, 'POST /admin/students': { student, temporary_password: 'Kite-River-42', temporary_password_expires_at: '2026-12-28T00:00:00' } })
+    open('/students')
+    await userEvent.click(await find('button', 'Add student'))
+    const form = within(await find('dialog', 'Add student'))
+    await userEvent.selectOptions(await form.findByLabelText('Program'), '1')
+    await userEvent.type(form.getByLabelText(/^Student ID/), '115999')
+    await userEvent.type(form.getByLabelText(/^Full name/), 'New One')
+    await userEvent.type(form.getByLabelText('National ID number'), '12-34')
+    await userEvent.click(form.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(sent.find((s) => s.method === 'POST' && s.path === '/admin/students')?.body).toMatchObject({ student_no: '115999', full_name: 'New One', program_id: 1, details: { national_id: '12-34' } }))
+    expect(await screen.findByText('Kite-River-42')).toBeVisible()
+  })
+  it('shows a student their own details, only to read', async () => {
+    const mine = person('student', { student: { student_no: '115472', program: CLASS.program, section: CLASS.section, batch_year: 2025, date_of_birth: null, guardian_name: null, guardian_phone: null, address: null } })
+    const sent = serve({ ...base(mine), 'GET /me/details': details })
+    open('/profile')
+    expect(await screen.findByText('1 May 2005', {}, { timeout: 5000 })).toBeVisible()
+    const contact = screen.getByRole('region', { name: 'Contact' })
+    expect([...contact.querySelectorAll('dt')].map((x) => x.textContent)).toEqual(['Second email']) // phone and email stand above, with Edit
+    expect(sent.some((s) => s.path.startsWith('/admin'))).toBe(false)
   })
   it('shows every day of the session in the attendance of a student', async () => {
     serve(page)

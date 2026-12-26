@@ -78,6 +78,12 @@ it('makes a real Excel file with the names and passwords', async () => {
   const text = new TextDecoder().decode(bytes)
   expect(text.startsWith('PK')).toBe(true)
   expect(text).toContain('A &amp; &lt;B&gt;')
+  const wide = await new Promise<ArrayBuffer>((ok) => {
+    const r = new FileReader()
+    r.onload = () => ok(r.result as ArrayBuffer)
+    r.readAsArrayBuffer(excel([Array.from({ length: 53 }, (_, i) => `c${i}`)], []))
+  })
+  expect(new TextDecoder().decode(wide)).toMatch(/r="Z1".*r="AA1".*r="AZ1".*r="BA1"/)
   const one = zip({ 'a.txt': '123456789' })
   expect(new DataView(one.buffer).getUint32(14, true)).toBe(0xcbf43926) // the known checksum of "123456789"
 })

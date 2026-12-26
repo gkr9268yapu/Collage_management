@@ -136,7 +136,8 @@ their own use; **all encrypted in transit**: Yes; users can ask for deletion: Ye
 | Personal info → Name | Yes | App functionality, Account management | Required |
 | Personal info → Email address, Phone number | Yes (if the college enters them) | Account management | Optional |
 | Personal info → User IDs (student / employee number) | Yes | App functionality, Account management | Required |
-| Personal info → Address, Other info (date of birth, guardian) | Yes (if the college enters them) | Account management | Optional |
+| Personal info → Address, Other info (date of birth, gender, ID numbers, emergency contacts, enrollment) | Yes (if the college enters them) | Account management | Optional |
+| Personal info → Race and ethnicity | Yes (if the college enters the ethnic group) | Account management | Optional |
 | Messages → Other in-app messages (class chat) | Yes | App functionality | Optional (you choose to write) |
 | Photos and videos → Photos | Yes (only photos you choose to send) | App functionality | Optional |
 | Files and docs | Yes (assignment files you hand in, chat files) | App functionality | Optional |

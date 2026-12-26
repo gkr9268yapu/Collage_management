@@ -227,6 +227,20 @@ export interface DayStudent {
 export interface DeleteResult {
   result: string
 }
+export interface DetailField {
+  key: string
+  label: string
+  column: string
+  kind: 'text' | 'phone' | 'email' | 'date' | 'year' | 'choice'
+  max: number
+  options: string[]
+  value: string | null
+}
+export interface DetailGroup {
+  key: string
+  title: string
+  fields: DetailField[]
+}
 export interface DeviceIn {
   token: string
   platform?: 'android' | 'ios'
@@ -831,12 +845,32 @@ export interface StudentCreate {
   guardian_name?: string | null
   guardian_phone?: string | null
   address?: string | null
+  details?: Record<string, string | null>
 }
 export interface StudentDetail {
   student: StudentProfile
   sessions: AcademicSessionBrief[]
   academic_session_id: number | null
   classes: StudentClass[]
+}
+export interface StudentFullOut {
+  id: number
+  login_id: string
+  student_no: string
+  full_name: string
+  email: string | null
+  phone: string | null
+  program: ProgramBrief
+  section: SectionBrief | null
+  batch_year: number | null
+  date_of_birth: string | null
+  guardian_name: string | null
+  guardian_phone: string | null
+  address: string | null
+  is_active: boolean
+  must_change_password: boolean
+  photo_id: number | null
+  details: DetailGroup[]
 }
 export interface StudentGrades {
   offering: OfferingOut
@@ -879,6 +913,7 @@ export interface StudentOut {
   photo_id: number | null
 }
 export interface StudentPrivate {
+  details: DetailGroup[]
   date_of_birth: string | null
   guardian_name: string | null
   guardian_phone: string | null
@@ -910,6 +945,7 @@ export interface StudentUpdate {
   guardian_name?: string | null
   guardian_phone?: string | null
   address?: string | null
+  details?: Record<string, string | null>
 }
 export interface StudentWork {
   assignment_id: number

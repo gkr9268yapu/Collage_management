@@ -182,7 +182,7 @@ All tables: MySQL 8, InnoDB, utf8mb4, `id BIGINT` primary key, `created_at` / `u
 | Table | Main columns | Notes |
 |---|---|---|
 | `users` | role, login_id, email, password_hash, full_name, phone, avatar_file_id, is_active, must_change_password, last_login_at, external_id, source | `login_id` unique across all users (migration 0002) |
-| `student_profiles` | user_id, student_no, program_id, section_id, batch_year, date_of_birth, guardian_name, guardian_phone, address | one per student user |
+| `student_profiles` | user_id, student_no, program_id, section_id, batch_year, date_of_birth, guardian_name, guardian_phone, address, and 61 more details (section 8zi) | one per student user |
 | `teacher_profiles` | user_id, employee_no, program_id, designation | one per teacher user |
 | `refresh_tokens` | user_id, token_hash, device_name, expires_at, revoked_at | 30-day login |
 
@@ -496,7 +496,7 @@ App flow: teachers and admin pick a subject → its sections → the chat; stude
   in the current and earlier sessions, read-only. Any other student → 403. Students never use it;
   they see their own data in their tiles.
 - **What a teacher sees.** Basic details only: name, student no, program, section, batch, email,
-  phone. Date of birth, guardian name/phone and address are **admin only**; the server never sends
+  phone. All other details (date of birth, contacts, addresses, ID numbers ...) are **admin only**; the server never sends
   them to teachers (`private` is null).
 - **Per class:** attendance (%, X of N class days, P/LP/A, the day list; marks only once the session
   is completed), every published assignment/DQ with hand-in date, late days, late cut, outside-app
@@ -865,6 +865,25 @@ React + TypeScript, built with Vite).
   returns to exactly that list. Teachers still open in the side panel.
 - **Files:** website `pages/staff/Student.tsx`, `pages/admin/StudentTools.tsx` (Edit, PDF, More), `lib/weeks.ts`; app
   `features/students/student_detail_screen.dart`, `student_tabs.dart`, `features/attendance/week_table.dart`.
+
+## 8zi. All details of a student (website and app)
+- **Why:** the college's enrollment form has about 70 details; we kept only 6 of them. Now all are there, in 11 groups: name,
+  identity, contact, present and permanent address, two emergency contacts, enrollment, address at enrollment, how the student
+  came, for the USA. Gender and district were added for the later charts.
+- **One list:** `backend/app/core/student_fields.py` has every detail with its name, kind and length. The database model, the
+  checks, the import and the change history read it, and the server sends the groups with their names and values
+  (`services/student_details.py`). The website and the app draw their pages and forms from that answer. A new detail =
+  one line there + a column in a migration.
+- **Migration 0022** adds 61 columns to `student_profiles`; all may be empty. Nothing was moved: `guardian_name` and
+  `guardian_phone` are emergency contact 1, `address` is line 1 of the present address. An older app keeps working.
+- **Who:** the admin fills them in (`PUT /admin/students/{id}` with `details`, only what changed). The student reads their own
+  (`GET /me/details`; it is not a part of `/me`, so the phone does not keep it). A teacher gets phone and email only.
+- **Nothing is required.** An empty detail is `null` and shows a dash.
+- **The name on every page** stays `full_name`. When the first, middle or last name changes, it follows (first and last name are
+  needed for that); a full name typed by hand in the same form wins. An import never changes the full name of the file.
+- **Import:** every detail can be a column, with its key or its name ("Permanent address: City"). The website has a button for an
+  empty Excel file with all columns. Dates like 25/12/2006 are read like in the import of sessions.
+- **Tests:** `backend/tests/test_student_details.py`.
 
 ## 9. Checking the schema
 

@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.levels import LEVELS
+from app.core.student_fields import DETAILS, LONG_LABELS
 from app.models import ChangeRow
 from app.services.change_log import NAMED, NOISE, PUBLISHED, Row, read
 
@@ -39,7 +40,6 @@ FIELDS = {
     "batch_year": "Batch", "start_date": "First day", "end_date": "Last day", "weeks": "Weeks", "class_weekdays": "Class days",
     "status": "Status", "holiday_date": "Date", "full_name": "Name", "job_title": "Position", "designation": "Position",
     "email": "Email", "phone": "Phone", "student_no": "Student ID", "employee_no": "Employee ID", "login_id": "Login ID",
-    "date_of_birth": "Date of birth", "guardian_name": "Guardian", "guardian_phone": "Guardian phone", "address": "Address",
     "program_id": "Program", "section_id": "Section", "subject_id": "Subject", "academic_session_id": "Session",
     "class_offering_id": "Class", "teacher_id": "Teacher", "student_id": "Student", "attendance_max_marks": "Attendance marks",
     "grades_published_at": "Grades published", "may_see": "See all classes and students",
@@ -48,6 +48,7 @@ FIELDS = {
     "letter": "Letter", "min_percent": "From %", "points": "Points", "description": "Description", "setting_value": "Value",
     "sheet_date": "Date", "marks": "Mark", "feedback": "Feedback", "penalty_waived": "Late penalty removed",
     "waive_reason": "Why it was removed",
+    **LONG_LABELS,  # the details of a student
 }
 HIDDEN = {("submissions", "status"), ("submissions", "student_id"), ("component_marks", "student_id"),
           ("component_marks", "class_offering_id"), ("attendance_records", "student_id")}  # the label says it already
@@ -56,6 +57,7 @@ REFERS = {"program_id": "programs", "section_id": "sections", "subject_id": "sub
           "academic_session_id": "academic_sessions", "class_offering_id": "class_offerings",
           "teacher_id": "users", "student_id": "users", "sheet_id": "attendance_sheets",
           "component_id": "grade_components", "assignment_id": "assignments"}
+DATE_DETAILS = [k for k, d in DETAILS.items() if d.kind == "date"]
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 PROFILES = ("student_profiles", "teacher_profiles")
 
@@ -178,7 +180,7 @@ class Names:
             return ", ".join(DAYS[int(d) - 1] for d in value.split(","))
         if column == "status" and value in ATTENDANCE:
             return ATTENDANCE[value]
-        if column in ("start_date", "end_date", "holiday_date", "date_of_birth", "sheet_date"):
+        if column in ("start_date", "end_date", "holiday_date", "sheet_date", *DATE_DETAILS):
             return day_text(date.fromisoformat(value))
         if column == "grades_published_at":
             return "Yes"

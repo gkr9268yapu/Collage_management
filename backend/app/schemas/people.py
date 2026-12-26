@@ -3,9 +3,12 @@ from datetime import date, datetime
 from pydantic import EmailStr, Field
 
 from app.schemas.common import CODE_PATTERN, InModel, OutModel, ProgramBrief, SectionBrief
+from app.schemas.students import DetailGroup
 
 NAME = Field(min_length=1, max_length=150)
 PHONE = Field(default=None, max_length=30)
+# any of the details in app/core/student_fields.py: only the ones to change; null or "" empties it
+DETAILS = Field(default={}, max_length=100)
 
 
 # ---------- teachers ----------
@@ -54,6 +57,7 @@ class StudentCreate(InModel):
     guardian_name: str | None = Field(default=None, max_length=150)
     guardian_phone: str | None = PHONE
     address: str | None = Field(default=None, max_length=255)
+    details: dict[str, str | None] = DETAILS
 
 
 class StudentUpdate(InModel):
@@ -68,9 +72,12 @@ class StudentUpdate(InModel):
     guardian_name: str | None = Field(default=None, max_length=150)
     guardian_phone: str | None = PHONE
     address: str | None = Field(default=None, max_length=255)
+    details: dict[str, str | None] = DETAILS
 
 
 class StudentOut(OutModel):
+    """As in a list: without the full details."""
+
     id: int
     login_id: str
     student_no: str
@@ -87,6 +94,10 @@ class StudentOut(OutModel):
     is_active: bool
     must_change_password: bool
     photo_id: int | None = None
+
+
+class StudentFullOut(StudentOut):
+    details: list[DetailGroup]
 
 
 # ---------- shared ----------

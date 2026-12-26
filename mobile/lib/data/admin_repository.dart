@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../core/api_client.dart';
 import 'admin_models.dart';
 import 'models.dart';
+import 'student_details.dart';
 
 /// Every admin call to the server. The server checks that the caller really is
 /// an admin (403 otherwise); hiding screens in the app is only for convenience.
@@ -199,6 +200,10 @@ class AdminRepository {
 
   Future<Person> person(Role role, int id) =>
       _call(() async => Person.fromJson(await _send('GET', '${_path(role)}/$id'), role));
+
+  /// All details of a student without values, for the form of a new one.
+  Future<List<DetailGroup>> emptyStudentDetails() =>
+      _call(() async => [for (final j in await _list('/admin/student-details')) DetailGroup.fromJson(j)]);
 
   /// Creates the account; the result holds the one-time temporary password.
   Future<NewAccount> createPerson(Role role, Map<String, Object?> fields) => _call(() async {

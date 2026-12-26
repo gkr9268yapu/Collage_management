@@ -3,11 +3,12 @@ import { useState } from 'react'
 import { roleName } from '../../lib/access'
 import { api, formOf, type ApiError } from '../../lib/api'
 import { fullDate } from '../../lib/format'
+import { useGet } from '../../lib/data'
 import { useAuth, useMe } from '../../lib/session'
-import type { MeOut } from '../../lib/types'
+import type { DetailGroup, MeOut } from '../../lib/types'
 import { useConfirm, useToast } from '../../ui/feedback'
 import { FormDialog, orNull } from '../../ui/form'
-import { Avatar, Back, Button, FileButton, PageHead } from '../../ui/kit'
+import { Avatar, Back, Button, FileButton, Load, PageHead } from '../../ui/kit'
 import { PasswordForm } from '../Login'
 
 export function Facts({ rows }: { rows: [string, string | number | null | undefined][] }) {
@@ -20,6 +21,18 @@ export function Facts({ rows }: { rows: [string, string | number | null | undefi
   )
 }
 
+/** All details of a student in their groups, as the server sends them. Nothing known = a dash. */
+export const DetailGroups = ({ groups }: { groups: DetailGroup[] }) => (
+  <div className="detail-groups">
+    {groups.map((g) => (
+      <section key={g.key} aria-label={g.title}>
+        <h3>{g.title}</h3>
+        <Facts rows={g.fields.map((f) => [f.label, f.kind === 'date' && f.value ? fullDate(f.value) : f.value])} />
+      </section>
+    ))}
+  </div>
+)
+
 export function ProfilePage() {
   const me = useMe()
   const { setUser } = useAuth()
@@ -27,6 +40,7 @@ export function ProfilePage() {
   const confirm = useConfirm()
   const [edit, setEdit] = useState(false)
   const [busy, setBusy] = useState(false)
+  const details = useGet<DetailGroup[]>(me.student ? '/me/details' : null)
 
   async function change(run: () => Promise<MeOut>, done: string) {
     setBusy(true)
@@ -72,11 +86,17 @@ export function ProfilePage() {
             <h2>College record</h2>
             {s && <Facts rows={[
               ['Program', s.program.name], ['Section', s.section?.name], ['Batch', s.batch_year],
-              ['Date of birth', s.date_of_birth && fullDate(s.date_of_birth)], ['Guardian', s.guardian_name], ['Guardian phone', s.guardian_phone], ['Address', s.address],
             ]} />}
             {t && <Facts rows={[['Program', t.program?.name], ['Position', t.designation]]} />}
             {me.job_title && <Facts rows={[['Position', me.job_title]]} />}
-            <p className="mute">Something wrong here? The college office can correct it.</p>
+            {!s && <p className="mute">Something wrong here? The college office can correct it.</p>}
+          </section>
+        )}
+        {s && (
+          <section className="block">
+            <h2>My details</h2>
+            <p className="mute">Only you and the college office see these. Something wrong or missing? The office can correct it.</p>
+            <Load q={details}>{(all) => <DetailGroups groups={all.map((g) => ({ ...g, fields: g.fields.filter((f) => f.key !== 'phone' && f.key !== 'email') }))} />}</Load>
           </section>
         )}
       </div>

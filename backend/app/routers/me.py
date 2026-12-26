@@ -11,7 +11,8 @@ from app.schemas.assignments import DueSoonOut
 from app.schemas.auth import ChangePasswordIn, DeviceIn, MeOut, TokenOut
 from app.schemas.home import HomeOut
 from app.schemas.notifications import NotificationSettingsIn, NotificationSettingsOut, NotificationsOut, UnreadOut
-from app.services import attendance, home, inbox, notify, reminders
+from app.schemas.students import DetailGroup
+from app.services import attendance, home, inbox, notify, reminders, student_details
 from app.services import assignments as work
 from app.services.people import me_out, revoke_all_refresh_tokens
 
@@ -21,6 +22,12 @@ router = APIRouter(prefix="/me", tags=["me"])
 @router.get("", response_model=MeOut)
 def get_me(user: User = Depends(get_current_user_allow_temp_password)):
     return me_out(user)
+
+
+@router.get("/details", response_model=list[DetailGroup])
+def my_details(user: User = Depends(require_role("student"))):
+    """What the college knows about me (only to read). Not a part of /me, so the phone does not keep it."""
+    return student_details.groups(user)
 
 
 @router.put("/password", response_model=TokenOut)

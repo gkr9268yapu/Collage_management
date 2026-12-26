@@ -104,6 +104,15 @@ class ProfileScreen extends ConsumerWidget {
               subtitle: Text(value ?? '–', style: theme.textTheme.bodyLarge),
             ),
           const Divider(height: 32),
+          if (user.role == Role.student)
+            ListTile(
+              key: const Key('my_details'),
+              leading: const Icon(Icons.badge_outlined),
+              title: const Text('My details'),
+              subtitle: const Text('Address, emergency contacts and more'),
+              enabled: !auth.offline,
+              onTap: () => context.push('/profile/details'),
+            ),
           ListTile(
             key: const Key('edit_profile'),
             leading: const Icon(Icons.edit_outlined),

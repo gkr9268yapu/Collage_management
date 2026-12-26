@@ -49,6 +49,7 @@ interface ImportProps<T> {
   columns: string
   example: string
   help: ReactNode
+  more?: ReactNode // below the example
   /** What the file will do (from the check), before anything is saved. */
   preview: (r: T) => ReactNode
   /** What was done. Without it the window closes. */
@@ -58,7 +59,7 @@ interface ImportProps<T> {
 }
 
 /** Excel or pasted rows. The server first only checks everything; the admin sees the result, then imports. */
-export function ImportDialog<T extends { columns: Record<string, string> }>({ title, path, columns, example, help, preview, result, onDone, onClose }: ImportProps<T>) {
+export function ImportDialog<T extends { columns: Record<string, string> }>({ title, path, columns, example, help, more, preview, result, onDone, onClose }: ImportProps<T>) {
   const [paste, setPaste] = useState(false)
   const [text, setText] = useState('')
   const [checked, setChecked] = useState<T | null>(null)
@@ -85,6 +86,7 @@ export function ImportDialog<T extends { columns: Record<string, string> }>({ ti
           {help}
           <p>Columns: <code>{columns}</code></p>
           <p>Example: <code>{example}</code></p>
+          {more}
           {paste && <Area label="Rows copied from Excel or Google Sheets, with the header row" rows={7} value={text} autoFocus onChange={(e) => setText(e.target.value)} />}
         </>
       )}

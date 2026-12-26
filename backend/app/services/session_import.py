@@ -30,7 +30,7 @@ _WORDS = r"\d{1,2}[ -]+[A-Za-z]{3,9}[ ,-]+\d{4}"
 _DATE = re.compile(rf"(?:{_ISO}|{_NUMBERS}|{_WORDS})(?!\d)")
 
 
-def _day_first(texts: list[str]) -> bool | None:
+def which_order(texts: list[str]) -> bool | None:
     """Whether 7/12/2026 means 7 December in this file. None = no date in it shows that."""
     orders = set()
     for text in texts:
@@ -45,7 +45,7 @@ def _day_first(texts: list[str]) -> bool | None:
     return orders.pop() if orders else None
 
 
-def _date(text: str, day_first: bool | None) -> date:
+def read_date(text: str, day_first: bool | None) -> date:
     text = text.strip()
     try:
         if re.fullmatch(_ISO, text):
@@ -93,7 +93,7 @@ def _holidays(text: str, day_first: bool | None) -> list[dict]:
         if not found:
             raise ValueError(f"holidays: {part!r} must start with a date, like 2026-12-25 Christmas")
         name = part[found.end():].strip(" :,-\u2013")
-        out.append({"date": _date(found.group(), day_first), "name": name or "Holiday"})
+        out.append({"date": read_date(found.group(), day_first), "name": name or "Holiday"})
     return out
 
 
@@ -112,12 +112,12 @@ def import_sessions(db: Session, content: bytes, preview: bool = False) -> Sessi
     new: list[AcademicSession] = []
     errors: list[dict] = []
     try:
-        day_first = _day_first([row.get(k, "") for _, row in table.rows for k in ("start_date", "end_date", "holidays")])
+        day_first = which_order([row.get(k, "") for _, row in table.rows for k in ("start_date", "end_date", "holidays")])
     except ValueError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)[0].upper() + str(e)[1:]) from None
     for line, row in table.rows:
         try:
-            start, end = _date(row["start_date"], day_first), _date(row["end_date"], day_first)
+            start, end = read_date(row["start_date"], day_first), read_date(row["end_date"], day_first)
             data = AcademicSessionIn(
                 name=row["session"], start_date=start, end_date=end,
                 weeks=row.get("weeks") or max(1, -(-((end - start).days + 1) // 7)),

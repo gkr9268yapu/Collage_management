@@ -36,8 +36,9 @@ stored, who can see it and what you can ask for.</p>
 <h2>What is stored</h2>
 <ul>
 <li><b>Your account:</b> name, login ID (student or employee number), program and section, and any
-contact details the college entered (email, phone; for students also date of birth, guardian and
-address). Your password is stored only in a protected (hashed) form that nobody can read back.</li>
+contact details the college entered (email, phone). For students also the details of the college's
+enrollment form: date of birth, gender, ethnic group, ID numbers, addresses, emergency contacts and how
+the student came to the college. Only the office and the student see them, never the teachers. Your password is stored only in a protected (hashed) form that nobody can read back.</li>
 <li><b>Your study records:</b> attendance, assignment and discussion answers and the files you hand
 in, marks, feedback and grades.</li>
 <li><b>Announcements:</b> chat messages, files and photos sent in your classes, and poll votes.</li>

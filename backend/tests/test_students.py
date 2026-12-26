@@ -49,6 +49,7 @@ def test_admin_sees_everything_with_a_session_picker(client, w, admin_headers):
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["student"]["student_no"] == "S001"
+    assert d["student"]["private"].pop("details")  # tests/test_student_details.py
     assert d["student"]["private"] == {"date_of_birth": "2005-05-01", "guardian_name": "Ram Rai",
                                        "guardian_phone": "9800000000", "address": "Pokhara"}
     assert sorted(c["offering"]["id"] for c in d["classes"]) == sorted([w.it_n.id, w.py_m.id])  # current

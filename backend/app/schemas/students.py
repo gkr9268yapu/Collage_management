@@ -1,6 +1,7 @@
 """Student details (Stage 6): one student's profile and their classes, as a teacher or the admin
 may see them."""
 from datetime import date, datetime
+from typing import Literal
 
 from app.schemas.academics import OfferingOut
 from app.schemas.assignments import Result
@@ -9,8 +10,28 @@ from app.schemas.common import AcademicSessionBrief, OutModel, ProgramBrief, Sec
 from app.schemas.grades import Grade, PartMark, SoFar
 
 
+class DetailField(OutModel):
+    """One detail with its name. The pages draw their forms and lists from these."""
+
+    key: str  # what to send back to change it
+    label: str
+    column: str  # its name in an import file, clear without the group: "Permanent address: City"
+    kind: Literal["text", "phone", "email", "date", "year", "choice"]
+    max: int  # letters
+    options: list[str]  # of a choice
+    value: str | None  # a date is 2006-05-14; None = nothing known
+
+
+class DetailGroup(OutModel):
+    key: str
+    title: str
+    fields: list[DetailField]
+
+
 class StudentPrivate(OutModel):
     """Admin only: never sent to teachers."""
+
+    details: list[DetailGroup]  # everything; the four below are for older versions of the app
 
     date_of_birth: date | None
     guardian_name: str | None

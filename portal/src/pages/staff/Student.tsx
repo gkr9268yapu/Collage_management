@@ -12,7 +12,7 @@ import type { HistoryOut, HistorySession, StudentClass, StudentDetail } from '..
 import { Icon } from '../../ui/icons'
 import { Avatar, Back, Bar, Empty, Filter, Load, Mark, Note, Status, Tag } from '../../ui/kit'
 import { goodness, lateNote, PartsTable } from '../shared/parts'
-import { Facts } from '../shared/Profile'
+import { DetailGroups, Facts } from '../shared/Profile'
 
 const StudentTools = lazy(() => import('../admin/StudentTools'))
 
@@ -61,7 +61,7 @@ function Student({ id }: { id: number }) {
                 <Figure name={ended ? 'Attendance' : 'Attendance now'} value={now.percent !== null && `${now.percent}%`} />
                 <Figure name="Work not handed in" value={classes.length > 0 && String(notHandedIn(classes))} />
               </dl>
-              <JumpBar items={[['subjects', 'Subjects'], ['attendance', 'Attendance'], ...(admin ? [['history', 'Academic history'] as const] : []), ['details', 'Details']]}>
+              <JumpBar items={[['subjects', 'Subjects'], ['attendance', 'Attendance'], ...(admin ? [['history', 'Academic history'] as const] : []), ['details', 'Details']]} beside={!s.private}>
                 {(sessions.length > 1 || (sessions.length === 1 && academic_session_id !== sessions[0]!.id)) && (
                   <Filter label="Session" value={academic_session_id ?? ''} onChange={(e) => setSession(e.target.value)}>
                     {!sessions.some((x) => x.id === academic_session_id) && <option value={academic_session_id ?? ''}>Current session</option>}
@@ -80,14 +80,17 @@ function Student({ id }: { id: number }) {
                   {classes.length > 0 && <section id="attendance" className="part" key={`a${academic_session_id}`}><h2>Attendance</h2><Days classes={classes} /></section>}
                   {admin && <section id="history" className="part"><h2>Academic history</h2><Load q={history}>{(x) => <Timeline h={x} />}</Load></section>}
                 </div>
-                <aside id="details" className="part">
-                  <h2>Personal details</h2>
-                  <Facts rows={[['Phone', s.phone], ['Email', s.email], ...(s.private ? [['Date of birth', s.private.date_of_birth && fullDate(s.private.date_of_birth)], ['Address', s.private.address]] as [string, string | null][] : [])]} />
-                  {s.private && <><h2>Guardian</h2><Facts rows={[['Name', s.private.guardian_name], ['Phone', s.private.guardian_phone]]} /></>}
+                <aside id={s.private ? undefined : 'details'} className="part">
+                  <div className={s.private ? 'wide-window' : undefined}>
+                    <h2>Contact</h2>
+                    <Facts rows={[['Phone', s.phone], ['Email', s.email]]} />
+                    {s.private && <><h2>Emergency contact</h2><Facts rows={[['Name', s.private.guardian_name], ['Phone', s.private.guardian_phone]]} /></>}
+                  </div>
                   <h2>Studies</h2>
                   <Facts rows={[['Program', s.program.name], ['Section', s.section?.name], ['Batch', s.batch_year], ...(h?.program.started ? [['Started', fullDate(h.program.started)] as [string, string]] : [])]} />
                 </aside>
               </div>
+              {s.private && <section id="details" className="part"><h2>Details</h2><DetailGroups groups={s.private.details} /></section>}
             </>
           )
         }}
@@ -110,25 +113,25 @@ const Figure = ({ name, value, more }: { name: string; value?: string | false | 
 )
 
 /** Links to the parts of the page. They stay on top while you scroll and show where you are. */
-function JumpBar({ items, children }: { items: (readonly [string, string])[]; children: ReactNode }) {
+function JumpBar({ items, beside, children }: { items: (readonly [string, string])[]; beside: boolean; children: ReactNode }) {
   const [here, setHere] = useState(items[0]![0])
   const ids = items.map(([id]) => id).join(' ')
   useEffect(() => {
     const look = () => {
-      // in a wide window the details stand next to the subjects, not below them
-      const parts = ids.split(' ').filter((x) => x !== 'details' || window.innerWidth <= 1240).map((x) => document.getElementById(x)).filter((x) => x !== null)
+      // for a teacher the few details stand next to the subjects in a wide window, not below them
+      const parts = ids.split(' ').filter((x) => !beside || x !== 'details' || window.innerWidth <= 1240).map((x) => document.getElementById(x)).filter((x) => x !== null)
       const end = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4
       const part = end ? parts.at(-1) : (parts.filter((x) => x.getBoundingClientRect().top < 190).at(-1) ?? parts[0])
       if (part) setHere(part.id)
     }
     window.addEventListener('scroll', look, { passive: true })
     return () => window.removeEventListener('scroll', look)
-  }, [ids])
+  }, [ids, beside])
   return (
     <div className="jump">
       <nav className="tabs" aria-label="Parts of this page">
         {items.map(([id, label]) => (
-          <button key={id} type="button" className={`${id === here ? 'active' : ''} ${id === 'details' ? 'narrow-only' : ''}`} aria-current={id === here ? 'true' : undefined}
+          <button key={id} type="button" className={`${id === here ? 'active' : ''} ${beside && id === 'details' ? 'narrow-only' : ''}`} aria-current={id === here ? 'true' : undefined}
             onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start' })}>{label}</button>
         ))}
       </nav>

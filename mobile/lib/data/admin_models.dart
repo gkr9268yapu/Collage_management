@@ -3,6 +3,8 @@ library;
 
 import 'package:excel/excel.dart';
 
+import 'student_details.dart';
+
 import 'assignment_models.dart' show niceDateTime;
 import 'models.dart';
 
@@ -256,10 +258,7 @@ class Person {
     this.section,
     this.batchYear,
     this.designation,
-    this.dateOfBirth,
-    this.guardianName,
-    this.guardianPhone,
-    this.address,
+    this.details = const [],
     required this.isActive,
     required this.mustChangePassword,
     this.photoId,
@@ -277,10 +276,7 @@ class Person {
   final Brief? section;
   final int? batchYear;
   final String? designation;
-  final String? dateOfBirth; // yyyy-mm-dd
-  final String? guardianName;
-  final String? guardianPhone;
-  final String? address;
+  final List<DetailGroup> details; // of a student; a list of people has none
   final bool isActive;
   final bool mustChangePassword;
 
@@ -296,10 +292,7 @@ class Person {
     section: _brief(j['section']),
     batchYear: j['batch_year'] as int?,
     designation: j['designation'] as String?,
-    dateOfBirth: j['date_of_birth'] as String?,
-    guardianName: j['guardian_name'] as String?,
-    guardianPhone: j['guardian_phone'] as String?,
-    address: j['address'] as String?,
+    details: detailGroups(j['details']),
     isActive: j['is_active'] as bool,
     mustChangePassword: j['must_change_password'] as bool,
     photoId: j['photo_id'] as int?,

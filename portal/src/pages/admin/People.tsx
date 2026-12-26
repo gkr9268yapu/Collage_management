@@ -2,11 +2,12 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { api, query, request, type ApiError } from '../../lib/api'
+import { api, query, request, saveBlob, type ApiError } from '../../lib/api'
 import { keyOf, useGet, useSave } from '../../lib/data'
 import { many, whenIn } from '../../lib/format'
-import type { CreatedStudentOut, CreatedTeacherOut, DeleteResult, ImportedUser, ImportResult, ProgramOut, SectionOut, StudentOut, TeacherOut, TemporaryPasswordOut, WaitingUser } from '../../lib/types'
+import type { CreatedStudentOut, CreatedTeacherOut, DeleteResult, DetailField, DetailGroup, ImportedUser, ImportResult, ProgramOut, SectionOut, StudentFullOut, StudentOut, TeacherOut, TemporaryPasswordOut, WaitingUser } from '../../lib/types'
 import { useConfirm } from '../../ui/feedback'
+import { excel } from '../../lib/xlsx'
 import { FormDialog, numOrNull, orNull, type FieldSpec, type Values } from '../../ui/form'
 import { Avatar, Button, Check, Dialog, Empty, Filter, IconButton, Load, Note, PageHead, SearchBox, Tag, useSettled } from '../../ui/kit'
 import { ImportDialog, PasswordDialog, saveAccounts, type Account } from './common'
@@ -205,7 +206,25 @@ function Panel({ kind, id, programs, onClose, onAccount, render }: { kind: Kind;
 
 // ---------- add and edit ----------
 type Created = CreatedStudentOut | CreatedTeacherOut
-export function PersonForm({ kind, person, programs, program, section, onClose, onSaved }: { kind: Kind; person: PersonOut | null; programs: ProgramOut[]; program?: string; section?: string; onClose: () => void; onSaved?: (r: Created) => void }) {
+interface FormProps { kind: Kind; person: PersonOut | null; programs: ProgramOut[]; program?: string; section?: string; onClose: () => void; onSaved?: (r: Created) => void }
+
+/** A detail of a student as a box of the form. */
+const TYPES = { text: 'text', phone: 'tel', email: 'email', date: 'date', year: 'number', choice: 'select' } as const
+const box = (f: DetailField): FieldSpec => ({
+  name: f.key, label: f.label, type: TYPES[f.kind], value: f.value, maxLength: f.max, half: true,
+  ...(f.kind === 'year' && { step: 1, min: 1900, max: 2200 }),
+  ...(f.kind === 'choice' && { options: [['', 'Not known'], ...f.options.map((o) => [o, o] as [string, string])] }),
+})
+
+export function PersonForm(props: FormProps) {
+  const { kind, person, onClose } = props
+  const known = person && 'details' in person ? (person as StudentFullOut).details : null
+  const empty = useGet<DetailGroup[]>(kind === 'students' && !known ? '/admin/student-details' : null)
+  if (kind === 'teachers' || known) return <PersonBoxes {...props} details={known ?? []} />
+  return empty.data ? <PersonBoxes {...props} details={empty.data} /> : <Dialog title="Add student" onClose={onClose}><Load q={empty}>{() => null}</Load></Dialog>
+}
+
+function PersonBoxes({ kind, person, programs, program, section, details, onClose, onSaved }: FormProps & { details: DetailGroup[] }) {
   const s = person && isStudent(person) ? person : null
   const t = person && !isStudent(person) ? person : null
   const student = kind === 'students'
@@ -214,28 +233,25 @@ export function PersonForm({ kind, person, programs, program, section, onClose, 
   const usable = programs.filter((p) => p.is_active || p.id === person?.program?.id)
   const save = useSave((v: Values) => {
     const json = student
-      ? { student_no: v.no, full_name: v.name, program_id: Number(chosen), section_id: numOrNull(v.section), batch_year: numOrNull(v.batch), email: orNull(v.email), phone: orNull(v.phone), date_of_birth: orNull(v.birth), guardian_name: orNull(v.guardian), guardian_phone: orNull(v.guardian_phone), address: orNull(v.address) }
+      ? { student_no: v.no, full_name: v.name, program_id: Number(chosen), section_id: numOrNull(v.section), batch_year: numOrNull(v.batch), details: Object.fromEntries(details.flatMap((g) => g.fields).filter((f) => v[f.key] !== (f.value ?? '')).map((f) => [f.key, orNull(v[f.key])])) }
       : { employee_no: v.no, full_name: v.name, program_id: numOrNull(chosen), designation: orNull(v.position), email: orNull(v.email), phone: orNull(v.phone) }
     return api<Created>(person ? `/admin/${kind}/${person.id}` : `/admin/${kind}`, { method: person ? 'PUT' : 'POST', json })
   }, { again: [`/admin/${kind}`, '/students'], quiet: true, done: person ? 'Saved' : undefined })
   const fields: FieldSpec[] = [
     { name: 'no', label: student ? 'Student ID' : 'Staff ID', required: true, maxLength: 50, value: s?.student_no ?? t?.employee_no, half: true, hint: 'This is also the login ID' },
-    { name: 'name', label: 'Full name', required: true, maxLength: 150, value: person?.full_name, half: true },
+    { name: 'name', label: 'Full name', required: true, maxLength: 150, value: person?.full_name, half: true, hint: student && person ? 'Follows the first, middle and last name when you change those' : undefined },
     ...(student ? [
       { name: 'section', label: 'Section', type: 'select', value: s?.section?.id ?? section, half: true, options: [['', chosen ? 'No section yet' : 'Choose the program first'], ...sections.filter((x) => x.is_active || x.id === s?.section?.id).map((x) => [x.id, `${x.name}${x.batch_year ? ` (${x.batch_year})` : ''}`])] },
       { name: 'batch', label: 'Batch year', type: 'number', value: s?.batch_year, half: true, step: 1, min: 1990, max: 2100 },
     ] as FieldSpec[] : [{ name: 'position', label: 'Position', value: t?.designation, maxLength: 100, half: true, hint: 'For example: Lecturer' } as FieldSpec]),
-    { name: 'phone', label: 'Phone', type: 'tel', value: person?.phone, maxLength: 30, half: true },
-    { name: 'email', label: 'Email', type: 'email', value: person?.email, half: true },
-    ...(student ? [
-      { name: 'birth', label: 'Date of birth', type: 'date', value: s?.date_of_birth, half: true },
-      { name: 'guardian', label: 'Guardian', value: s?.guardian_name, maxLength: 150, half: true },
-      { name: 'guardian_phone', label: 'Guardian phone', type: 'tel', value: s?.guardian_phone, maxLength: 30, half: true },
-      { name: 'address', label: 'Address', value: s?.address, maxLength: 255, half: true },
-    ] as FieldSpec[] : []),
+    ...(student ? [] : [ // a student's are in the group Contact
+      { name: 'phone', label: 'Phone', type: 'tel', value: person?.phone, maxLength: 30, half: true },
+      { name: 'email', label: 'Email', type: 'email', value: person?.email, half: true },
+    ] as FieldSpec[]),
   ]
   return (
     <FormDialog title={person ? `Edit ${person.full_name}` : `Add ${ONE[kind]}`} save={person ? 'Save' : 'Add'} fields={fields} onClose={onClose}
+      groups={details.map((g) => ({ title: g.title, fields: g.fields.map(box) }))}
       onSave={async (v) => { const r = await save.mutateAsync(v); onSaved?.(r) }}
       before={
         <div className="field">
@@ -253,12 +269,18 @@ export function PersonForm({ kind, person, programs, program, section, onClose, 
 function ImportPeople({ kind, onClose }: { kind: Kind; onClose: () => void }) {
   const student = kind === 'students'
   const done = useSave(async () => {}, { again: [`/admin/${kind}`] })
+  const details = useGet<DetailGroup[]>(student ? '/admin/student-details' : null)
+  const emptyFile = () => {
+    const columns = ['Student ID', 'Full name', 'Program', 'Section', 'Batch year', ...details.data!.flatMap((g) => g.fields.map((f) => f.column))]
+    saveBlob(excel([columns], columns.map((c) => Math.max(14, c.length + 3)), 'Students'), 'students-empty.xlsx')
+  }
   const accounts = (people: ImportedUser[]) => people.map((p) => ({ name: p.full_name, login: p.login_id, password: p.temporary_password ?? '', until: p.temporary_password_expires_at! }))
   return (
     <ImportDialog<ImportResult> title={`Import ${kind}`} path={`/admin/${kind}/import`} onClose={onClose} onDone={() => done.mutate()}
       columns={student ? 'student_no, full_name, email, phone, program_code, section_name, batch_year' : 'employee_no, full_name, email, phone, program_code, designation'}
       example={student ? '115472, Asha Rai, , , BIT, N, 2026' : 'T001, Sita Sharma, , , BIT, Lecturer'}
       help={<p>One row per {ONE[kind]}, up to 1000 rows. The ID, name and program are needed, the rest can be empty. Names like “Roll No” or “Student Name” work too. If one row is wrong, nobody is added and you see every problem.</p>}
+      more={student && <><p>Every other detail (address, emergency contacts, national ID …) can be a column too.</p><Button small icon="save" disabled={!details.data} onClick={emptyFile}>Empty Excel file with all columns</Button></>}
       preview={(r) => <><p><b>{many(r.created.length, ONE[kind])} will be added</b></p><People list={r.created} /></>}
       result={(r) => (
         <>

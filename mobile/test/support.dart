@@ -219,3 +219,41 @@ int gridColumns(WidgetTester tester) {
   final grid = tester.widget<GridView>(find.byKey(const Key('tile_grid')));
   return (grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount).crossAxisCount;
 }
+
+/// Some of the details of a student as the server sends them, in their groups (Stage 12a).
+List<Map<String, dynamic>> detailsJson({bool empty = false}) {
+  Map<String, dynamic> field(String key, String label, {String? value, String kind = 'text', List<String>? options}) =>
+      {
+        'key': key,
+        'label': label,
+        'column': label,
+        'kind': kind,
+        'max': 80,
+        'options': options ?? <String>[],
+        'value': empty ? null : value,
+      };
+  return [
+    {
+      'key': 'identity',
+      'title': 'Identity',
+      'fields': [
+        field('date_of_birth', 'Date of birth', value: '2005-05-01', kind: 'date'),
+        field('gender', 'Gender', kind: 'choice', options: ['Female', 'Male', 'Other']),
+        field('national_id', 'National ID number', value: '12-34'),
+      ],
+    },
+    {
+      'key': 'contact',
+      'title': 'Contact',
+      'fields': [
+        field('phone', 'Phone', value: '9811111111', kind: 'phone'),
+        field('second_email', 'Second email', kind: 'email'),
+      ],
+    },
+    {
+      'key': 'contact1',
+      'title': 'Emergency contact 1',
+      'fields': [field('guardian_name', 'Name', value: 'Ram Rai'), field('contact1_city', 'City')],
+    },
+  ];
+}

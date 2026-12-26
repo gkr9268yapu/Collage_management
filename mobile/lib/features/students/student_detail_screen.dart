@@ -13,6 +13,7 @@ import '../assignments/class_assignments_screen.dart' show roleOf;
 import '../auth/auth_controller.dart';
 import '../grades/grade_providers.dart';
 import '../profile/person_avatar.dart';
+import 'detail_cards.dart';
 import 'student_tabs.dart';
 
 final studentRepositoryProvider = Provider((ref) => StudentRepository(ref.watch(apiClientProvider)));
@@ -146,27 +147,16 @@ class _StudentDetailScreenState extends ConsumerState<StudentDetailScreen> with 
   );
 
   List<Widget> _details(StudentProfile p, DateTime? started) {
-    final x = p.private;
     return [
-      _Facts('Personal', [
-        ('Phone', p.phone, 'student_phone'),
-        ('Email', p.email, 'student_email'),
-        if (x != null) ...[
-          ('Date of birth', x.dateOfBirth == null ? null : niceDate(x.dateOfBirth!), 'student_dob'),
-          ('Address', x.address, 'student_address'),
-        ],
-      ]),
-      if (x != null)
-        _Facts('Guardian', [
-          ('Name', x.guardianName, 'student_guardian'),
-          ('Phone', x.guardianPhone, 'student_guardian_phone'),
-        ]),
-      _Facts('Studies', [
+      if (p.private == null)
+        FactsCard('Personal', [('Phone', p.phone, 'student_phone'), ('Email', p.email, 'student_email')]),
+      FactsCard('Studies', [
         ('Program', p.program.name, 'student_program'),
         ('Section', p.section?.name, 'student_section'),
         ('Batch', p.batchYear?.toString(), 'student_batch'),
         if (started != null) ('Started', niceDate(started), 'student_started'),
       ]),
+      ...detailCards(p.private ?? const []),
       if (_admin && p.photoId != null) // take away an unsuitable photo
         Align(
           alignment: Alignment.centerLeft,
@@ -291,48 +281,6 @@ class _Numbers extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _Facts extends StatelessWidget {
-  const _Facts(this.title, this.rows);
-  final String title;
-  final List<(String, String?, String)> rows;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final quiet = TextStyle(color: theme.colorScheme.onSurfaceVariant);
-    return listCard(
-      context,
-      Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            for (final (i, (label, value, key)) in rows.indexed) ...[
-              if (i > 0) const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(width: 108, child: Text(label, style: quiet)),
-                    Expanded(
-                      child: value == null || value.isEmpty
-                          ? Text('–', style: quiet)
-                          : SelectableText(value, key: Key(key)),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

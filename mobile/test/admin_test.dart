@@ -112,6 +112,7 @@ FakeServer adminServer() => FakeServer()
     '/admin/academic-sessions',
     (_) => (200, [session(11, 'Jan-Feb 2027', 'current'), session(12, 'Mar-Apr 2027', 'planned')]),
   )
+  ..on('GET', '/admin/student-details', (_) => (200, detailsJson(empty: true)))
   ..on('GET', '/admin/offerings', (_) => (200, [offering(21)]));
 
 Future<void> tap(WidgetTester tester, Finder f) async {
@@ -244,7 +245,7 @@ void main() {
       expect(body['full_name'], 'Nima Sherpa');
       expect(body['program_id'], 1);
       expect(body['section_id'], 7);
-      expect(body['email'], isNull);
+      expect(body['details'], isEmpty); // nothing filled in
 
       expect(find.byKey(const Key('temp_password_dialog')), findsOneWidget);
       expect(find.text('Xy7-abc_123'), findsOneWidget);
@@ -398,7 +399,7 @@ void main() {
 
   group('student page', () {
     FakeServer withAsha() => adminServer()
-      ..on('GET', '/admin/students/31', (_) => (200, student(31, '115472', 'Asha Rai')))
+      ..on('GET', '/admin/students/31', (_) => (200, {...student(31, '115472', 'Asha Rai'), 'details': detailsJson()}))
       ..on('GET', '/students/31', (_) => (200, detailJson(admin: true)));
 
     /// Students list -> details page -> Edit.
@@ -412,13 +413,56 @@ void main() {
       final server = withAsha()..on('PATCH', '/admin/users/31/active', (_) => (200, {'is_active': false}));
       await openStudents(tester, server);
       await openAsha(tester);
-      expect(find.text('Guardian'), findsOneWidget);
+      expect(find.text('Emergency contact 1'), findsNothing);
+      await tap(tester, find.byKey(const Key('all_details')));
+      expect(find.text('Emergency contact 1'), findsOneWidget);
+      expect(find.text('Ram Rai'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('all_details')));
+      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('all_details'))); // close it again
 
       await tap(tester, find.byKey(const Key('toggle_active')));
       expect(find.text('Deactivate account?'), findsOneWidget);
       expect(server.calls('PATCH', '/admin/users/31/active'), isEmpty);
       await tap(tester, find.byKey(const Key('confirm_yes')));
       expect(bodyOf(server.calls('PATCH', '/admin/users/31/active').single), {'is_active': false});
+    });
+
+    testWidgets('edit: details in groups; a wrong box in a closed group opens it; only changes are sent', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(320, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final server = withAsha()..on('PUT', '/admin/students/31', (_) => (200, student(31, '115472', 'Asha Rai')));
+      await openStudents(tester, server);
+      await openAsha(tester);
+      await tap(tester, find.byKey(const Key('edit_person')));
+      Finder f(String key) => find.byKey(Key(key));
+
+      expect(find.descendant(of: f('group_identity'), matching: find.text('2 of 3 filled in')), findsOneWidget);
+      expect(find.descendant(of: f('group_contact'), matching: find.text('1 of 2 filled in')), findsOneWidget);
+      await tap(tester, f('group_contact'));
+      await tester.enterText(f('f_second_email'), 'wrong');
+      await tap(tester, find.text('Contact'));
+      expect(f('f_second_email').hitTestable(), findsNothing);
+      await tap(tester, f('save_person'));
+      await tester.ensureVisible(f('f_second_email'));
+      await tester.pumpAndSettle();
+      expect(find.text('Not an email address').hitTestable(), findsOneWidget);
+      expect(server.calls('PUT', '/admin/students/31'), isEmpty);
+
+      await tester.enterText(f('f_second_email'), 'asha@example.com');
+      await tap(tester, find.text('Identity'));
+      await tap(tester, f('f_gender'));
+      await tap(tester, find.text('Female').last);
+      await tester.enterText(f('f_national_id'), '');
+      await tap(tester, f('save_person'));
+      final body = bodyOf(server.calls('PUT', '/admin/students/31').single);
+      expect(body['details'], {'second_email': 'asha@example.com', 'gender': 'Female', 'national_id': null});
+      expect(body.containsKey('phone'), isFalse); // it is one of the details
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('reset password shows the new one', (tester) async {

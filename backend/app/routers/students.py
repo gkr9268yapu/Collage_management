@@ -22,5 +22,5 @@ def student_detail(
     db: Session = Depends(get_db),
 ):
     """Admin: any student. Teacher: only students of their classes, only those classes' data,
-    and no private details (date of birth, guardian, address)."""
+    and no private details (date of birth, contacts, addresses, ID numbers ...)."""
     return svc.detail(db, user, student_id, academic_session)

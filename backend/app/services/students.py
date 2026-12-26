@@ -4,7 +4,7 @@ Who may open a student (checked here, on the server):
 - Admin: any student, every class, every session (planned ones too).
 - Teacher: only a student who is (or was) in one of THEIR classes, and only the data of those
   classes - current and completed sessions, read-only. Anyone else -> 403.
-  Teachers never get the private details (date of birth, guardian, address).
+  Teachers never get the private details (date of birth, contacts, addresses, ID numbers ...).
 - Head of program with the tick "see": also the students of the classes of that program.
 - Students: never (they see their own data in their tiles).
 """
@@ -28,6 +28,7 @@ from app.schemas.students import (
 from app.services import assignments as assignment_svc
 from app.services import attendance as attendance_svc
 from app.services import grades as grade_svc
+from app.services import student_details
 from app.services.attendance_marks import load_rule
 
 
@@ -50,7 +51,8 @@ def profile(user: User, student: User) -> StudentProfile:
     private = None
     if is_admin(user):
         private = StudentPrivate(date_of_birth=p.date_of_birth, guardian_name=p.guardian_name,
-                                 guardian_phone=p.guardian_phone, address=p.address)
+                                 guardian_phone=p.guardian_phone, address=p.address,
+                                 details=student_details.groups(student))
     return StudentProfile(
         id=student.id, login_id=student.login_id, student_no=p.student_no, full_name=student.full_name,
         email=student.email, phone=student.phone, program=ProgramBrief.model_validate(p.program),

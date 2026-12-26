@@ -18,6 +18,11 @@ export interface FieldSpec {
   half?: boolean // two of these share a row
   show?: (v: Values) => boolean
 }
+/** Fields under a title that opens and closes, for a long form. */
+export interface FieldGroup {
+  title: string
+  fields: FieldSpec[]
+}
 interface Props {
   title: string
   fields: FieldSpec[] | ((v: Values) => FieldSpec[])
@@ -26,13 +31,14 @@ interface Props {
   onSave: (v: Values) => Promise<unknown>
   onClose: () => void
   before?: ReactNode // above the fields
+  groups?: FieldGroup[] // below the fields
 }
 
 /** A window with a form. It closes when saving worked, and shows the server's reason when it didn't. */
-export function FormDialog({ title, fields, save = 'Save', intro, onSave, onClose, before }: Props) {
+export function FormDialog({ title, fields, save = 'Save', intro, onSave, onClose, before, groups = [] }: Props) {
   const list = (v: Values) => (typeof fields === 'function' ? fields(v) : fields)
   const [values, setValues] = useState<Values>(() =>
-    Object.fromEntries(list({}).map((f) => [f.name, f.type === 'check' ? !!f.value : String(f.value ?? '')])),
+    Object.fromEntries([...list({}), ...groups.flatMap((g) => g.fields)].map((f) => [f.name, f.type === 'check' ? !!f.value : String(f.value ?? '')])),
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
@@ -52,33 +58,45 @@ export function FormDialog({ title, fields, save = 'Save', intro, onSave, onClos
     }
   }
 
+  const boxes = (all: FieldSpec[]) => (
+    <div className="form-grid">
+      {all.filter((f) => f.show?.(values) ?? true).map((f) => {
+        const text = String(values[f.name] ?? '')
+        const common = { label: f.label, hint: f.hint, required: f.required, value: text }
+        return (
+          <div key={f.name} className={f.half ? 'half' : undefined}>
+            {f.type === 'check' ? (
+              <Check label={f.label} checked={!!values[f.name]} onChange={(e) => set(f.name, e.target.checked)} />
+            ) : f.type === 'select' ? (
+              <Select {...common} onChange={(e) => set(f.name, e.target.value)}>
+                {f.options!.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+              </Select>
+            ) : f.type === 'area' ? (
+              <Area {...common} maxLength={f.maxLength} onChange={(e) => set(f.name, e.target.value)} />
+            ) : (
+              <Input {...common} type={f.type ?? 'text'} min={f.min} max={f.max} maxLength={f.maxLength}
+                step={f.type === 'number' ? (f.step ?? 'any') : undefined} onChange={(e) => set(f.name, e.target.value)} />
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+  const filled = (g: FieldGroup) => g.fields.filter((f) => values[f.name]).length
+
   return (
-    <Dialog title={title} onClose={onClose}>
-      <form onSubmit={submit}>
+    <Dialog title={title} onClose={onClose} wide={groups.length > 0}>
+      {/* a wrong box in a closed group: open it, so the browser can show it */}
+      <form onSubmit={submit} className={groups.length > 0 ? 'long-form' : undefined} onInvalidCapture={(e) => { const g = (e.target as HTMLElement).closest('details'); if (g) g.open = true }}>
         {intro && <p className="mute intro">{intro}</p>}
         {before}
-        <div className="form-grid">
-          {list(values).filter((f) => f.show?.(values) ?? true).map((f) => {
-            const text = String(values[f.name] ?? '')
-            const common = { label: f.label, hint: f.hint, required: f.required, value: text }
-            return (
-              <div key={f.name} className={f.half ? 'half' : undefined}>
-                {f.type === 'check' ? (
-                  <Check label={f.label} checked={!!values[f.name]} onChange={(e) => set(f.name, e.target.checked)} />
-                ) : f.type === 'select' ? (
-                  <Select {...common} onChange={(e) => set(f.name, e.target.value)}>
-                    {f.options!.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-                  </Select>
-                ) : f.type === 'area' ? (
-                  <Area {...common} maxLength={f.maxLength} onChange={(e) => set(f.name, e.target.value)} />
-                ) : (
-                  <Input {...common} type={f.type ?? 'text'} min={f.min} max={f.max} maxLength={f.maxLength}
-                    step={f.type === 'number' ? (f.step ?? 'any') : undefined} onChange={(e) => set(f.name, e.target.value)} />
-                )}
-              </div>
-            )
-          })}
-        </div>
+        {boxes(list(values))}
+        {groups.map((g) => (
+          <details key={g.title} className="form-group">
+            <summary><b>{g.title}</b><span className="mute">{filled(g) ? `${filled(g)} of ${g.fields.length} filled in` : 'empty'}</span></summary>
+            {boxes(g.fields)}
+          </details>
+        ))}
         {error && <Note kind="bad">{error.message}</Note>}
         <div className="dialog-actions">
           <Button onClick={onClose}>Cancel</Button>

@@ -31,6 +31,7 @@ Map<String, dynamic> detailJson({bool admin = false, bool ended = false, int? se
             'guardian_name': 'Ram Rai',
             'guardian_phone': '9800000000',
             'address': null,
+            'details': detailsJson(),
           }
         : null,
   },
@@ -166,8 +167,8 @@ void main() {
 
     await tap(tester, byKey('student_tab_details'));
     expect(find.text('asha@example.com'), findsOneWidget);
-    expect(byKey('student_guardian'), findsNothing); // private: admin only
-    expect(find.text('Address'), findsNothing);
+    expect(byKey('detail_guardian_name'), findsNothing); // private: admin only
+    expect(find.text('Identity'), findsNothing);
     expect(server.calls('GET', '/students/31').single.uri.queryParameters, {'academic_session': 'current'});
   });
 
@@ -225,11 +226,15 @@ void main() {
     expect(find.text('7 Sep to 30 Oct'), findsOneWidget);
 
     await tap(tester, byKey('student_tab_details'));
-    for (final text in ['Ram Rai', 'Sun 1 May 2005', 'Mon 7 Sep 2026']) {
-      expect(find.text(text), findsOneWidget);
+    expect(find.text('Mon 7 Sep 2026'), findsOneWidget);
+    for (final (group, value) in [('identity', 'Sun 1 May 2005'), ('contact', '9811111111'), ('contact1', 'Ram Rai')]) {
+      final card = byKey('details_$group');
+      await tester.dragUntilVisible(card, byKey('student_detail'), const Offset(0, -150));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: card, matching: find.text(value)), findsOneWidget);
+      // a detail without a value keeps its line, with a dash
+      expect(find.descendant(of: card, matching: find.text('–')), findsOneWidget);
     }
-    expect(find.text('Address'), findsOneWidget); // a detail without a value keeps its line, with a dash
-    expect(find.text('–'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -17,6 +17,7 @@ from app.schemas.people import (
     ImportResult,
     NewPasswordsIn,
     StudentCreate,
+    StudentFullOut,
     StudentOut,
     StudentUpdate,
     TeacherCreate,
@@ -25,7 +26,9 @@ from app.schemas.people import (
     TemporaryPasswordOut,
     WaitingUser,
 )
+from app.schemas.students import DetailGroup
 from app.services import people as svc
+from app.services import student_details
 from app.services.table_import import MAX_IMPORT_BYTES
 
 router = APIRouter()
@@ -140,21 +143,28 @@ def create_student(body: StudentCreate, db: Session = Depends(get_db)):
 
 @router.post("/students/import", response_model=ImportResult, status_code=201, tags=["admin: students"])
 def import_students(file: UploadFile = File(...), preview: bool = Query(False), db: Session = Depends(get_db)):
-    """Columns: student_no, full_name, program_code (needed); email, phone, section_name, batch_year.
+    """Columns: student_no, full_name, program_code (needed); email, phone, section_name, batch_year, and every
+    detail in GET /admin/student-details (its key or its name).
     CSV, Excel (.xlsx/.xls), .ods or pasted rows. preview=true checks only and saves nothing."""
     created, columns = svc.import_users(db, file.file.read(MAX_IMPORT_BYTES + 1), "student", preview)
     return ImportResult(created=created, preview=preview, columns=columns)
 
 
-@router.get("/students/{user_id}", response_model=StudentOut, tags=["admin: students"])
+@router.get("/student-details", response_model=list[DetailGroup], tags=["admin: students"])
+def empty_student_details():
+    """All details that can be filled in, without values: for the form of a new student."""
+    return student_details.groups(None)
+
+
+@router.get("/students/{user_id}", response_model=StudentFullOut, tags=["admin: students"])
 def get_student(user_id: int, db: Session = Depends(get_db)):
-    return svc.student_out(_get_user(db, user_id, "student"))
+    return svc.student_full(_get_user(db, user_id, "student"))
 
 
-@router.put("/students/{user_id}", response_model=StudentOut, tags=["admin: students"])
+@router.put("/students/{user_id}", response_model=StudentFullOut, tags=["admin: students"])
 def update_student(user_id: int, body: StudentUpdate, db: Session = Depends(get_db)):
     user = _get_user(db, user_id, "student")
-    return svc.student_out(svc.update_student(db, user, body.model_dump(exclude_unset=True)))
+    return svc.student_full(svc.update_student(db, user, body.model_dump(exclude_unset=True)))
 
 
 @router.delete("/students/{user_id}", response_model=DeleteResult, tags=["admin: students"])

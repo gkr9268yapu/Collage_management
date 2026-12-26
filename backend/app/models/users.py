@@ -3,9 +3,10 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, FetchedValue, ForeignKey, String
+from sqlalchemy import BigInteger, Date, FetchedValue, ForeignKey, SmallInteger, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.student_fields import DETAILS, IN_USERS
 from app.models.academics import Program, Section
 from app.models.base import Base, TimestampMixin
 from app.models.levels import ManagementRight, ProgramHead, UserLevel
@@ -57,6 +58,8 @@ class User(TimestampMixin, Base):
 
 
 class StudentProfile(TimestampMixin, Base):
+    """More columns are added below: one for each detail in app/core/student_fields.py."""
+
     __tablename__ = "student_profiles"
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
@@ -72,6 +75,12 @@ class StudentProfile(TimestampMixin, Base):
     user: Mapped[User] = relationship(back_populates="student_profile")
     program: Mapped[Program] = relationship(lazy="joined")
     section: Mapped[Section | None] = relationship(lazy="joined")
+
+
+for _d in DETAILS.values():
+    if _d.key not in IN_USERS and _d.key not in StudentProfile.__table__.c:
+        _type = {"date": Date(), "year": SmallInteger()}.get(_d.kind) or String(_d.max)
+        setattr(StudentProfile, _d.key, mapped_column(_type, nullable=True))
 
 
 class TeacherProfile(TimestampMixin, Base):

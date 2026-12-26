@@ -3,22 +3,9 @@ import 'assignment_models.dart';
 import 'attendance_models.dart';
 import 'grade_models.dart';
 import 'models.dart';
+import 'student_details.dart';
 
 /// Student details (Stage 6): what a teacher or the admin may see of one student.
-class StudentPrivate {
-  const StudentPrivate({this.dateOfBirth, this.guardianName, this.guardianPhone, this.address});
-  final DateTime? dateOfBirth;
-  final String? guardianName;
-  final String? guardianPhone;
-  final String? address;
-  factory StudentPrivate.fromJson(Map<String, dynamic> j) => StudentPrivate(
-    dateOfBirth: j['date_of_birth'] == null ? null : DateTime.parse(j['date_of_birth'] as String),
-    guardianName: j['guardian_name'] as String?,
-    guardianPhone: j['guardian_phone'] as String?,
-    address: j['address'] as String?,
-  );
-}
-
 class StudentProfile {
   const StudentProfile({
     required this.id,
@@ -46,8 +33,8 @@ class StudentProfile {
   final bool isActive;
   final int? photoId;
 
-  /// Admin only (date of birth, guardian, address). Teachers never get it.
-  final StudentPrivate? private;
+  /// Admin only: all details in groups. Teachers never get them.
+  final List<DetailGroup>? private;
 
   factory StudentProfile.fromJson(Map<String, dynamic> j) => StudentProfile(
     id: j['id'] as int,
@@ -60,7 +47,7 @@ class StudentProfile {
     section: j['section'] == null ? null : Brief.fromJson(j['section'] as Map<String, dynamic>),
     batchYear: j['batch_year'] as int?,
     isActive: j['is_active'] as bool? ?? true,
-    private: j['private'] == null ? null : StudentPrivate.fromJson(j['private'] as Map<String, dynamic>),
+    private: j['private'] == null ? null : detailGroups((j['private'] as Map<String, dynamic>)['details']),
     photoId: j['photo_id'] as int?,
   );
 

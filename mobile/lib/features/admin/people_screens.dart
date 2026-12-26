@@ -11,7 +11,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/admin_models.dart';
 import '../../data/admin_repository.dart';
 import '../../data/models.dart';
+import '../../data/student_details.dart';
+import '../students/detail_cards.dart';
 import 'admin_common.dart';
+import 'detail_boxes.dart';
 import '../profile/person_avatar.dart';
 
 String peoplePath(Role role) => role == Role.student ? '/admin/students' : '/admin/teachers';
@@ -144,7 +147,9 @@ class _PeopleListScreenState extends ConsumerState<PeopleListScreen> {
               'Required: student_no (it becomes the login ID), full_name, program_code (e.g. BIT).\n'
               'section_name (e.g. N) puts the student in that section of the program.\n'
               'CSV, Excel (.xlsx, .xls), .ods, or rows pasted from Excel / Google Sheets. Up to 1000 rows.\n'
-              'Column names like "Roll No" or "Student Name" are recognised; other columns are ignored.\n'
+              'Every other detail (address, emergency contacts, national ID ...) can be a column too, with its name '
+              'as in the form. An empty file with all columns is on the website: Students > Import Excel.\n'
+              'Column names like "Roll No" or "Student Name" are recognised; unknown columns are ignored.\n'
               'You see who will be added before anything is saved. '
               'If any row is wrong, nobody is added and every problem is listed.',
         )
@@ -412,10 +417,6 @@ class PersonDetailScreen extends ConsumerWidget {
             if (role == Role.student) ...[
               ('Section', p.section?.name),
               ('Batch year', p.batchYear?.toString()),
-              ('Date of birth', p.dateOfBirth),
-              ('Guardian', p.guardianName),
-              ('Guardian phone', p.guardianPhone),
-              ('Address', p.address),
             ] else
               ('Designation', p.designation),
             ('Email', p.email),
@@ -449,6 +450,14 @@ class PersonDetailScreen extends ConsumerWidget {
                   dense: true,
                   title: Text(label),
                   subtitle: Text(v ?? '–', style: theme.textTheme.bodyLarge),
+                ),
+              if (p.details.isNotEmpty)
+                ExpansionTile(
+                  key: const Key('all_details'),
+                  leading: const Icon(Icons.badge_outlined),
+                  title: const Text('All details'),
+                  childrenPadding: const EdgeInsets.all(16),
+                  children: detailCards(p.details),
                 ),
               const Divider(height: 32),
               if (role == Role.student)
@@ -499,22 +508,12 @@ class PersonFormScreen extends ConsumerStatefulWidget {
 class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
   final _form = GlobalKey<FormState>();
   final _c = <String, TextEditingController>{
-    for (final k in [
-      'number',
-      'name',
-      'email',
-      'phone',
-      'batch',
-      'dob',
-      'guardian',
-      'guardian_phone',
-      'address',
-      'designation',
-    ])
-      k: TextEditingController(),
+    for (final k in ['number', 'name', 'email', 'phone', 'batch', 'designation']) k: TextEditingController(),
   };
   int? _programId;
   int? _sectionId;
+  List<DetailGroup> _details = const []; // of a student
+  final _boxes = GlobalKey<DetailBoxesState>();
   bool _loaded = false;
   bool _busy = false;
 
@@ -524,11 +523,23 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
   @override
   void initState() {
     super.initState();
-    if (isNew) {
+    if (isNew && role != Role.student) {
       _loaded = true;
+    } else if (isNew) {
+      _loadEmpty();
     } else {
       _load();
     }
+  }
+
+  Future<void> _loadEmpty() async {
+    final groups = await attempt(context, () => ref.read(adminRepositoryProvider).emptyStudentDetails());
+    if (!mounted) return;
+    if (groups == null) return context.pop();
+    setState(() {
+      _details = groups;
+      _loaded = true;
+    });
   }
 
   Future<void> _load() async {
@@ -541,13 +552,10 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
       _c['email']!.text = p.email ?? '';
       _c['phone']!.text = p.phone ?? '';
       _c['batch']!.text = p.batchYear?.toString() ?? '';
-      _c['dob']!.text = p.dateOfBirth ?? '';
-      _c['guardian']!.text = p.guardianName ?? '';
-      _c['guardian_phone']!.text = p.guardianPhone ?? '';
-      _c['address']!.text = p.address ?? '';
       _c['designation']!.text = p.designation ?? '';
       _programId = p.program?.id;
       _sectionId = p.section?.id;
+      _details = p.details;
       _loaded = true;
     });
   }
@@ -568,22 +576,24 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
   Map<String, Object?> _fields() => {
     role == Role.student ? 'student_no' : 'employee_no': _text('number'),
     'full_name': _text('name'),
-    'email': _text('email'),
-    'phone': _text('phone'),
     'program_id': _programId,
     if (role == Role.student) ...{
       'section_id': _sectionId,
       'batch_year': int.tryParse(_c['batch']!.text.trim()),
-      'date_of_birth': _text('dob'),
-      'guardian_name': _text('guardian'),
-      'guardian_phone': _text('guardian_phone'),
-      'address': _text('address'),
-    } else
+      'details': _boxes.currentState?.changes ?? const <String, String?>{},
+    } else ...{
+      'email': _text('email'),
+      'phone': _text('phone'),
       'designation': _text('designation'),
+    },
   };
 
   Future<void> _save() async {
-    if (_busy || !_form.currentState!.validate()) return;
+    if (_busy) return;
+    if (!_form.currentState!.validate()) {
+      _boxes.currentState?.openWrong();
+      return;
+    }
     setState(() => _busy = true);
     final repo = ref.read(adminRepositoryProvider);
     if (isNew) {
@@ -606,6 +616,7 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
     TextInputType? keyboard,
     bool required = false,
     String? hint,
+    String? help,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -613,7 +624,7 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
         key: Key('f_$k'),
         controller: _c[k],
         keyboardType: keyboard,
-        decoration: InputDecoration(labelText: required ? '$label *' : label, hintText: hint),
+        decoration: InputDecoration(labelText: required ? '$label *' : label, hintText: hint, helperText: help),
         validator: (v) {
           final value = (v ?? '').trim();
           if (required && value.isEmpty) return 'Required';
@@ -625,7 +636,6 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
   }
 
   static final _code = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._/\-]*$');
-  static final _date = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
   @override
   Widget build(BuildContext context) {
@@ -636,8 +646,7 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
           ? const Center(child: CircularProgressIndicator())
           : Form(
               key: _form,
-              child: ListView(
-                padding: const EdgeInsets.all(20),
+              child: FormColumn(
                 children: [
                   _field(
                     'number',
@@ -646,7 +655,12 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
                     hint: 'Becomes the login ID',
                     check: (v) => _code.hasMatch(v) ? null : 'Letters, digits and . _ / - only',
                   ),
-                  _field('name', 'Full name', required: true),
+                  _field(
+                    'name',
+                    'Full name',
+                    required: true,
+                    help: role == Role.student && !isNew ? 'Follows the first, middle and last name' : null,
+                  ),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: FormField<int?>(
@@ -693,25 +707,16 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
                       check: (v) =>
                           (int.tryParse(v) ?? 0) >= 1900 && (int.tryParse(v) ?? 0) <= 2200 ? null : 'e.g. 2026',
                     ),
-                  ] else
+                    DetailBoxes(key: _boxes, _details),
+                  ] else ...[
                     _field('designation', 'Designation', hint: 'e.g. Lecturer'),
-                  _field(
-                    'email',
-                    'Email',
-                    keyboard: TextInputType.emailAddress,
-                    check: (v) => v.contains('@') ? null : 'Not an email address',
-                  ),
-                  _field('phone', 'Phone', keyboard: TextInputType.phone),
-                  if (role == Role.student) ...[
                     _field(
-                      'dob',
-                      'Date of birth',
-                      hint: 'YYYY-MM-DD',
-                      check: (v) => _date.hasMatch(v) && DateTime.tryParse(v) != null ? null : 'Use YYYY-MM-DD',
+                      'email',
+                      'Email',
+                      keyboard: TextInputType.emailAddress,
+                      check: (v) => v.contains('@') ? null : 'Not an email address',
                     ),
-                    _field('guardian', 'Guardian name'),
-                    _field('guardian_phone', 'Guardian phone', keyboard: TextInputType.phone),
-                    _field('address', 'Address'),
+                    _field('phone', 'Phone', keyboard: TextInputType.phone),
                   ],
                   const SizedBox(height: 8),
                   FilledButton(
@@ -735,4 +740,16 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
             ),
     );
   }
+}
+
+/// All boxes of a long form exist at once: a list that forgets the ones off the screen would not check them.
+class FormColumn extends StatelessWidget {
+  const FormColumn({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.all(20),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+  );
 }

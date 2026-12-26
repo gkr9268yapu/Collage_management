@@ -10,11 +10,13 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from app.core.student_fields import IMPORT_NAMES
 from app.services.settings import RULES
 
 # The columns our imports know, and names colleges often use for them (matched without case,
 # spaces, dots, dashes and underscores). A college adds its own names under "import_columns".
 IMPORT_FIELDS: dict[str, list[str]] = {
+    **IMPORT_NAMES,  # the details of a student
     "student_no": ["student no", "student number", "roll no", "roll number", "roll", "registration no",
                    "reg no", "symbol no", "student id"],
     "employee_no": ["employee no", "employee number", "staff no", "staff id", "teacher id", "emp no"],

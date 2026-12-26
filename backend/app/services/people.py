@@ -11,20 +11,24 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.database import utcnow
 from app.core.levels import HEAD_TICKS, LEVELS, RIGHTS, head_of, rights_of, why_not_handle
 from app.core.security import generate_temporary_password, hash_password
+from app.core.student_fields import DETAILS, IN_USERS
 from app.models import Program, RefreshToken, Section, StudentProfile, TeacherProfile, User
 from app.schemas.auth import HeadInfo, MeOut, StudentInfo, TeacherInfo
 from app.schemas.common import ProgramBrief, SectionBrief
 from app.schemas.people import (
     ImportedUser,
     StudentCreate,
+    StudentFullOut,
     StudentOut,
     TeacherCreate,
     TeacherOut,
     TemporaryPasswordOut,
 )
 from app.services import settings as settings_service
+from app.services import student_details
 from app.services.change_log import note
 from app.services.notify import forget_all_devices
+from app.services.session_import import read_date, which_order
 from app.services.table_import import read_table
 
 
@@ -55,6 +59,10 @@ def student_out(user: User) -> StudentOut:
         guardian_phone=p.guardian_phone, address=p.address,
         is_active=user.is_active, must_change_password=user.must_change_password, photo_id=user.photo_id,
     )
+
+
+def student_full(user: User) -> StudentFullOut:
+    return StudentFullOut(**student_out(user).model_dump(), details=student_details.groups(user))
 
 
 def me_out(user: User) -> MeOut:
@@ -214,16 +222,30 @@ def create_teacher(db: Session, data: TeacherCreate) -> tuple[User, str]:
     return user, temp
 
 
-def create_student(db: Session, data: StudentCreate) -> tuple[User, str]:
-    check_program(db, data.program_id)
-    check_section_in_program(db, data.section_id, data.program_id)
-    temp = generate_temporary_password()
-    user = _new_user("student", data.student_no, data, temp, temp_password_expiry(db))
+def _checked_details(raw: dict) -> dict:
+    values, wrong = student_details.clean(raw)
+    if wrong:
+        raise _http(status.HTTP_422_UNPROCESSABLE_CONTENT, "; ".join(wrong))
+    return values
+
+
+def _add_student_profile(user: User, data: StudentCreate) -> None:
     user.student_profile = StudentProfile(
         student_no=data.student_no, program_id=data.program_id, section_id=data.section_id,
         batch_year=data.batch_year, date_of_birth=data.date_of_birth,
         guardian_name=data.guardian_name, guardian_phone=data.guardian_phone, address=data.address,
     )
+    name = user.full_name
+    student_details.put(user, _checked_details(data.details))
+    user.full_name = name  # the name was typed just now
+
+
+def create_student(db: Session, data: StudentCreate) -> tuple[User, str]:
+    check_program(db, data.program_id)
+    check_section_in_program(db, data.section_id, data.program_id)
+    temp = generate_temporary_password()
+    user = _new_user("student", data.student_no, data, temp, temp_password_expiry(db))
+    _add_student_profile(user, data)
     db.add(user)
     _commit_user(db)
     db.refresh(user)
@@ -262,6 +284,11 @@ def update_student(db: Session, user: User, changes: dict) -> User:
         section_id = None  # old section belongs to the old program
         changes["section_id"] = None
     check_section_in_program(db, section_id, program_id)
+    details = _checked_details(changes.pop("details", None) or {})
+    typed_name = changes["full_name"] if changes.get("full_name") not in (None, user.full_name) else None
+    student_details.put(user, details)
+    if typed_name is None:
+        changes.pop("full_name", None)  # not changed by hand: it may follow the first and last name
     for key, value in changes.items():
         if key in _USER_FIELDS:
             setattr(user, key, value)
@@ -298,8 +325,10 @@ def delete_or_deactivate_user(db: Session, user: User) -> str:
 
 # ---------- import (CSV, Excel, ODS or pasted rows: see services/table_import.py) ----------
 TEACHER_COLUMNS = ["employee_no", "full_name", "email", "phone", "program_code", "designation"]
+_MORE = [k for k in DETAILS if k not in IN_USERS]  # the details that are not an own column of the import already
+_DATES = [k for k in _MORE if DETAILS[k].kind == "date"]
 STUDENT_COLUMNS = [
-    "student_no", "full_name", "email", "phone", "program_code", "section_name", "batch_year",
+    "student_no", "full_name", "email", "phone", "program_code", "section_name", "batch_year", *_MORE,
 ]
 
 
@@ -342,6 +371,19 @@ def _check_duplicates(db, rows, number_key, role, profile_col, errors) -> None:
             errors.append({"line": line, "error": f"email {row['email']} already exists"})
 
 
+def _details_of(data: dict, day_first: bool | None) -> tuple[dict[str, str], list[str]]:
+    """Takes the details out of one row of a file: ({key: text}, [what is wrong])."""
+    raw = {k: text for k in _MORE if (text := data.pop(k))}
+    wrong = []
+    for key in _DATES:
+        if key in raw:
+            try:
+                raw[key] = read_date(raw[key], day_first).isoformat()
+            except ValueError as e:
+                wrong.append(f"{DETAILS[key].label}: {e}")
+    return raw, wrong or student_details.clean(raw)[1]
+
+
 def import_users(
     db: Session, content: bytes, role: str, preview: bool = False
 ) -> tuple[list[ImportedUser], dict[str, str]]:
@@ -359,6 +401,10 @@ def import_users(
     for s in db.scalars(select(Section)):
         sections_by_program.setdefault(s.program_id, []).append(s)
 
+    try:  # 25/12/2006 shows how the other dates in the file are meant
+        day_first = which_order([row.get(k, "") for _, row in rows for k in _DATES]) if role == "student" else None
+    except ValueError as e:
+        raise _http(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Dates: {e}") from None
     parsed = []
     for line, row in rows:
         data = _blank_to_none(row, columns)
@@ -368,6 +414,11 @@ def import_users(
             continue
         data["program_id"] = program.id
         if role == "student":
+            details, wrong = _details_of(data, day_first)
+            if wrong:
+                errors += [{"line": line, "error": w} for w in wrong]
+                continue
+            data["details"] = details
             section_name = (data.pop("section_name") or "").upper()
             data["section_id"] = None
             if section_name:
@@ -410,10 +461,7 @@ def import_users(
                 employee_no=number, program_id=model.program_id, designation=model.designation
             )
         else:
-            user.student_profile = StudentProfile(
-                student_no=number, program_id=model.program_id, section_id=model.section_id,
-                batch_year=model.batch_year,
-            )
+            _add_student_profile(user, model)
         db.add(user)
         created.append((user, temp))
     _commit_user(db)

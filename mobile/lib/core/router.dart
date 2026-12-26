@@ -28,6 +28,7 @@ import '../features/grades/grades_screens.dart';
 import '../features/grades/history_screen.dart';
 import '../features/grades/student_grades_view.dart';
 import '../features/announcements/announcement_screens.dart';
+import '../features/students/detail_cards.dart';
 import '../features/students/student_detail_screen.dart';
 import '../features/auth/change_password_screen.dart';
 import '../features/auth/login_screen.dart';
@@ -87,6 +88,7 @@ String? redirectFor(AuthState auth, String location) {
       if (location.startsWith('/grades/class') && user.role == Role.student) return '/';
       if (location.startsWith('/students/') && user.role == Role.student) return '/'; // staff only
       if (location == '/history' && user.role != Role.student) return '/'; // the admin opens a student's
+      if (location == '/profile/details' && user.role != Role.student) return '/';
       if (location == '/my-teachers' && user.role != Role.student) return '/';
       if ((location.startsWith('/grades/my') || location.startsWith('/course/my')) && user.role != Role.student) {
         return '/';
@@ -123,6 +125,7 @@ final _noBar = {
   '/set-password',
   '/profile',
   '/profile/password',
+  '/profile/details',
   '/profile/edit',
   for (final role in [Role.student, Role.teacher]) ...['${peoplePath(role)}/new', '${peoplePath(role)}/:id/edit'],
   '/assignments/class/:id/new',
@@ -194,6 +197,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
       GoRoute(path: '/settings/notifications', builder: (_, _) => const NotificationSettingsScreen()),
       GoRoute(path: '/profile/password', builder: (_, _) => const ChangePasswordScreen()),
+      GoRoute(path: '/profile/details', builder: (_, _) => const MyDetailsScreen()),
       GoRoute(path: '/profile/edit', builder: (_, _) => const EditProfileScreen()),
       GoRoute(
         path: '/feature/:key',

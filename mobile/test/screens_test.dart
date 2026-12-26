@@ -129,11 +129,26 @@ void main() {
       expect(find.text('Designation'), findsNothing);
     });
 
+    testWidgets('student reads all their details; a teacher has no such page', (tester) async {
+      final server = FakeServer()
+        ..on('GET', '/me', (_) => (200, userJson(Role.student)))
+        ..on('GET', '/me/details', (_) => (200, detailsJson()));
+      await pumpApp(tester, server: server, saved: sessionFor(Role.student));
+      await tap(tester, 'avatar');
+      await tester.ensureVisible(find.byKey(const Key('my_details')));
+      await tap(tester, 'my_details');
+      expect(find.text('Sun 1 May 2005'), findsOneWidget);
+      expect(find.text('Emergency contact 1'), findsOneWidget);
+      expect(find.text('–'), findsWidgets);
+      expect(find.byType(TextField), findsNothing); // only to read
+    });
+
     testWidgets('teacher sees their details', (tester) async {
       await pumpApp(tester, saved: sessionFor(Role.teacher));
       await tap(tester, 'avatar');
       expect(find.text('Teacher'), findsOneWidget);
       expect(find.text('Lecturer'), findsOneWidget);
+      expect(find.byKey(const Key('my_details')), findsNothing);
       expect(find.text('Student number'), findsNothing);
     });
 
@@ -154,6 +169,8 @@ void main() {
       final server = FakeServer()..on('PUT', '/me/password', (_) => (200, tokensJson(access: 'access-5')));
       final app = await pumpApp(tester, server: server, saved: sessionFor(Role.student));
       await tap(tester, 'avatar');
+      await tester.ensureVisible(find.byKey(const Key('change_password')));
+      await tester.pumpAndSettle();
       await tap(tester, 'change_password');
       await enter(tester, 'current_password', 'old-password');
       await enter(tester, 'new_password', 'new-password-1');
