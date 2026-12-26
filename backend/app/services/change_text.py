@@ -6,11 +6,12 @@ from sqlalchemy.orm import Session
 
 from app.core.levels import LEVELS
 from app.models import ChangeRow
-from app.services.change_log import BY_NAME, NOISE, Row, read
+from app.services.change_log import NAMED, NOISE, PUBLISHED, Row, read
 
 KINDS = {"access": "Access", "people": "People", "programs": "Programs, subjects and sections",
          "sessions": "Sessions and holidays", "classes": "Classes and their teachers",
-         "enrollments": "Students in classes", "grades": "Mark parts and letter grades", "settings": "Settings"}
+         "enrollments": "Students in classes", "grades": "Mark parts and letter grades", "settings": "Settings",
+         "attendance": "Attendance", "marks": "Marks"}
 TICKS = {"see_reports": "See reports and charts", "see_students": "See student records", "see_employees": "See employees",
          "see_salaries": "See salaries", "see_ratings": "See teacher ratings", "decide_leave": "Decide leave",
          "decide_section": "Decide section shifts", "decide_salaries": "Decide salaries",
@@ -30,6 +31,8 @@ WHAT = {
     "user_levels": "Access level", "management_rights": "Tick of management", "program_heads": "Head of program",
     "class_offerings": "Class", "teacher_assignments": "Teacher of a class", "enrollments": "Student in a class",
     "grade_components": "Mark part", "grade_scale": "Letter grade", "settings": "Setting",
+    "attendance_sheets": "Attendance of a day", "attendance_records": "Attendance", "component_marks": "Mark",
+    "submissions": "Marked work",
 }
 FIELDS = {
     "code": "Code", "name": "Name", "total_credits": "Credits for the degree", "credits": "Credits", "is_active": "In use",
@@ -43,10 +46,16 @@ FIELDS = {
     "may_correct": "Correct marks and attendance", "may_teachers": "Choose the teachers of classes",
     "may_move": "Move classes and choose substitutes", "type": "Filled from", "max_marks": "Full marks",
     "letter": "Letter", "min_percent": "From %", "points": "Points", "description": "Description", "setting_value": "Value",
+    "sheet_date": "Date", "marks": "Mark", "feedback": "Feedback", "penalty_waived": "Late penalty removed",
+    "waive_reason": "Why it was removed",
 }
+HIDDEN = {("submissions", "status"), ("submissions", "student_id"), ("component_marks", "student_id"),
+          ("component_marks", "class_offering_id"), ("attendance_records", "student_id")}  # the label says it already
+ATTENDANCE = {"P": "Present", "LP": "Late", "A": "Absent"}
 REFERS = {"program_id": "programs", "section_id": "sections", "subject_id": "subjects",
           "academic_session_id": "academic_sessions", "class_offering_id": "class_offerings",
-          "teacher_id": "users", "student_id": "users"}
+          "teacher_id": "users", "student_id": "users", "sheet_id": "attendance_sheets",
+          "component_id": "grade_components", "assignment_id": "assignments"}
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 PROFILES = ("student_profiles", "teacher_profiles")
 
@@ -76,13 +85,20 @@ class Names:
                 wanted.setdefault("users", set()).add(r.key)
         for table, keys in wanted.items():
             self._load(table, keys)
+        more: dict[str, set[str]] = {}
+        for r in rows:  # and the names that the changed rows need
+            for column, table in REFERS.items():
+                if r.op == "changed" and (value := (self._seen.get((r.table, r.key)) or {}).get(column)):
+                    more.setdefault(table, set()).add(str(value))
+        for table, keys in more.items():
+            self._load(table, keys)
 
     def _load(self, table: str, keys: set[str]) -> None:
         keys = {k for k in keys if (table, k) not in self._seen}
         if not keys or "," in next(iter(keys)):
             return
         kind = int if table != "settings" else str
-        for key, values in read(self.db, BY_NAME[table], [(kind(k),) for k in keys]).items():
+        for key, values in read(self.db, NAMED[table], [(kind(k),) for k in keys]).items():
             self._seen[(table, str(key[0]))] = values
 
     def find(self, table: str, key) -> dict | None:
@@ -111,6 +127,10 @@ class Names:
         if table == "class_offerings":
             subject = self.find("subjects", v["subject_id"]) or {"name": "?"}
             return f"{subject['name']}, {self.name('sections', v['section_id'])}, {self.name('academic_sessions', v['academic_session_id'])}"
+        if table == "attendance_sheets":
+            return day_text(date.fromisoformat(v["sheet_date"]))
+        if table == "assignments":
+            return v["title"]
         return v["code"] if table == "programs" else v["name"]
 
     def _code(self, v: dict) -> str:
@@ -129,10 +149,17 @@ class Names:
             return self.name("users", first)
         if r.table == "settings":
             return SETTINGS.get(r.key, r.key)
-        if r.table in ("teacher_assignments", "enrollments", "session_holidays", "grade_components", "grade_scale") and r.op == "changed":
+        if r.table in ("teacher_assignments", "enrollments", "session_holidays", "grade_components", "grade_scale",
+                       "attendance_records", "component_marks", "submissions") and r.op == "changed":
             v = self.find(r.table, r.key) or v
         if r.table in ("teacher_assignments", "enrollments"):
             return self.name("users", v.get("teacher_id") or v.get("student_id"))
+        if r.table == "attendance_records":
+            return self.name("users", v["student_id"])
+        if r.table == "component_marks":
+            return f"{self.name('users', v['student_id'])}, {self.name('grade_components', v['component_id'])}"
+        if r.table == "submissions":
+            return f"{self.name('users', v['student_id'])}, {self.name('assignments', v['assignment_id'])}"
         if r.table == "session_holidays":
             return f"{day_text(date.fromisoformat(v['holiday_date']))}, {v['name']}"
         if r.table == "grade_scale":
@@ -149,25 +176,74 @@ class Names:
             return "Yes" if value else "No"
         if column == "class_weekdays":
             return ", ".join(DAYS[int(d) - 1] for d in value.split(","))
-        if column in ("start_date", "end_date", "holiday_date", "date_of_birth"):
+        if column == "status" and value in ATTENDANCE:
+            return ATTENDANCE[value]
+        if column in ("start_date", "end_date", "holiday_date", "date_of_birth", "sheet_date"):
             return day_text(date.fromisoformat(value))
         if column == "grades_published_at":
             return "Yes"
         if column == "setting_value" and value in ("both", "management"):
             return "The founder and management" if value == "both" else "Only management"
         text = str(value)
-        return text.rstrip("0").rstrip(".") if column in ("max_marks", "attendance_max_marks", "min_percent", "credits", "total_credits") and "." in text else text
+        return text.rstrip("0").rstrip(".") if column in ("marks", "max_marks", "attendance_max_marks", "min_percent", "credits", "total_credits") and "." in text else text
 
 
 # ---------- the title of one action ----------
 _DONE = {"added": "Added", "changed": "Changed", "deleted": "Deleted"}
 
 
-def title_of(names: Names, rows: list[Row]) -> tuple[str, str]:
+def class_of(names: Names, rows: list[Row]) -> int | None:
+    """The class, if all of this is the work of one class: attendance, marks, its own mark parts, publishing grades.
+    None = the work of the office."""
+    found = set()
+    for r in rows:
+        v = (names.find(r.table, r.key) if r.op == "changed" else r.all) or {}
+        if r.table == "attendance_records":
+            v = names.find("attendance_sheets", v["sheet_id"])
+        elif r.table == "submissions":
+            v = names.find("assignments", v["assignment_id"])
+        elif r.table == "class_offerings" and r.op == "changed" and set(r.new) <= PUBLISHED:
+            v = {"class_offering_id": int(r.key)}
+        elif r.table not in ("attendance_sheets", "component_marks", "grade_components"):
+            return None
+        found.add(v["class_offering_id"])
+    return found.pop() if len(found) == 1 else None
+
+
+def _class_title(names: Names, by: dict[str, list[Row]], class_id: int) -> tuple[str, str]:
+    where = names.name("class_offerings", class_id)
+
+    def who(rows: list[Row]) -> str:
+        ids = list(dict.fromkeys(((names.find(r.table, r.key) if r.op == "changed" else r.all) or {})["student_id"] for r in rows))
+        return names.name("users", ids[0]) if len(ids) == 1 else many(len(ids), "student")
+
+    if "attendance_sheets" in by:
+        r = by["attendance_sheets"][0]
+        return "attendance", f"{'Took' if r.op == 'added' else 'Deleted'} the attendance of {names.row(r)}: {where}"
+    if "attendance_records" in by:
+        rows = by["attendance_records"]
+        sheet = (names.find("attendance_records", rows[0].key) if rows[0].op == "changed" else rows[0].all)["sheet_id"]
+        return "attendance", f"Changed the attendance of {who(rows)} on {names.name('attendance_sheets', sheet)}: {where}"
+    if "grade_components" in by:
+        return "marks", f"Changed the extra mark parts of {where}"
+    if "class_offerings" in by:
+        done = by["class_offerings"][0].new.get("grades_published_at")
+        return "marks", f"{'Published' if done else 'Took back'} the grades of {where}"
+    rows = by.get("component_marks") or by["submissions"]
+    ops = {"added" if r.op == "changed" and "marks" in r.old and r.old["marks"] is None else
+           "deleted" if r.op == "changed" and "marks" in r.new and r.new["marks"] is None else r.op for r in rows}
+    done = {"added": "Gave marks to", "deleted": "Removed the marks of"}.get(next(iter(ops)) if len(ops) == 1 else "", "Changed the marks of")
+    for_what = names.row(rows[0]).split("), ", 1)[-1]
+    return "marks", f"{done} {who(rows)} for {for_what}: {where}"
+
+
+def title_of(names: Names, rows: list[Row], class_id: int | None) -> tuple[str, str]:
     """(kind, title). The most important table decides: an import of classes also adds students to them."""
     by: dict[str, list[Row]] = {}
     for r in rows:
         by.setdefault(r.table, []).append(r)
+    if class_id is not None:
+        return _class_title(names, by, class_id)
 
     def counted(table: str, one: str, more: str | None = None) -> str:
         """Added the subject X / Added 5 subjects"""
@@ -250,7 +326,7 @@ def fields_of(names: Names, r: Row) -> list[tuple[str, str | None, str | None]]:
     """(field, old value, new value). None: there was no value, because the row is new or gone."""
     out = []
     for column, label in FIELDS.items():
-        if column in NOISE or column not in (r.new or r.old):
+        if column in NOISE or (r.table, column) in HIDDEN or column not in (r.new or r.old):
             continue
         old = names.value(column, r.old[column]) if r.old is not None else None
         new = names.value(column, r.new[column]) if r.new is not None else None

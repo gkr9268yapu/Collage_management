@@ -66,11 +66,18 @@ Map<String, dynamic> accessJson(List<Map<String, dynamic>> people, {bool founder
   'can_choose_answers': founder,
 };
 
-Map<String, dynamic> change(int id, String title, {Object? revertedBy, String? reason}) => {
+Map<String, dynamic> change(
+  int id,
+  String title, {
+  Object? revertedBy,
+  String? reason,
+  String actor = 'Gobinda Admin',
+  String level = 'Admin',
+}) => {
   'id': id,
   'made_at': '2026-12-26T05:30:00',
-  'actor_name': 'Gobinda Admin',
-  'level': 'Admin',
+  'actor_name': actor,
+  'level': level,
   'kind': 'programs',
   'title': title,
   'reason': reason,
@@ -176,6 +183,7 @@ void main() {
         '/admin/students',
         '/attendance',
         '/attendance/class/2',
+        '/attendance/class/2/changes',
         '/grades/class/2',
         '/students/3',
         '/assignments/4',
@@ -391,7 +399,33 @@ void main() {
       await tester.tap(find.text('Settings').last);
       await tester.pumpAndSettle();
       final asked = server.calls('GET', '/changes').last.queryParameters;
-      expect(asked, {'search': 'BIT', 'kind': 'settings', 'limit': 50, 'offset': 0});
+      expect(asked, {'search': 'BIT', 'kind': 'settings', 'area': 'office', 'limit': 50, 'offset': 0});
+    });
+
+    testWidgets('the work in classes has its own list and its own kinds', (tester) async {
+      final took = change(9, 'Took the attendance of 20 Jan 2027', actor: 'Sita Sharma', level: 'Teacher');
+      server.on('GET', '/changes', (r) {
+        return (200, [r.queryParameters['area'] == 'classes' ? took : change(7, 'Changed the program BIT')]);
+      });
+      await open(tester);
+      await tester.tap(find.byKey(const Key('changes_kind')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settings').last);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Attendance, marks'));
+      expect(find.text('Took the attendance of 20 Jan 2027'), findsOneWidget);
+      expect(find.text('Changed the program BIT'), findsNothing);
+      expect(server.calls('GET', '/changes').last.queryParameters, {'area': 'classes', 'limit': 50, 'offset': 0});
+      await tap(tester, find.byKey(const Key('changes_kind_classes')));
+      expect(find.text('Marks'), findsWidgets);
+      expect(find.text('Settings'), findsNothing);
+    });
+
+    testWidgets('management sees only its own level: nothing to switch', (tester) async {
+      final boss = saved(Role.staff, levels: ['management'], rights: ['decide_access']);
+      await pumpApp(tester, saved: boss, server: serverFor(boss)..on('GET', '/changes', (_) => (200, <Object>[])));
+      await tap(tester, find.byKey(const Key('tile_changes')));
+      expect(find.byKey(const Key('changes_area')), findsNothing);
     });
 
     testWidgets('older changes are added below', (tester) async {

@@ -8,7 +8,7 @@
 
 Who:  public = no login · any = any logged-in user · admin · staff = admin or teacher ·
       student · access = the founder, or management with this right ·
-      changes = the admin, the founder, or management with this right
+      changes = the admin, the founder, management with this right, and a teacher (only the work in their own classes)
 Scope (what the ids in the path belong to, for the "other person" test):
       class = class it_n · work = an assignment of it_n · sub = student1's DQ answer in it_n ·
       file = a file of that answer · reply = student1's reply · person = student1 ·
@@ -133,7 +133,7 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("POST", "/access/people/{user_id}/reset-password"): ("access", None),
     ("PATCH", "/access/people/{user_id}/active"): ("access", None),
     ("PUT", "/access/answers"): ("access", None),
-    # ---- change history (each level sees and reverts its own changes: tests/test_changes.py) ----
+    # ---- change history (each level sees and reverts its own changes: test_changes.py, test_class_changes.py) ----
     ("GET", "/changes"): ("changes", None),
     ("GET", "/changes/{change_id}"): ("changes", None),
     ("POST", "/changes/{change_id}/revert"): ("changes", None),
@@ -183,7 +183,7 @@ ALLOWED_ROLES = {
     "student": {"student"},
     "teacher": {"teacher"},
     "access": set(),
-    "changes": {"admin"},
+    "changes": {"admin", "teacher"},
 }
 ALL_IDS = ["offering_id", "assignment_id", "submission_id", "reply_id", "file_id", "student_id", "session_id",
            "user_id", "program_id", "section_id", "subject_id", "teacher_id", "message_id", "poll_id",

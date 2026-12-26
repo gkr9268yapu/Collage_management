@@ -18,12 +18,17 @@ from decimal import Decimal
 from sqlalchemy import event, insert, inspect, select, tuple_
 from sqlalchemy.orm import Session
 
+from app.core.access import works_as
 from app.core.levels import acting_level
 from app.models import (
     AcademicSession,
+    Assignment,
+    AttendanceRecord,
+    AttendanceSheet,
     ChangeLog,
     ChangeRow,
     ClassOffering,
+    ComponentMark,
     Enrollment,
     GradeComponent,
     GradeScale,
@@ -35,6 +40,7 @@ from app.models import (
     Setting,
     StudentProfile,
     Subject,
+    Submission,
     TeacherAssignment,
     TeacherProfile,
     User,
@@ -43,8 +49,10 @@ from app.models import (
 
 # parents first: a revert adds rows in this order, and deletes them in the opposite order
 TRACKED = (Program, Subject, Section, AcademicSession, SessionHoliday, User, StudentProfile, TeacherProfile, UserLevel,
-           ManagementRight, ProgramHead, ClassOffering, TeacherAssignment, Enrollment, GradeComponent, GradeScale, Setting)
+           ManagementRight, ProgramHead, ClassOffering, TeacherAssignment, Enrollment, GradeComponent, AttendanceSheet, AttendanceRecord,
+           ComponentMark, Submission, GradeScale, Setting)
 BY_NAME = {m.__tablename__: m for m in TRACKED}
+NAMED = {**BY_NAME, "assignments": Assignment}  # also read for their names
 # what the database deletes by itself together with the row (ON DELETE CASCADE)
 WITH_IT = {
     AcademicSession: ((SessionHoliday, "academic_session_id"),),
@@ -55,7 +63,10 @@ WITH_IT = {
 # never written: passwords and logins are secret, and a photo is a file (Stage 11c)
 SECRET = {"users": {"password_hash", "must_change_password", "temp_password_expires_at", "last_login_at",
                     "failed_logins", "locked_until", "avatar_file_id"}}
-NOISE = {"created_at", "updated_at", "given_at"}  # change by themselves; kept only to bring a deleted row back
+NOISE = {"created_at", "updated_at", "given_at", "client_marked_at", "client_uuid", "version"}  # change by themselves;
+# kept only to bring a deleted row back
+# go together with a mark: saved and put back with it, but alone they are not a change
+QUIET = {"taken_by", "marked_by", "entered_by", "graded_by", "graded_at", "waived_by", "corrected_by"}
 PUBLISHED = {"grades_published_at", "grades_published_by"}
 _CHUNK = 500
 
@@ -137,6 +148,11 @@ def describe(db: Session, **meta) -> None:
 
 
 # ---------- noticing the changes ----------
+def _watched(db: Session, obj) -> bool:
+    # handing in is the work of students: it comes with part 2 of Stage 11c
+    return isinstance(obj, TRACKED) and not (isinstance(obj, Submission) and db.info["who"]["user"].role == "student")
+
+
 def _key(obj) -> tuple | None:
     state = inspect(obj)
     return state.identity if state.identity else None
@@ -146,8 +162,8 @@ def _key(obj) -> tuple | None:
 def _before_flush(db: Session, _context, _instances) -> None:
     if "who" not in db.info:
         return
-    changed = [o for o in db.dirty if isinstance(o, TRACKED) and db.is_modified(o)]
-    gone = [o for o in db.deleted if isinstance(o, TRACKED)]
+    changed = [o for o in db.dirty if _watched(db, o) and db.is_modified(o)]
+    gone = [o for o in db.deleted if _watched(db, o)]
     for o in list(changed):  # rows taken out of a list, like session.holidays, are deleted by the save itself
         state = inspect(o)
         for rel in state.mapper.relationships:
@@ -168,7 +184,7 @@ def _before_flush(db: Session, _context, _instances) -> None:
                 select(*pk).where(child.__table__.c[column] == _key(o)[0]))]
             for k, values in read(db, child, [k for k in keys if (child, k) not in first]).items():
                 first[(child, k)] = values
-    db.info["change_new"] = [o for o in db.new if isinstance(o, TRACKED)]
+    db.info["change_new"] = [o for o in db.new if _watched(db, o)]
 
 
 @event.listens_for(Session, "after_flush")
@@ -190,27 +206,12 @@ def collect(db: Session) -> list[Row]:
             old, new = first[(model, key)], now[model].get(key)
             if old is not None and new is not None:
                 names = [c for c in new if c not in NOISE and old.get(c) != new[c]]
+                if QUIET.issuperset(names):
+                    continue
                 old, new = {c: old[c] for c in names}, {c: new[c] for c in names}
             if old or new:
                 rows.append(Row(model.__tablename__, key_text(key), old, new))
-    return _without_teachers_work(rows)
-
-
-def _without_teachers_work(rows: list[Row]) -> list[Row]:
-    """The own parts of a class and publishing its grades are the work of the teacher: they come in Stage 11c.
-    Here only when they change together with the class or its session."""
-    classes = {r.key for r in rows if r.table == "class_offerings" and r.op != "changed"}
-    session = any(r.table == "academic_sessions" for r in rows)
-    return [r for r in rows if not (
-        (r.table == "grade_components" and (c := r.all.get("class_offering_id")) and str(c) not in classes)
-        or (r.table == "class_offerings" and r.op == "changed" and set(r.new) <= PUBLISHED and not session))]
-
-
-def _is_class_part(db: Session, row: Row) -> bool:
-    if row.table != "grade_components" or row.op != "changed":
-        return False
-    return db.connection().scalar(select(GradeComponent.__table__.c.class_offering_id).where(
-        GradeComponent.__table__.c.id == int(row.key))) is not None
+    return rows
 
 
 # ---------- writing ----------
@@ -222,9 +223,9 @@ def _before_commit(db: Session) -> None:
     notes, meta = db.info.pop("change_notes", []), db.info.pop("change_meta", {})
     if not db.info.get("change_first") and not notes:
         return
-    from app.services.change_text import Names, title_of  # they read this file too
+    from app.services.change_text import Names, class_of, title_of  # they read this file too
 
-    rows = [r for r in collect(db) if not _is_class_part(db, r)]
+    rows = collect(db)
     db.info.pop("change_first", None)
     if not rows and not notes:
         return
@@ -233,9 +234,12 @@ def _before_commit(db: Session) -> None:
             "level": meta.get("level") or who.get("level") or acting_level(who["user"])}
     if rows:
         names = Names(db, rows)
-        kind, title = title_of(names, rows)
+        class_id = class_of(names, rows)
+        kind, title = title_of(names, rows, class_id)
+        if class_id is not None:  # in a class it counts whether this person teaches it
+            base["level"] = works_as(db, who["user"], db.get(ClassOffering, class_id))
         change_id = conn.execute(insert(ChangeLog.__table__).values(
-            **base, kind=meta.get("kind") or kind, title=(meta.get("title") or title)[:255],
+            **base, class_offering_id=class_id, kind=meta.get("kind") or kind, title=(meta.get("title") or title)[:255],
             reason=meta.get("reason"), reverts_id=meta.get("reverts_id"))).inserted_primary_key[0]
         conn.execute(insert(ChangeRow.__table__), [
             {"change_id": change_id, "table_name": r.table, "row_key": r.key, "label": names.row(r)[:255],

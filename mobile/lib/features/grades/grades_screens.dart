@@ -149,12 +149,16 @@ class GradebookScreen extends ConsumerWidget {
           if (book != null)
             PopupMenuButton<String>(
               key: const Key('gradebook_menu'),
-              onSelected: (v) =>
-                  v == 'export' ? _export(context, ref) : context.push('/grades/class/$offeringId/enter/$v'),
+              onSelected: (v) => switch (v) {
+                'export' => _export(context, ref),
+                'changes' => context.push('/attendance/class/$offeringId/changes'),
+                _ => context.push('/grades/class/$offeringId/enter/$v'),
+              },
               itemBuilder: (_) => [
                 if (book.canEdit)
                   for (final p in typed)
                     PopupMenuItem(key: Key('enter_${p.id}'), value: '${p.id}', child: Text('Enter marks: ${p.name}')),
+                const PopupMenuItem(key: Key('grade_changes'), value: 'changes', child: Text('Change history')),
                 const PopupMenuItem(key: Key('export_grades'), value: 'export', child: Text('Export CSV')),
               ],
             ),
@@ -313,13 +317,16 @@ class _Row extends StatelessWidget {
       for (var i = 0; i < book.parts.length; i++)
         '${book.parts[i].name} ${row.parts[i] == null ? '–' : num2(row.parts[i]!)}',
     ];
+    final by = {for (final c in row.corrections) ?c?.by};
     return listCard(
       context,
       ListTile(
         key: Key('gb_${row.student.id}'),
         leading: CircleAvatar(child: Text(row.grade?.letter ?? '–')),
         title: Text('${row.student.fullName} (${row.student.studentNo})'),
-        subtitle: Text('${parts.join(' · ')}\nTotal ${row.grade?.text ?? 'so far ${row.soFar?.text ?? '–'}'}'),
+        subtitle: Text(
+          '${parts.join(' · ')}\nTotal ${row.grade?.text ?? 'so far ${row.soFar?.text ?? '–'}'}${by.isEmpty ? '' : '\nSet by ${by.join(', ')}'}',
+        ),
         isThreeLine: true,
         trailing: IconButton(
           key: Key('gb_profile_${row.student.id}'),
@@ -420,10 +427,26 @@ class _EnterMarksScreenState extends ConsumerState<EnterMarksScreen> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(
                     children: [
-                      Expanded(child: Text('${r.student.fullName}\n${r.student.studentNo}')),
+                      Expanded(
+                        child: Text(
+                          [
+                            r.student.fullName,
+                            r.student.studentNo,
+                            if (r.correction(index) != null) 'Set by ${r.correction(index)!.by}',
+                          ].join('\n'),
+                        ),
+                      ),
+                      if (r.correction(index)?.locked ?? false)
+                        IconButton(
+                          key: Key('mark_locked_${r.student.id}'),
+                          tooltip: 'Why can’t I change it?',
+                          icon: const Icon(Icons.lock_outline),
+                          onPressed: () => showMessage(context, r.correction(index)!.text),
+                        ),
                       SizedBox(
                         width: 96,
                         child: TextField(
+                          enabled: !(r.correction(index)?.locked ?? false),
                           key: Key('enter_mark_${r.student.id}'),
                           controller: _field(r.student.id, r.parts[index]),
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),

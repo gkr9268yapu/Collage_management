@@ -412,3 +412,16 @@ List<int> passwordsExcel(List<NewAccount> accounts, {required String sheetName})
   }
   return book.encode()!;
 }
+
+/// A mark or an attendance that somebody above the teacher set last (rule 1.27).
+class Correction {
+  const Correction(this.by, {required this.locked});
+  final String by;
+
+  /// I can't change it.
+  final bool locked;
+
+  static Correction? read(Object? j) => j is Map ? Correction(j['by'] as String, locked: j['locked'] as bool) : null;
+
+  String get text => locked ? '$by set this, so it stays. Ask $by if it is wrong.' : 'Set by $by';
+}

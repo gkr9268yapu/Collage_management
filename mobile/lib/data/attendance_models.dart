@@ -61,12 +61,14 @@ class DayStudent {
     required this.fullName,
     this.mark,
     this.enrolled = true,
+    this.correction,
   });
   final int studentId;
   final String studentNo;
   final String fullName;
   final Mark? mark; // null = not marked yet
   final bool enrolled; // false = left the class, old mark only
+  final Correction? correction;
 
   factory DayStudent.fromJson(Map<String, dynamic> j) => DayStudent(
     studentId: j['student_id'] as int,
@@ -74,7 +76,10 @@ class DayStudent {
     fullName: j['full_name'] as String,
     mark: Mark.tryParse(j['status']),
     enrolled: j['enrolled'] as bool,
+    correction: Correction.read(j['correction']),
   );
+
+  bool get locked => correction?.locked ?? false;
 
   /// "Asha Rai" -> "A"
   String get initial => fullName.trim().isEmpty ? '?' : fullName.trim()[0].toUpperCase();

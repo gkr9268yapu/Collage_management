@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from app.schemas.common import InModel, OutModel
+from app.schemas.common import Correction, InModel, OutModel
 
 Kind = Literal["assignment", "discussion"]  # discussion = DQ (class forum)
 SubmissionStatus = Literal["missing", "submitted", "late", "graded"]
@@ -87,6 +87,7 @@ class Result(OutModel):
     final_marks: float | None = None
     feedback: str | None = None
     outside_app: bool = False  # mark typed for work sent outside the app (no late penalty)
+    correction: Correction | None = None  # only for teachers and the admin
 
 
 class AssignmentOut(OutModel):

@@ -264,12 +264,12 @@ def test_1_9_a_revert_gives_nobody_more_than_they_may_give(client, db, world, bo
     assert revert(client, m, given["id"]).status_code == 403
 
 
-def test_1_12_heads_teachers_and_students_have_no_page(client, db, world, boss):
+def test_1_12_heads_teachers_and_students_see_no_work_of_the_office(client, db, world, boss):
     ok(give(client, boss, world.teacher2, ["head"], head={"program_id": world.bit.id, "may": ["teachers"]}))
     t2 = auth(client, "T002", "teacher")
     ok(client.post(f"{API}/offerings/{world.it_n.id}/teachers", headers=t2, json={"teacher_id": world.teacher2.id}))
     ok(client.put(f"{API}/me/contact", headers=auth(client, "S001", "student"), json={"phone": "9800000009"}))
-    assert client.get(f"{API}/changes", headers=t2).status_code == 403
+    assert ok(client.get(f"{API}/changes", headers=t2)).json() == []
     student, head = client.get(f"{API}/changes", headers=boss).json()[:2]
     assert (head["level"], student["level"]) == ("Head of program", "Student")
     for change in (head, student):
@@ -503,16 +503,7 @@ def test_1_24_nobody_turns_off_their_own_login_with_a_revert(client, db, world, 
     assert not page["can_revert"]
 
 
-# ---------- the work of teachers comes in Stage 11c ----------
-def test_teachers_work_is_not_here_yet(client, db, world, admin_headers):
-    t1 = auth(client, "T001", "teacher")
-    ok(client.put(f"{API}/offerings/{world.it_n.id}/grade-parts", headers=t1, json={"parts": [{"name": "Project", "max_marks": 10}]}))
-    part = db.scalar(select(GradeComponent.id))
-    ok(client.put(f"{API}/offerings/{world.it_n.id}/grade-parts", headers=t1, json={"parts": [{"id": part, "name": "Project", "max_marks": 20}]}))
-    ok(client.put(f"{API}/offerings/{world.it_n.id}/grade-parts", headers=admin_headers, json={"parts": []}))
-    assert db.scalar(select(ChangeLog.id)) is None
-
-
+# ---------- large changes and failed saves (the work of teachers: tests/test_class_changes.py) ----------
 def test_a_big_import_asks_the_database_only_a_few_times(client, db, engine, world, admin_headers):
     """300 new students: the history adds a few questions, not some for each student."""
     rows = "\n".join(f"Z{i:03},Student {i},BIT,N" for i in range(300))

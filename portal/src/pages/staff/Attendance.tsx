@@ -57,6 +57,7 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
   const [marks, setMarks] = useState(saved)
   useEffect(() => setMarks(saved()), [d.updated_at])
   const roster = d.students.filter((s) => s.enrolled)
+  const open = (s: DayOut['students'][number]) => d.can_edit && s.enrolled && !s.correction?.locked
   const dirty = d.students.some((s) => (marks[s.student_id] ?? null) !== s.status)
   useUnsaved(dirty)
   const left = roster.filter((s) => !marks[s.student_id]).length
@@ -77,8 +78,9 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
   return (
     <>
       {d.reason && <Note>{d.reason}</Note>}
+      {d.can_edit && d.students.some((s) => s.correction?.locked) && <Note>What the office or the head of program set stays. Ask that person if it is wrong.</Note>}
       <div className="day-bar">
-        {d.can_edit && <Button className="all-present" onClick={() => setMarks(Object.fromEntries(roster.map((s) => [s.student_id, 'P' as P])))}>Mark everyone present</Button>}
+        {roster.some(open) && <Button className="all-present" onClick={() => setMarks(Object.fromEntries(roster.map((s) => [s.student_id, open(s) ? 'P' : s.status!])) as Record<number, P>)}>Mark everyone present</Button>}
         <span className="mute">{d.saved ? `Saved${d.taken_by ? ` by ${d.taken_by}` : ''}${d.updated_at ? `, ${whenIn(d.updated_at)}` : ''}` : d.can_edit ? 'Not taken yet' : ''}</span>
         <div className="counts" aria-live="polite">
           <span><b className="P-text">{count('P')}</b> present</span><span><b className="LP-text">{count('LP')}</b> late</span><span><b className="A-text">{count('A')}</b> absent</span>
@@ -91,7 +93,7 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
           <thead>
             <tr>
               <th className="wide-only">ID</th><th>Student</th>
-              {earlier.map((x) => <th key={x} className="c wide-only" title={longDay(x)}>{day(x).split(' ').slice(0, 2).join(' ')}</th>)}
+              {earlier.map((x) => <th key={x} className="c wide-only earlier" title={longDay(x)}>{day(x).split(' ').slice(0, 2).join(' ')}</th>)}
               <th className="wide-only" title="Days present, of the days taken">Present so far</th><th className="end">{isToday ? 'Today' : day(d.date)}</th>
             </tr>
           </thead>
@@ -101,11 +103,11 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
               return (
                 <tr key={s.student_id}>
                   <td className="mute wide-only">{s.student_no}</td>
-                  <td><div className="person"><Avatar person={{ id: s.student_id, full_name: s.full_name, photo_id: total?.photo_id }} size={34} /><div>{s.full_name}{!s.enrolled ? <small>Left the class</small> : total && total.joined_on > summary!.session_start && <small>Joined {day(total.joined_on)}</small>}<small className="phone-only">{s.student_no}</small></div></div></td>
-                  {earlier.map((x, i) => <td key={x} className="c wide-only"><Mark value={days[i]?.data?.students.find((y) => y.student_id === s.student_id)?.status ?? null} /></td>)}
+                  <td><div className="person"><Avatar person={{ id: s.student_id, full_name: s.full_name, photo_id: total?.photo_id }} size={34} /><div>{s.full_name}{!s.enrolled ? <small>Left the class</small> : total && total.joined_on > summary!.session_start && <small>Joined {day(total.joined_on)}</small>}{s.correction && <small>Set by {s.correction.by}</small>}<small className="phone-only">{s.student_no}</small></div></div></td>
+                  {earlier.map((x, i) => <td key={x} className="c wide-only earlier"><Mark value={days[i]?.data?.students.find((y) => y.student_id === s.student_id)?.status ?? null} /></td>)}
                   <td className="wide-only">{total && <SoFar s={total} />}</td>
                   <td className="end">
-                    {d.can_edit && s.enrolled ? (
+                    {open(s) ? (
                       <span className="seg" role="radiogroup" aria-label={s.full_name}>
                         {CHOICES.map(([p, name]) => (
                           <button key={p} type="button" role="radio" aria-checked={marks[s.student_id] === p} aria-label={name} className={marks[s.student_id] === p ? `on ${p}` : ''}

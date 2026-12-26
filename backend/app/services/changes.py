@@ -4,33 +4,42 @@ A revert puts the old values back with the same code that saves every other chan
 (1.14), and a revert can be reverted again. Before that, the page shows what else will change (1.16): the server
 really does the revert, looks at the result, and then takes everything back without saving.
 """
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import HTTPException, status
+from sqlalchemy import delete as delete_rows
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
+from app.core import access as classes
 from app.core import levels as lv
 from app.core.database import utcnow
 from app.core.security import generate_temporary_password, hash_password
 from app.models import (
     AcademicSession,
+    Assignment,
+    AttendanceAudit,
+    AttendanceRecord,
+    AttendanceSheet,
     ChangeLog,
     ChangeRow,
+    ClassOffering,
     ComponentMark,
     GradeComponent,
     GradeScale,
     Setting,
     StudentProfile,
+    Submission,
     User,
     UserLevel,
 )
 from app.schemas.changes import ChangeDetail, ChangeField, ChangeItem, ChangeLink, ChangeOut
-from app.services import access, change_log, people, sessions
-from app.services.change_log import BY_NAME, TRACKED, WITH_IT, Row, key_of, read, typed
+from app.services import access, attendance, change_log, grades, people, sessions
+from app.services.change_log import BY_NAME, PUBLISHED, QUIET, TRACKED, WITH_IT, Row, key_of, read, typed
 from app.services.change_text import FIELDS, WHAT, Names, fields_of, when_text
-from app.services.notify import forget_all_devices
+from app.services.notify import forget_all_devices, on_marked
 
 LEVEL_NAMES = {**lv.LEVELS, "teacher": "Teacher", "student": "Student", "staff": "Without a level"}
 MAX_ITEMS = 100
@@ -51,8 +60,15 @@ def seen_levels(actor: User) -> set[str] | None:
 
 
 def _visible(actor: User):
-    levels = seen_levels(actor)
-    return ChangeLog.id.is_not(None) if levels is None else ChangeLog.level.in_(levels)
+    """The work in a class is seen by the admin, the teachers of the class, and the head with the tick to correct;
+    also who corrected it (1.18). The work of the office only by the level that did it."""
+    levels, in_class = seen_levels(actor), ChangeLog.class_offering_id
+    if levels is None:
+        return ChangeLog.id.is_not(None)
+    if lv.is_admin(actor):
+        return or_(in_class.is_not(None), ChangeLog.level.in_(levels))
+    return or_(in_class.in_(classes.visible_offerings_stmt(actor, classes.CORRECT).with_only_columns(ClassOffering.id)),
+               in_class.is_(None) & ChangeLog.level.in_(levels))
 
 
 def _why_not(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> str | None:
@@ -63,6 +79,8 @@ def _why_not(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> st
             return f"Only {change.actor_name} can revert this, because each founder reverts only their own changes"
     if not change.revertable:
         return "The old password is not kept anywhere. Give a new first password again"
+    if change.class_offering_id is not None:
+        return _why_not_in_class(db, actor, change, rows)
     for r in rows:
         if r.table not in ACCESS_TABLES and not (r.table == "users" and (r.op != "changed" or "is_active" in r.new)):
             continue
@@ -84,6 +102,39 @@ def _why_not(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> st
     return None
 
 
+def _why_not_in_class(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> str | None:
+    """The same rules as on the pages of the class: who, for how long (1.19, 1.26), and never above (1.27)."""
+    offering = db.get(ClassOffering, change.class_offering_id)
+    if offering is None:
+        return "This class was deleted. Revert that deletion first"
+    if classes.RANKS.get(change.level, 0) > classes.rank(actor, offering):
+        return f"{change.actor_name} did this as {LEVEL_NAMES[change.level]}, so it stays. Ask {change.actor_name} if it is wrong"
+    tables, office = {r.table for r in rows}, lv.is_founder(actor) or lv.is_admin(actor)
+    if tables & {"attendance_sheets", "attendance_records"}:
+        problem = attendance.edit_problem(db, actor, offering, _day_of(db, rows))
+        return problem[1] if problem and not (lv.is_founder(actor) and problem[0] == status.HTTP_403_FORBIDDEN) else None
+    if office:
+        return None
+    if "class_offerings" in tables:
+        return None if classes.may(db, actor, offering) else "Only the teacher of the class or the admin can do this"
+    what = classes.OWN if "grade_components" in tables else classes.CORRECT
+    if grades.can_edit(db, actor, offering, what):
+        return None
+    if offering.academic_session.status != "current":
+        return f"This session is {offering.academic_session.status}; only the admin can change it"
+    return "Only the teacher of the class or the admin can do this"
+
+
+def _day_of(db: Session, rows: list[Row]) -> date:
+    for r in rows:
+        if r.table == "attendance_sheets":
+            return date.fromisoformat(r.all["sheet_date"])
+    names = Names(db, rows)
+    r = rows[0]
+    record = names.find("attendance_records", r.key) if r.op == "changed" else r.all
+    return date.fromisoformat(names.find("attendance_sheets", record["sheet_id"])["sheet_date"])
+
+
 # ---------- reading ----------
 _Later = aliased(ChangeLog)
 
@@ -94,7 +145,7 @@ def _link(c: ChangeLog | None) -> ChangeLink | None:
 
 def _out(c: ChangeLog, reverted_by: ChangeLog | None) -> ChangeOut:
     return ChangeOut(id=c.id, made_at=c.made_at, actor_name=c.actor_name, level=LEVEL_NAMES.get(c.level, c.level),
-                     kind=c.kind, title=c.title, reason=c.reason, reverted_by=_link(reverted_by))
+                     kind=c.kind, offering_id=c.class_offering_id, title=c.title, reason=c.reason, reverted_by=_link(reverted_by))
 
 
 def _utc(day: date) -> datetime:
@@ -103,8 +154,12 @@ def _utc(day: date) -> datetime:
 
 
 def find_changes(db: Session, actor: User, search: str | None, kind: str | None, first: date | None, last: date | None,
-                 limit: int, offset: int) -> tuple[list[ChangeOut], int]:
+                 area: str | None, offering_id: int | None, limit: int, offset: int) -> tuple[list[ChangeOut], int]:
     where = [_visible(actor)]
+    if area:
+        where.append(ChangeLog.class_offering_id.is_(None) if area == "office" else ChangeLog.class_offering_id.is_not(None))
+    if offering_id is not None:
+        where.append(ChangeLog.class_offering_id == offering_id)
     if search:
         where.append(or_(
             ChangeLog.actor_name.contains(search, autoescape=True), ChangeLog.title.contains(search, autoescape=True),
@@ -118,7 +173,12 @@ def find_changes(db: Session, actor: User, search: str | None, kind: str | None,
     total = db.scalar(select(func.count()).select_from(ChangeLog).where(*where))
     rows = db.execute(select(ChangeLog, _Later).outerjoin(_Later, _Later.reverts_id == ChangeLog.id)
                       .where(*where).order_by(ChangeLog.id.desc()).limit(limit).offset(offset))
-    return [_out(c, later) for c, later in rows], total
+    found = [_out(c, later) for c, later in rows]
+    if offering_id is not None and found:  # the page of one class says its name once, on top
+        where = f": {Names(db, []).name('class_offerings', offering_id)}"
+        for c in found:
+            c.title = c.title.removesuffix(where)
+    return found, total
 
 
 def _get(db: Session, actor: User, change_id: int, lock: bool = False) -> ChangeLog:
@@ -207,17 +267,34 @@ def revert(db: Session, actor: User, change_id: int, reason: str) -> int:
     return db.scalar(select(ChangeLog.id).where(ChangeLog.reverts_id == change_id))
 
 
-def _save(db: Session, added: bool, label: str, hint: str = "") -> None:
+_AGAIN = {AttendanceSheet: "the attendance of this day was taken again by now. Delete or change that one first",
+          AttendanceRecord: "this student was marked again on that day",
+          ComponentMark: "this student has a new mark by now. Remove that one first",
+          Submission: "this student has handed in or was marked again by now"}
+
+
+def _save(db: Session, added: bool, label: str, hint: str = "", model=None) -> None:
     """Sends the changes to the database, and turns its refusal into plain words."""
     try:
         db.flush()
     except IntegrityError as e:
         code = e.orig.args[0]
+        if code == 1062 and model in _AGAIN:
+            raise Blocked(f"{label}: {_AGAIN[model]}") from None
         if code == 1062:
             raise Blocked(f"{label}: the same code, number, email or name is used again by now. Change that one first") from None
         if added:
             raise Blocked(f"{label} belongs to something that was deleted too. Revert that deletion first") from None
         raise Blocked(f"{label} is already used, for example by classes, attendance or marks, so it can’t be deleted{hint}") from None
+
+
+def tell_students(background, db: Session, change_id: int) -> None:
+    """A revert that gives a student another mark: tell the student, like on the page where work is marked."""
+    for r in _rows(db, db.get(ChangeLog, change_id)):
+        sub = db.get(Submission, int(r.key)) if r.table == "submissions" else None
+        if sub is not None and sub.marks is not None:
+            a = db.get(Assignment, sub.assignment_id)
+            on_marked(background, db, a, db.get(ClassOffering, a.class_offering_id), sub.student_id)
 
 
 def _with_parent(rows: list[Row]) -> set[tuple[str, str]]:
@@ -245,7 +322,7 @@ def _changed_later(db: Session, actor: User, change: ChangeLog, r: Row, column: 
     if later is None:
         return f"“{field}” of {label} is different by now. The revert overwrites it"
     levels = seen_levels(actor)
-    if levels is not None and later.level not in levels:
+    if levels is not None and later.class_offering_id is None and later.level not in levels:
         raise Blocked(f"“{field}” of {label} was changed again later by somebody with more access. Ask the founder")
     if later.level == lv.FOUNDER and later.actor_id != actor.id:
         raise Blocked(f"“{field}” of {label} was changed again later by {later.actor_name}, a founder. "
@@ -253,8 +330,32 @@ def _changed_later(db: Session, actor: User, change: ChangeLog, r: Row, column: 
     return f"“{field}” of {label} was changed again by {later.actor_name}, {when_text(later.made_at)}. The revert also overwrites that"
 
 
+@dataclass
+class ClassWork:
+    """For a change in a class: who may overwrite what, and whether this revert is a correction that stays (1.27)."""
+
+    db: Session
+    actor: User
+    offering: ClassOffering
+    corrects: bool  # a higher level puts right what a lower one did
+    kept: list[str]  # what stays, because a higher level corrected it
+
+    def stays(self, label: str, now: dict) -> str | None:
+        who = classes.locked_by(self.db, self.actor, self.offering, now.get("corrected_by"))
+        return f"{label} stays as it is now, because {who.full_name} set it" if who else None
+
+
+def _class_work(db: Session, actor: User, change: ChangeLog) -> ClassWork | None:
+    offering = db.get(ClassOffering, change.class_offering_id) if change.class_offering_id else None
+    if offering is None:
+        return None
+    ranks, mine = classes.RANKS, classes.works_as(db, actor, offering)
+    return ClassWork(db, actor, offering, ranks.get(mine, 0) > ranks.get(change.level, 0), [])
+
+
 def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list[str]:
     """Puts the old values back, without saving for good. Returns what the person must know before."""
+    work = _class_work(db, actor, change)
     names, warnings, did = Names(db, rows), [], 0
     had_founder = _founder_there(db)
     by: dict[type, list[Row]] = {}
@@ -274,62 +375,94 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
             label, obj = names.row(r), db.get(model, key)
             if model is User and obj.levels:
                 raise Blocked(f"{label} has an access level. Take it away first, on the page People and access")
-            if any(now[model][key].get(c) != v for c, v in r.new.items() if c not in change_log.NOISE):
+            if work and (stays := work.stays(label, now[model][key])):
+                raise Blocked(stays)
+            if model is AttendanceRecord:
+                db.execute(delete_rows(AttendanceAudit).where(AttendanceAudit.record_id == obj.id))
+            if model is AttendanceSheet:
+                db.expire(obj)
+                if others := len(obj.records):
+                    raise Blocked(f"Later {others} more student{'s were' if others > 1 else ' was'} marked on this day. "
+                                  "Revert that change first")
+            if any(now[model][key].get(c) != v for c, v in r.new.items() if c not in change_log.NOISE | QUIET):
                 warnings.append(f"{label} was changed later. It is deleted with those changes")
             db.delete(obj)
             _save(db, False, label, ". Turn it off instead" if hasattr(model, "is_active") else "")
             n += 1
         return n
 
-    small = [m for m in TRACKED if m.__tablename__ in ACCESS_TABLES or m in (GradeScale, GradeComponent)
+    small = [m for m in TRACKED if m.__tablename__ in ACCESS_TABLES or m in (GradeScale, GradeComponent) or m in _AGAIN
              or m.__tablename__ in ("session_holidays", "teacher_assignments", "enrollments")]
     for model in reversed(small):  # first, because a new letter "A" blocks the old letter "A"
         did += delete(model)
     for model in TRACKED:
         for r in by.get(model, ()):
             if r.op == "deleted" and key_of(model, r.key) not in now[model]:
-                _bring_back(db, model, r, names, warnings)
+                _bring_back(db, model, r, names, warnings, work)
                 did += 1
     for model in TRACKED:
         for r in by.get(model, ()):
             if r.op == "changed":
-                did += _old_values(db, actor, change, model, r, now[model].get(key_of(model, r.key)), names, warnings)
+                did += _old_values(db, actor, change, model, r, now[model].get(key_of(model, r.key)), names, warnings, work)
     for model in reversed(TRACKED):
         if model not in small:
             did += delete(model)
+    if work:
+        warnings += work.kept
+    if not did and work and work.kept:
+        raise Blocked(work.kept[0])
     if not did:
         raise Blocked("There is nothing to revert: everything is already as it was before")
     _still_right(db, actor, rows, had_founder, names, warnings)
+    if work:
+        _right_class(db, work, rows, names)
     db.flush()
     return list(dict.fromkeys(warnings))
 
 
-def _bring_back(db: Session, model, r: Row, names: Names, warnings: list[str]) -> None:
+def _bring_back(db: Session, model, r: Row, names: Names, warnings: list[str], work: ClassWork | None) -> None:
     obj = model(**{c: typed(model, c, v) for c, v in r.old.items()})
     label = names.row(r)
     if model is User:  # the password is never written into the history
         obj.password_hash = hash_password(generate_temporary_password())
         obj.must_change_password, obj.temp_password_expires_at = True, utcnow() - timedelta(minutes=1)
         warnings.append(f"{label} needs a new first password, because the old one is not kept")
+    if work and work.corrects and "corrected_by" in r.old:
+        obj.corrected_by = work.actor.id
     db.add(obj)
-    _save(db, True, label)
+    _save(db, True, label, model=model)
+    if model is AttendanceRecord:
+        _audit(db, work, obj, None)
+
+
+def _audit(db: Session, work: ClassWork | None, record: AttendanceRecord, old: str | None) -> None:
+    if work:
+        db.add(AttendanceAudit(record_id=record.id, old_status=old, new_status=record.status, changed_by=work.actor.id,
+                               source="admin" if lv.is_admin(work.actor) else "online"))
 
 
 def _old_values(db: Session, actor: User, change: ChangeLog, model, r: Row, now: dict | None, names: Names,
-                warnings: list[str]) -> int:
+                warnings: list[str], work: ClassWork | None) -> int:
     label = names.row(r)
     if now is None:
         raise Blocked(f"{label} was deleted later. Revert that deletion first")
     todo = [c for c in r.old if now[c] != r.old[c]]
-    for c in todo:
-        if now[c] != r.new[c] and c != "role":  # the kind of login follows from the levels, see _right_access
-            warnings.append(_changed_later(db, actor, change, r, c, label))
-    if not todo:
+    if QUIET.issuperset(todo):
         return 0
+    if work and (stays := work.stays(label, now)):
+        work.kept.append(stays)
+        return 0
+    for c in todo:
+        if now[c] != r.new[c] and c != "role" and c not in QUIET:  # the kind of login follows from the levels, see _right_access
+            warnings.append(_changed_later(db, actor, change, r, c, label))
     obj = db.get(model, key_of(model, r.key))
     for c in todo:
         setattr(obj, c, typed(model, c, r.old[c]))
+    if work and work.corrects and "corrected_by" in model.__table__.c:
+        obj.corrected_by = actor.id
     _save(db, True, label)
+    if model is AttendanceRecord:
+        _audit(db, work, obj, now["status"])
     if model is User and "is_active" in todo and not obj.is_active:
         people.revoke_all_refresh_tokens(db, obj.id)
         forget_all_devices(db, obj.id)
@@ -416,12 +549,37 @@ def _right_parts(db: Session, rows: list[Row], names: Names) -> None:
         highest = db.scalar(select(func.max(ComponentMark.marks)).where(ComponentMark.component_id == part.id))
         if highest is not None and highest > part.max_marks:
             raise Blocked(f"“{part.name}” already has a mark of {highest:g}, which is more than {part.max_marks:g}")
-        if part.class_offering_id is None and db.scalar(select(GradeComponent.id).where(
-                GradeComponent.subject_id == part.subject_id, GradeComponent.id != part.id,
+        others = or_(GradeComponent.class_offering_id.is_(None), GradeComponent.class_offering_id == part.class_offering_id) \
+            if part.class_offering_id else GradeComponent.id.is_not(None)
+        if db.scalar(select(GradeComponent.id).where(
+                GradeComponent.subject_id == part.subject_id, GradeComponent.id != part.id, others,
                 func.lower(GradeComponent.name) == part.name.lower()).limit(1)):
             raise Blocked(f"There is already another part “{part.name}” in this subject or one of its classes")
         if r.op == "changed" and "type" in r.old and highest is not None:
             raise Blocked(f"“{part.name}” already has marks, so its kind can’t change")
+
+
+def _right_class(db: Session, work: ClassWork, rows: list[Row], names: Names) -> None:
+    """The full marks may be lower by now, the class days different, or the session open again."""
+    db.flush()
+    for r in rows:
+        if r.table not in ("component_marks", "submissions"):
+            continue
+        obj = db.get(BY_NAME[r.table], int(r.key))
+        if obj is None or obj.marks is None:
+            continue
+        top = db.get(GradeComponent, obj.component_id) if r.table == "component_marks" else db.get(Assignment, obj.assignment_id)
+        if obj.marks > top.max_marks:
+            raise Blocked(f"{names.row(r)}: the old mark was {float(obj.marks):g}, but the full marks are only {float(top.max_marks):g} now")
+    session = work.offering.academic_session
+    try:
+        if any(r.table == "attendance_sheets" for r in rows):
+            sessions.attendance_still_fits(db, session)
+    except HTTPException as e:
+        raise Blocked(e.detail) from None
+    if any(r.table == "class_offerings" and set(r.new or ()) <= PUBLISHED for r in rows) and session.status != "completed" \
+            and work.offering.grades_published_at is not None:
+        raise Blocked("The session is open again. Grades can be published only after the admin marks it completed")
 
 
 def _right_settings(db: Session) -> None:

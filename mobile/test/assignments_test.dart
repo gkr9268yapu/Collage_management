@@ -235,6 +235,20 @@ void main() {
   });
 
   group('teacher', () {
+    testWidgets('a mark that the admin corrected can be read, not changed (1.27)', (tester) async {
+      final result = {
+        ...resultJson(status: 'graded', at: '2027-01-23T15:00:00', marks: 60, finalMarks: 60),
+        'correction': {'by': 'College Office', 'locked': true},
+      };
+      final server = teacherServer()..on('GET', '/submissions/70', (_) => (200, submissionJson(result: result)));
+      await open(tester, Role.teacher, server);
+      await tap(tester, byKey('as_5'));
+      await tap(tester, byKey('row_31'));
+      expect(find.textContaining('College Office set this, so it stays.'), findsOneWidget);
+      expect(tester.widget<TextField>(byKey('grade_marks')).enabled, isFalse);
+      expect(tester.widget<FilledButton>(byKey('grade_save')).onPressed, isNull);
+    });
+
     testWidgets('sees every week with what it has and what is expected', (tester) async {
       await open(tester, Role.teacher, teacherServer());
       expect(find.text('Each week: 1 assignment and 2–3 DQ.'), findsOneWidget);

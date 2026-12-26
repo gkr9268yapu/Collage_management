@@ -122,7 +122,7 @@ describe('teacher', () => {
   const me = person('teacher', { full_name: 'Sita Sharma' })
   const day: DayOut = {
     offering_id: 7, date: '2026-12-21', today: '2026-12-21', session_start: '2026-11-09', session_end: '2027-01-01', saved: false, taken_by: null, updated_at: null, can_edit: true, reason: null, counts: { P: 0, LP: 0, A: 0 },
-    students: [{ student_id: 11, student_no: '1', full_name: 'Asha Rai', status: null, enrolled: true }, { student_id: 12, student_no: '2', full_name: 'Bikash Lama', status: null, enrolled: true }],
+    students: [{ student_id: 11, student_no: '1', full_name: 'Asha Rai', status: null, enrolled: true, correction: null }, { student_id: 12, student_no: '2', full_name: 'Bikash Lama', status: null, enrolled: true, correction: null }],
   }
   it('takes attendance: everyone present, one late, save', async () => {
     const sent = serve({ ...base(me), 'GET /offerings/7': CLASS, 'GET /offerings/7/attendance/day': day, 'GET /offerings/7/attendance': [], 'GET /offerings/7/attendance/summary': { offering_id: 7, total_days: 0, rule: {}, students: [] }, 'PUT /offerings/7/attendance/day': day })
@@ -133,6 +133,30 @@ describe('teacher', () => {
     await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Bikash Lama' })).getByRole('radio', { name: 'Late' }))
     await userEvent.click(save)
     await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ date: '2026-12-21', records: [{ student_id: 11, status: 'P' }, { student_id: 12, status: 'LP' }] }))
+  })
+  it('leaves alone what the admin corrected, and marks the others', async () => {
+    const fixed = { ...day, saved: true, students: [{ ...day.students[0], status: 'A' as const, correction: { by: 'College Office', locked: true } }, day.students[1]] }
+    const sent = serve({ ...base(me), 'GET /offerings/7': CLASS, 'GET /offerings/7/attendance/day': fixed, 'GET /offerings/7/attendance': [], 'GET /offerings/7/attendance/summary': { offering_id: 7, total_days: 0, rule: {}, students: [] }, 'PUT /offerings/7/attendance/day': fixed })
+    open('/classes/7/attendance')
+    await userEvent.click(await find('button', 'Mark everyone present'))
+    expect(screen.getByText('Set by College Office')).toBeVisible()
+    expect(screen.queryByRole('radiogroup', { name: 'Asha Rai' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Save attendance' }))
+    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ date: '2026-12-21', records: [{ student_id: 11, status: 'A' }, { student_id: 12, status: 'P' }] }))
+  })
+  it('types marks past a corrected one, which has no box', async () => {
+    const part = { id: 5, name: 'Project', type: 'other', max_marks: 10, typed: true, class_only: true }
+    const row = (id: number, by: string | null) => ({ student: { id, student_no: String(id), full_name: `Student ${id}` }, parts: [4], corrections: [by && { by, locked: true }], so_far: { total: 4, max_total: 10 }, grade: null })
+    const book = { offering: CLASS, parts: [part], students: [row(11, 'College Office'), row(12, null), row(13, 'College Office'), row(14, null)], can_edit: true, can_change_parts: true, session_ended: false, published: false, published_at: null, can_publish: false }
+    const sent = serve({ ...base(me), 'GET /offerings/7/grades': book, 'PUT /offerings/7/grades': {} })
+    open('/classes/7/grades')
+    await userEvent.click(await find('button', 'Type marks'))
+    expect(screen.getAllByText('Set by College Office')).toHaveLength(2)
+    expect(screen.getAllByRole('textbox')).toHaveLength(2)
+    expect(screen.getByRole('textbox', { name: 'Project, Student 12' })).toHaveFocus()
+    await userEvent.keyboard('7{Enter}8')
+    await userEvent.click(screen.getByRole('button', { name: 'Save Project' }))
+    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ component_id: 5, marks: [{ student_id: 12, marks: '7' }, { student_id: 14, marks: '8' }] }))
   })
   it('has all weeks ready, and fills in a DQ without choosing the week', async () => {
     const list: AssignmentOut[] = []
@@ -165,6 +189,15 @@ describe('teacher', () => {
     expect(await screen.findByText('Mon 7 Dec')).toBeVisible()
     expect(screen.getByText('40 class days')).toBeVisible()
     expect(screen.getByText('28 class days')).toBeVisible()
+  })
+  it('shows a corrected mark, without boxes to change it', async () => {
+    const student = { id: 11, login_id: '1', full_name: 'Asha Rai', role: 'student', photo_id: null }
+    const result = { ...RESULT, status: 'graded' as const, marks: 6, final_marks: 6, outside_app: true, correction: { by: 'College Office', locked: true } }
+    serve({ ...base(me), 'GET /assignments/30': work({ kind: 'assignment', counts: { students: 1, submitted: 1, late: 0, graded: 1 }, mine: null }), 'GET /offerings/7': CLASS, 'GET /assignments/30/submissions': [{ student, enrolled: true, submission_id: 40, result }] })
+    open('/work/30')
+    await userEvent.click(await find('button', /Asha Rai/))
+    expect(await screen.findByText(/College Office set this mark, so it stays/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Save marks' })).toBeNull()
   })
   it('marks an answer, and must give a reason to remove the late cut', async () => {
     const student = { id: 11, login_id: '1', full_name: 'Asha Rai', role: 'student', photo_id: null }
@@ -252,7 +285,7 @@ describe('admin', () => {
   })
   it('adds an extra part to one class, and asks before it removes one with marks', async () => {
     const part = { id: 5, name: 'Class participation', type: 'other', max_marks: 10, typed: true, class_only: true }
-    const book = { offering: CLASS, parts: [{ id: null, name: 'Attendance', type: 'attendance', max_marks: 50, typed: false, class_only: false }, part], students: [{ student: { id: 11, student_no: '1', full_name: 'Asha Rai' }, parts: [null, 8], so_far: { total: 8, max_total: 60 }, grade: null }], can_edit: true, can_change_parts: true, session_ended: false, published: false, published_at: null, can_publish: false }
+    const book = { offering: CLASS, parts: [{ id: null, name: 'Attendance', type: 'attendance', max_marks: 50, typed: false, class_only: false }, part], students: [{ student: { id: 11, student_no: '1', full_name: 'Asha Rai' }, parts: [null, 8], corrections: [null, null], so_far: { total: 8, max_total: 60 }, grade: null }], can_edit: true, can_change_parts: true, session_ended: false, published: false, published_at: null, can_publish: false }
     const sent = serve({ ...routes, 'GET /offerings/7/grades': book, 'PUT /offerings/7/grade-parts': {} })
     open('/classes/7/grades')
     await userEvent.click(await find('button', 'Extra parts'))

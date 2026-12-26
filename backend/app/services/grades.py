@@ -29,10 +29,10 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.access import CORRECT, OWN, may
+from app.core.access import CORRECT, OWN, correction, corrector, may, refuse_if_locked
 from app.core.csv_safe import safe_cell
 from app.core.database import local_day
 from app.core.errors import commit_or_409
@@ -185,7 +185,10 @@ def save_class_parts(db: Session, user: User, offering: ClassOffering, body: Cla
         if n and not body.remove_marks:
             raise HTTPException(status.HTTP_409_CONFLICT,
                                 f'"{existing[gone_id].name}" already has marks for {n} student{"" if n == 1 else "s"}')
-        db.execute(delete(ComponentMark).where(ComponentMark.component_id == gone_id))
+        for mark in db.scalars(select(ComponentMark).where(ComponentMark.component_id == gone_id)):
+            refuse_if_locked(db, user, offering, mark.corrected_by, f'a mark of "{existing[gone_id].name}"')
+            db.delete(mark)
+        db.flush()
         db.delete(existing[gone_id])
     for item in body.parts:  # free the old names first: two parts may swap names
         if item.id is not None and existing[item.id].name != item.name.strip():
@@ -425,10 +428,13 @@ def can_edit(db: Session, user: User, offering: ClassOffering, what: str = OWN) 
 def gradebook(db: Session, user: User, offering: ClassOffering) -> Gradebook:
     data = load(db, offering)
     header = parts_out(db, offering.subject_id, offering).parts
+    corrected = {(m.component_id, m.student_id): correction(db, user, offering, m.corrected_by) for m in db.scalars(
+        select(ComponentMark).where(ComponentMark.class_offering_id == offering.id, ComponentMark.corrected_by.is_not(None)))}
     rows = []
     for u in roster(db, offering):
         _, _, parts, _, so_far, grade = student_parts(db, data, u.id)
         rows.append(GradebookRow(student=_student_brief(u), parts=[p.earned for p in parts], so_far=so_far,
+                                 corrections=[corrected.get((p.component_id, u.id)) for p in parts],
                                  grade=grade))
     return Gradebook(offering=offering_out(offering), parts=header, students=rows, can_edit=can_edit(db, user, offering, CORRECT),
                      can_change_parts=can_edit(db, user, offering),
@@ -466,16 +472,21 @@ def save_marks(db: Session, user: User, offering: ClassOffering, body: MarksIn) 
 
     saved = {m.student_id: m for m in db.scalars(select(ComponentMark).where(
         ComponentMark.component_id == part.id, ComponentMark.class_offering_id == offering.id))}
+    corrected_by = corrector(db, user, offering)
     for entry in body.marks:
         row = saved.get(entry.student_id)
+        if entry.marks == (row.marks if row else None):
+            continue
+        if row is not None and row.corrected_by:
+            refuse_if_locked(db, user, offering, row.corrected_by, f"the mark of {db.get(User, row.student_id).full_name}")
         if entry.marks is None:
             if row is not None:
                 db.delete(row)
         elif row is None:
             db.add(ComponentMark(component_id=part.id, class_offering_id=offering.id, student_id=entry.student_id,
-                                 marks=entry.marks, entered_by=user.id))
+                                 marks=entry.marks, entered_by=user.id, corrected_by=corrected_by))
         else:
-            row.marks, row.entered_by = entry.marks, user.id
+            row.marks, row.entered_by, row.corrected_by = entry.marks, user.id, corrected_by
     db.commit()
     return gradebook(db, user, offering)
 

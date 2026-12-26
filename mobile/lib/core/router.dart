@@ -49,7 +49,8 @@ import '../features/profile/profile_screen.dart';
 /// - temporary password               -> "set your password" only
 /// - logged in                        -> everything except login
 /// - /admin/... screens                -> admins only (the server checks this too)
-/// - /office/... (People and access, Change history) -> people with that level only
+/// - /office/... (People and access, Change history) -> people with that level only (a teacher has the
+///   change history of a class in /attendance/class/...)
 /// - /attendance/class/... (taking)    -> teachers and admin only
 /// - creating/editing/marking work     -> teachers and admin only; handing in -> students only
 /// - /attendance/my/... (own marks)    -> students only
@@ -323,6 +324,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/admin/grade-scale', builder: (_, _) => const GradeScaleScreen()),
       GoRoute(path: '/attendance', builder: (_, _) => const AttendanceHomeScreen()),
       GoRoute(path: '/attendance/class/:id', builder: (_, s) => sheetFromRoute(_id(s), s.uri.queryParameters['date'])),
+      GoRoute(
+        path: '/attendance/class/:id/changes',
+        builder: (_, s) => ChangesScreen(offeringId: _id(s)),
+      ),
+      GoRoute(
+        path: '/attendance/class/:id/changes/:change',
+        builder: (_, s) => ChangeScreen(id: int.parse(s.pathParameters['change']!), offeringId: _id(s)),
+      ),
       GoRoute(
         path: '/attendance/class/:id/history',
         builder: (_, s) => AttendanceHistoryScreen(offeringId: _id(s), pick: s.uri.queryParameters['pick'] == '1'),

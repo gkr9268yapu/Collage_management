@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { isAdmin, isTeacher, mayChooseTeachers, mayRun, seesMore } from '../../lib/access'
+import { isAdmin, isTeacher, mayChooseTeachers, mayCorrect, mayRun, seesMore } from '../../lib/access'
 import { query } from '../../lib/api'
 import { useGet } from '../../lib/data'
 import { day, many, num, sectionName } from '../../lib/format'
@@ -92,6 +92,7 @@ export function ClassPage() {
             <LinkButton icon="book" to={`/classes/${id}/resources`}>Resources</LinkButton>
             <LinkButton icon="chart" to={`/classes/${id}/grades`}>Grades</LinkButton>
             {mayRun(me, o) && <LinkButton icon="chat" to={`/classes/${id}/chat`}>Announcements</LinkButton>}
+            {mayCorrect(me, o) && <LinkButton icon="history" to={`/classes/${id}/changes`}>Change history</LinkButton>}
           </PageHead>
           {isAdmin(me) ? <ManageClass o={o} /> : <div className="split"><ClassStudents o={o} /><aside>{mayChooseTeachers(me, o) && <ClassTeachers o={o} base={`/offerings/${o.id}`} choices />}<MarksOfClass o={o} canEdit={mayRun(me, o) && o.academic_session.status === 'current'} /></aside></div>}
         </>

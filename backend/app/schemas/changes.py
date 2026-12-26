@@ -4,7 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, StringConstraints
 
-ChangeKind = Literal["access", "people", "programs", "sessions", "classes", "enrollments", "grades", "settings"]
+ChangeKind = Literal["access", "people", "programs", "sessions", "classes", "enrollments", "grades", "settings",
+                     "attendance", "marks"]
 
 
 class ChangeLink(BaseModel):
@@ -22,6 +23,7 @@ class ChangeOut(BaseModel):
     actor_name: str
     level: str  # as what the person did it, in words: Founder, Admin, ...
     kind: ChangeKind
+    offering_id: int | None  # the class, when it is the work in a class; None = the office
     title: str
     reason: str | None
     reverted_by: ChangeLink | None

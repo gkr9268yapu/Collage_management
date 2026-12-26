@@ -372,3 +372,6 @@ ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
   .table.changes tbody td:not(.wide-only) { white-space: normal !important; }
   .table.changes td:nth-child(2) { overflow-wrap: anywhere; }
 }
+
+/* a small window: the boxes to mark matter more than the days before */
+@media (max-width: 1240px) { .table.attendance .earlier { display: none; } }

@@ -8,9 +8,11 @@ import '../../core/api_client.dart';
 import '../../data/office_models.dart';
 import '../../data/office_repository.dart';
 import '../admin/admin_common.dart';
-import '../assignments/assignment_providers.dart' show assignmentRulesProvider;
-import '../attendance/attendance_providers.dart' show visibleSessionsProvider;
+import '../assignments/assignment_providers.dart';
+import '../attendance/attendance_providers.dart' show historyProvider, summaryProvider, visibleSessionsProvider;
 import '../auth/auth_controller.dart';
+import '../grades/grade_providers.dart' show gradebookProvider, studentGradesProvider, subjectPartsProvider;
+import '../home/home_providers.dart';
 
 final officeRepositoryProvider = Provider<OfficeRepository>((ref) => OfficeRepository(ref.read(apiClientProvider)));
 final accessProvider = FutureProvider.autoDispose<AccessPage>((ref) => ref.read(officeRepositoryProvider).access());
@@ -28,6 +30,16 @@ void forgetLists(WidgetRef ref) {
   ref.invalidate(personProvider);
   ref.invalidate(assignmentRulesProvider);
   ref.invalidate(accessProvider);
+  ref.invalidate(homeCardProvider);
+  ref.invalidate(historyProvider);
+  ref.invalidate(summaryProvider);
+  ref.invalidate(gradebookProvider);
+  ref.invalidate(studentGradesProvider);
+  ref.invalidate(subjectPartsProvider);
+  ref.invalidate(classAssignmentsProvider);
+  ref.invalidate(assignmentProvider);
+  ref.invalidate(rosterProvider);
+  ref.invalidate(submissionProvider);
   invalidateClasses(ref);
   ref.read(authControllerProvider.notifier).syncProfile();
 }

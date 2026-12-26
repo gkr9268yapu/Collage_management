@@ -2,12 +2,12 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChangeDetail, ChangeOut } from '../lib/types'
-import { base, fail, open, person, serve } from './server'
+import { base, CLASS, fail, open, person, serve } from './server'
 
 const find = (role: string, name: string | RegExp) => screen.findByRole(role, { name }, { timeout: 5000 })
 const admin = person('admin')
 const change = (id: number, more: Partial<ChangeOut> = {}): ChangeOut => ({
-  id, made_at: '2026-12-20T05:00:00', actor_name: 'Office Admin', level: 'Admin', kind: 'programs', title: 'Changed the subject Python (CSE101)', reason: null, reverted_by: null, ...more,
+  id, made_at: '2026-12-20T05:00:00', actor_name: 'Office Admin', level: 'Admin', kind: 'programs', offering_id: null, title: 'Changed the subject Python (CSE101)', reason: null, reverted_by: null, ...more,
 })
 const detail = (more: Partial<ChangeDetail> = {}): ChangeDetail => ({
   change: change(4), reverts: null, items_total: 1, can_revert: true, why_not: null, warnings: [], also: [],
@@ -35,7 +35,42 @@ describe('Change history', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: /Kind/ }), 'settings')
     await userEvent.type(screen.getByRole('searchbox', { name: 'Person or thing' }), 'Asha')
     await userEvent.type(screen.getByLabelText(/From/), '2026-12-01')
-    await vi.waitFor(() => expect(sent.at(-1)!.path).toBe('/changes?search=Asha&kind=settings&first=2026-12-01&limit=50&offset=0'))
+    await vi.waitFor(() => expect(sent.at(-1)!.path).toBe('/changes?search=Asha&kind=settings&first=2026-12-01&area=office&limit=50&offset=0'))
+  })
+  it('keeps the work of teachers apart from the work of the office', async () => {
+    const took = change(6, { kind: 'attendance', offering_id: 7, level: 'Teacher', title: 'Took the attendance of 21 Dec 2026' })
+    const sent = serve({ ...base(admin), 'GET /changes': (s: { path: string }) => (s.path.includes('area=classes') ? [took] : [change(4)]) })
+    open('/changes')
+    await find('button', /Changed the subject/)
+    expect(screen.queryByRole('option', { name: 'Attendance' })).toBeNull()
+    await userEvent.click(screen.getByRole('tab', { name: 'Attendance and marks' }))
+    expect(await find('button', /Took the attendance/)).toBeVisible()
+    expect(screen.getAllByRole('option').map((x) => x.textContent)).toEqual(['All', 'Attendance', 'Marks'])
+    expect(sent.at(-1)!.path).toBe('/changes?area=classes&limit=50&offset=0')
+  })
+  it('management sees only its own level, so it has nothing to switch', async () => {
+    serve({ ...base(person('staff', { levels: ['management'], rights: ['decide_access'] })), 'GET /changes': [change(4)] })
+    open('/changes')
+    await find('button', /Changed the subject/)
+    expect(screen.queryByRole('tab')).toBeNull()
+  })
+  it('a teacher opens it from the class, and sees only that class', async () => {
+    const took = change(6, { kind: 'attendance', offering_id: 7, level: 'Teacher', title: 'Took the attendance of 21 Dec 2026' })
+    const sent = serve({ ...base(person('teacher')), 'GET /offerings/7': CLASS, 'GET /offerings/7/attendance/summary': { offering_id: 7, total_days: 0, rule: {}, students: [] }, 'GET /changes': [took], 'GET /changes/6': detail({ change: took }) })
+    open('/classes/7')
+    await userEvent.click(await find('link', 'Change history'))
+    await userEvent.click(await find('button', /Took the attendance/))
+    expect(await find('button', 'Revert this change')).toBeVisible()
+    expect(sent.find((s) => s.path.startsWith('/changes?'))!.path).toBe('/changes?offering_id=7&limit=50&offset=0')
+    expect(screen.queryByRole('tab')).toBeNull()
+  })
+  it('a head of program without the tick to correct has no such link', async () => {
+    const head = { program: CLASS.program, may: ['see'] } as never
+    serve({ ...base(person('teacher', { id: 50, levels: ['head'], head })), 'GET /offerings/7': CLASS, 'GET /offerings/7/attendance/summary': { offering_id: 7, total_days: 0, rule: {}, students: [] } })
+    open('/classes/7')
+    await find('link', 'Attendance')
+    await screen.findByRole('heading', { name: CLASS.subject.name })
+    expect(screen.queryByRole('link', { name: 'Change history' })).toBeNull()
   })
   it('shows old and new, warns first, and reverts only with a reason', async () => {
     const warnings = ['“Credits” of Python (CSE101) was changed again by Second Admin, 21 Dec 2026, 10:00. The revert also overwrites that']

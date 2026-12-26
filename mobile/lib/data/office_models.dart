@@ -104,7 +104,10 @@ class AccessPage {
 }
 
 // ---------- Change history ----------
-/// The kinds of changes, in the order of the filter.
+/// The work in classes: of the teachers, and of who corrects it.
+const classChangeKinds = {'attendance': 'Attendance', 'marks': 'Marks'};
+
+/// The kinds of changes of the office, in the order of the filter.
 const changeKinds = {
   'access': 'Access',
   'people': 'People',

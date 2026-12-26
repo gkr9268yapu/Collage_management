@@ -1,4 +1,4 @@
-/// Change history (Stage 11b): who changed what and when, and a way to revert it.
+/// Change history (Stage 11b, classes 11c): who changed what and when, and a way to revert it.
 /// The server decides who sees and who reverts what.
 library;
 
@@ -12,11 +12,15 @@ import '../../data/assignment_models.dart' show niceDateTime;
 import '../../data/office_models.dart';
 import '../../data/office_repository.dart';
 import '../admin/admin_common.dart';
+import '../attendance/attendance_providers.dart' show classInfoProvider;
 import '../auth/auth_controller.dart';
 import 'office_common.dart';
 
 class ChangesScreen extends ConsumerStatefulWidget {
-  const ChangesScreen({super.key});
+  const ChangesScreen({super.key, this.offeringId});
+
+  /// Only the work in this class: opened by its teacher. null = the page of the office.
+  final int? offeringId;
 
   @override
   ConsumerState<ChangesScreen> createState() => _ChangesScreenState();
@@ -26,6 +30,7 @@ class _ChangesScreenState extends ConsumerState<ChangesScreen> {
   final _search = TextEditingController();
   Timer? _debounce;
   String? _kind;
+  bool _classes = false; // the founder and the admin switch between the office and the classes
   DateTimeRange? _days;
 
   List<Change> _items = const [];
@@ -33,6 +38,12 @@ class _ChangesScreenState extends ConsumerState<ChangesScreen> {
   bool _hasMore = false;
   Object? _error;
   int _request = 0; // ignores answers to old searches
+
+  /// Who sees the changes of the office and of all classes.
+  bool get _both {
+    final auth = ref.read(authControllerProvider);
+    return widget.offeringId == null && auth is LoggedIn && (auth.user.isFounder || auth.user.isAdmin);
+  }
 
   bool get _filtered => _search.text.trim().isNotEmpty || _kind != null || _days != null;
 
@@ -64,6 +75,8 @@ class _ChangesScreenState extends ConsumerState<ChangesScreen> {
             kind: _kind,
             first: _days?.start,
             last: _days?.end,
+            area: !_both ? null : (_classes ? 'classes' : 'office'),
+            offeringId: widget.offeringId,
             offset: more ? _items.length : 0,
           );
       if (!mounted || request != _request) return;
@@ -116,10 +129,44 @@ class _ChangesScreenState extends ConsumerState<ChangesScreen> {
     final auth = ref.watch(authControllerProvider);
     final founder = auth is LoggedIn && auth.user.isFounder;
     final days = _days;
+    final id = widget.offeringId;
+    final info = id == null ? null : ref.watch(classInfoProvider(id)).value;
+    final kinds = id != null || _classes ? classChangeKinds : changeKinds;
     return Scaffold(
-      appBar: AppBar(title: const Text('Change history')),
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Change history'),
+            if (info != null)
+              Text(
+                '${info.subject.name}, ${info.title}',
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
+        ),
+      ),
       body: Column(
         children: [
+          if (_both)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: SegmentedButton<bool>(
+                key: const Key('changes_area'),
+                showSelectedIcon: false,
+                expandedInsets: EdgeInsets.zero,
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Office')),
+                  ButtonSegment(value: true, label: Text('Attendance, marks')),
+                ],
+                selected: {_classes},
+                onSelectionChanged: (v) => _filter(() {
+                  _classes = v.single;
+                  _kind = null;
+                }),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: TextField(
@@ -138,13 +185,13 @@ class _ChangesScreenState extends ConsumerState<ChangesScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<String?>(
-                    key: const Key('changes_kind'),
+                    key: ValueKey('changes_kind${_classes ? '_classes' : ''}'),
                     initialValue: _kind,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Kind'),
                     items: [
                       const DropdownMenuItem<String?>(value: null, child: Text('All')),
-                      for (final MapEntry(:key, :value) in changeKinds.entries)
+                      for (final MapEntry(:key, :value) in kinds.entries)
                         DropdownMenuItem<String?>(
                           value: key,
                           child: Text(value, overflow: TextOverflow.ellipsis),
@@ -206,8 +253,12 @@ class _ChangesScreenState extends ConsumerState<ChangesScreen> {
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                founder
+                widget.offeringId != null
+                    ? 'The attendance and marks of this class. Tap a change to see it, or to revert it.'
+                    : founder
                     ? 'Every change in the college. Tap one to see it, or to revert it.'
+                    : _both
+                    ? 'What the admins changed, and the work in all classes. Tap a change to see it, or to revert it.'
                     : 'What your level changed. Tap a change to see it, or to revert it.',
               ),
             );
@@ -233,7 +284,7 @@ class _ChangesScreenState extends ConsumerState<ChangesScreen> {
               subtitle: Text('${c.actorName}, ${c.level}\n${niceDateTime(c.madeAt)}'),
               trailing: c.revertedBy == null ? null : const Tag('Reverted'),
               onTap: () async {
-                await context.push('/office/changes/${c.id}');
+                await context.push(changePath(widget.offeringId, c.id));
                 if (mounted) await _load(); // it may have been reverted
               },
             ),
@@ -247,9 +298,14 @@ class _ChangesScreenState extends ConsumerState<ChangesScreen> {
 // =====================================================================
 // One change
 // =====================================================================
+/// A teacher stays in the pages of the class; the pages of the office are only for the office.
+String changePath(int? offeringId, int id) =>
+    offeringId == null ? '/office/changes/$id' : '/attendance/class/$offeringId/changes/$id';
+
 class ChangeScreen extends ConsumerWidget {
-  const ChangeScreen({super.key, required this.id});
+  const ChangeScreen({super.key, required this.id, this.offeringId});
   final int id;
+  final int? offeringId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -283,7 +339,7 @@ class ChangeScreen extends ConsumerWidget {
             ],
             if (d.reverts != null)
               _link('see_reverted', 'See the change that this reverted', () {
-                context.push('/office/changes/${d.reverts!.id}');
+                context.push(changePath(offeringId, d.reverts!.id));
               }),
             const SizedBox(height: 16),
             _Things(d.things, d.total),
@@ -330,7 +386,7 @@ class ChangeScreen extends ConsumerWidget {
     if (by != null) {
       return [
         NoteBox(['${by.actorName} already reverted this on ${niceDateTime(by.madeAt)}.']),
-        _link('see_revert', 'See the revert', () => context.push('/office/changes/${by.id}')),
+        _link('see_revert', 'See the revert', () => context.push(changePath(offeringId, by.id))),
       ];
     }
     return [

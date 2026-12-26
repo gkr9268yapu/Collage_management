@@ -1,24 +1,33 @@
 /** Change history: who changed what and when, and a way to revert it. The server decides who sees and reverts what. */
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
+import { isAdmin } from '../../lib/access'
 import { api, query, request, type ApiError } from '../../lib/api'
-import { keyOf, useSave } from '../../lib/data'
+import { keyOf, useGet, useSave } from '../../lib/data'
 import { many, when, whenIn } from '../../lib/format'
 import { useMe } from '../../lib/session'
-import type { ChangeDetail, ChangeItem, ChangeOut } from '../../lib/types'
+import type { ChangeDetail, ChangeItem, ChangeOut, OfferingOut } from '../../lib/types'
 import { FormDialog } from '../../ui/form'
-import { Button, Empty, Filter, IconButton, Load, Note, PageHead, SearchBox, Tag, useSettled } from '../../ui/kit'
+import { Button, Empty, Filter, IconButton, Load, Note, PageHead, SearchBox, TabButtons, Tag, useSettled } from '../../ui/kit'
+import { ClassCrumb } from '../staff/Classes'
 
 const PAGE = 50
-const KINDS: Record<ChangeOut['kind'], string> = {
+type Kinds = Partial<Record<ChangeOut['kind'], string>>
+const OFFICE: Kinds = {
   access: 'Access', people: 'People', programs: 'Programs, subjects, sections', sessions: 'Sessions and holidays', classes: 'Classes and teachers',
   enrollments: 'Students in classes', grades: 'Mark parts and letters', settings: 'Settings',
 }
+const CLASSES: Kinds = { attendance: 'Attendance', marks: 'Marks' }
 const DONE = { added: 'Added', changed: 'Changed', deleted: 'Deleted' }
 
+/** All changes this person may see, or with a class in the address only the work in that class. */
 export default function ChangesPage() {
   const me = useMe()
+  const { id: offering } = useParams()
+  const o = useGet<OfferingOut>(offering ? `/offerings/${offering}` : null)
+  const founder = me.levels.includes('founder')
+  const both = !offering && (founder || isAdmin(me)) // who sees the work of the office and of all classes
   const [params, setParams] = useSearchParams()
   const [find, setFind] = useState('')
   const [kind, setKind] = useState('')
@@ -26,9 +35,13 @@ export default function ChangesPage() {
   const [last, setLast] = useState('')
   const [page, setPage] = useState(0)
   const open = params.get('open')
-  const show = (id: number | null) => setParams(id ? { open: String(id) } : {}, { replace: true })
+  const area = both ? (params.get('area') === 'classes' ? 'classes' : 'office') : ''
+  const inClass = !!offering || area === 'classes'
+  const kinds = inClass ? CLASSES : OFFICE
+  const keep = area === 'classes' ? { area } : undefined
+  const show = (id: number | null) => setParams({ ...keep, ...(id ? { open: String(id) } : {}) }, { replace: true })
   const filter = (set: (v: string) => void) => (v: string) => { set(v); setPage(0) }
-  const path = `/changes${query({ search: useSettled(find.trim()), kind, first, last, limit: PAGE, offset: page * PAGE })}`
+  const path = `/changes${query({ search: useSettled(find.trim()), kind, first, last, area, offering_id: offering, limit: PAGE, offset: page * PAGE })}`
   const q = useQuery<{ list: ChangeOut[]; total: number }, ApiError>({
     queryKey: keyOf(path),
     queryFn: async ({ signal }) => {
@@ -43,11 +56,13 @@ export default function ChangesPage() {
   return (
     <div className={open ? 'with-panel open' : 'with-panel'}>
       <div>
-        <PageHead title="Change history" sub={me.levels.includes('founder') ? 'Every change in the college. Click one to see it, or to revert it.' : 'What your level changed. Click a change to see it, or to revert it.'} />
+        <PageHead crumb={o.data && <ClassCrumb o={o.data} />} title="Change history"
+          sub={`${offering ? 'The attendance and marks of this class.' : founder ? 'Every change in the college.' : both ? 'What the admins changed, and the attendance and marks of all classes.' : 'What your level changed.'} Click a change to see it, or to revert it.`} />
+        {both && <TabButtons value={area as 'office' | 'classes'} onChange={(v) => { setKind(''); setPage(0); setParams(v === 'classes' ? { area: v } : {}, { replace: true }) }} items={[['office', 'Office'], ['classes', 'Attendance and marks']]} />}
         <div className="filters">
           <SearchBox value={find} onChange={filter(setFind)} placeholder="Person or thing" />
           <Filter label="Kind" value={kind} onChange={(e) => filter(setKind)(e.target.value)}>
-            <option value="">All</option>{Object.entries(KINDS).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
+            <option value="">All</option>{Object.entries(kinds).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
           </Filter>
           <label className="filter"><span>From</span><input type="date" value={first} max={last || undefined} onChange={(e) => filter(setFirst)(e.target.value)} /></label>
           <label className="filter"><span>To</span><input type="date" value={last} min={first || undefined} onChange={(e) => filter(setLast)(e.target.value)} /></label>

@@ -83,6 +83,7 @@ class Submission(TimestampMixin, Base):
     feedback: Mapped[str | None] = mapped_column(Text)
     graded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     graded_at: Mapped[datetime | None]
+    corrected_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # who corrected the teacher (1.27)
 
     student: Mapped[User] = relationship(lazy="joined", foreign_keys=[student_id])
     files: Mapped[list[StoredFile]] = relationship(secondary=submission_files, lazy="selectin")

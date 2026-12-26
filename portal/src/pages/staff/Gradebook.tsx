@@ -61,7 +61,7 @@ function Book({ g }: { g: Gradebook }) {
                   <tr key={r.student.id}>
                     <td className="mute">{r.student.student_no}</td>
                     <td><Link to={`/classes/${id}/grades/${r.student.id}`}>{r.student.full_name}</Link></td>
-                    {r.parts.map((n, i) => <td key={i} className="n">{num(n)}</td>)}
+                    {r.parts.map((n, i) => <td key={i} className="n">{num(n)}<By r={r} i={i} /></td>)}
                     <Total r={r} />
                   </tr>
                 ))}
@@ -73,6 +73,8 @@ function Book({ g }: { g: Gradebook }) {
     </>
   )
 }
+
+const By = ({ r, i }: { r: GradebookRow; i: number }) => r.corrections[i] && <small>Set by {r.corrections[i].by}</small>
 
 const Total = ({ r: { grade: g, so_far: now } }: { r: GradebookRow }) => (
   <>
@@ -86,6 +88,8 @@ function TypeMarks({ g, part, onClose }: { g: Gradebook; part: ComponentOut; onC
   const col = g.parts.findIndex((p) => p.id === part.id)
   const start = (r: GradebookRow) => (r.parts[col] == null ? '' : num(r.parts[col]))
   const [v, setV] = useState<Record<number, string>>(() => Object.fromEntries(g.students.map((r) => [r.student.id, start(r)])))
+  const locked = (r: GradebookRow) => !!r.corrections[col]?.locked // set by somebody above this person: it stays
+  const first = g.students.find((r) => !locked(r))
   const typed = (r: GradebookRow) => v[r.student.id] ?? ''
   const wrong = (s: string) => s !== '' && !(Number(s) >= 0 && Number(s) <= part.max_marks)
   const changed = g.students.filter((r) => typed(r) !== start(r))
@@ -103,16 +107,15 @@ function TypeMarks({ g, part, onClose }: { g: Gradebook; part: ComponentOut; onC
             <td className="mute">{r.student.student_no}</td><td>{r.student.full_name}</td>
             {r.parts.map((n, i) => (
               <td key={i} className="n">
-                {i !== col ? num(n) : (
+                {i !== col || locked(r) ? <>{num(n)}<By r={r} i={i} /></> : (
                   <input className={wrong(typed(r)) ? 'cell wrong' : 'cell'} inputMode="decimal" aria-label={`${part.name}, ${r.student.full_name}`} aria-invalid={wrong(typed(r))} value={typed(r)}
-                    autoFocus={r === g.students[0]} onFocus={(e) => e.target.select()}
+                    autoFocus={r === first} onFocus={(e) => e.target.select()}
                     onChange={(e) => setV({ ...v, [r.student.id]: e.target.value.trim().replace(',', '.') })}
                     onKeyDown={(e) => {
                       if (!['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return
                       e.preventDefault()
-                      const row = e.currentTarget.closest('tr')!
-                      const other = e.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling
-                      other?.querySelector('input')?.focus()
+                      const boxes = [...e.currentTarget.closest('tbody')!.querySelectorAll('input')]
+                      boxes[boxes.indexOf(e.currentTarget) + (e.key === 'ArrowUp' ? -1 : 1)]?.focus()
                     }} />
                 )}
               </td>

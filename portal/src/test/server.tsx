@@ -39,7 +39,7 @@ export const CLASS: OfferingOut = {
   id: 7, program: { id: 1, code: 'BIT', name: 'BIT' }, subject: { id: 2, code: 'CSE 105', name: 'Database Management Systems' }, section: { id: 3, name: 'N', batch_year: null },
   academic_session: SESSION, teachers: [{ id: 9, login_id: 'T1', full_name: 'Hari Thapa', photo_id: null }], attendance_max_marks: null,
 }
-export const RESULT: Result = { status: 'missing', submitted_at: null, late_days: 0, marks: null, penalty_percent: 0, penalty_waived: false, waive_reason: null, final_marks: null, feedback: null, outside_app: false }
+export const RESULT: Result = { status: 'missing', submitted_at: null, late_days: 0, marks: null, penalty_percent: 0, penalty_waived: false, waive_reason: null, final_marks: null, feedback: null, outside_app: false, correction: null }
 export const SCORE: ScoreOut = { days: 20, present: 18, late: 1, absent: 1, late_as_absent: 0, class_days: 40, points: 19, percent: 47.5, marks: null }
 
 /** What every page of the portal asks for. */

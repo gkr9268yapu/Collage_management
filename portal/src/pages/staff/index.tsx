@@ -41,6 +41,7 @@ export default function StaffPages() {
       <Route path="classes/:id/grades" element={<GradebookPage />} />
       <Route path="classes/:id/grades/:student" element={<StudentGradesPage />} />
       <Route path="classes/:id/resources" element={<ResourcesPage />} />
+      <Route path="classes/:id/changes" element={<ChangesPage />} />
       <Route path="classes/:id/chat" element={<ChatPage />} />
       <Route path="work/:work" element={<MarkingPage />} />
       <Route path="work/:work/edit" element={<WorkFormPage />} />

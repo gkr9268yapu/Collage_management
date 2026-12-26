@@ -8,6 +8,7 @@ import 'package:mit_college/features/admin/admin_common.dart';
 import 'package:mit_college/features/auth/auth_controller.dart';
 
 import 'admin_test.dart' show FakeFiles, offering, session, tap;
+import 'office_test.dart' show change, detail;
 import 'students_test.dart' show detailJson;
 import 'support.dart';
 
@@ -20,6 +21,7 @@ Map<String, dynamic> dayJson({
   bool canEdit = true,
   String? reason,
   Map<int, String?> marks = const {asha: null, bikash: null},
+  Map<String, Object>? ashaCorrected,
 }) => {
   'offering_id': 21,
   'date': date,
@@ -33,7 +35,14 @@ Map<String, dynamic> dayJson({
   'reason': reason,
   'counts': {'P': 0, 'LP': 0, 'A': 0},
   'students': [
-    {'student_id': asha, 'student_no': '115472', 'full_name': 'Asha Rai', 'status': marks[asha], 'enrolled': true},
+    {
+      'student_id': asha,
+      'student_no': '115472',
+      'full_name': 'Asha Rai',
+      'status': marks[asha],
+      'enrolled': true,
+      'correction': ashaCorrected,
+    },
     {
       'student_id': bikash,
       'student_no': '115473',
@@ -262,6 +271,61 @@ void main() {
       expect(byKey('save_attendance'), findsNothing);
       await tap(tester, byKey('mark_$asha'));
       expect(markOf(tester, asha), 'A'); // unchanged
+    });
+
+    testWidgets('what the admin corrected stays; the others are open (1.27)', (tester) async {
+      final server = teacherServer(
+        day: dayJson(
+          saved: true,
+          marks: {asha: 'A', bikash: 'A'},
+          ashaCorrected: {'by': 'College Office', 'locked': true},
+        ),
+      );
+      await openSheet(tester, server: server);
+      expect(byKey('mark_locked_$asha'), findsOneWidget);
+      expect(byKey('mark_locked_$bikash'), findsNothing);
+      await tap(tester, byKey('mark_$asha'));
+      expect(find.text('College Office set this, so it stays. Ask College Office if it is wrong.'), findsOneWidget);
+      await tap(tester, byKey('sheet_menu'));
+      await tap(tester, byKey('menu_all_present'));
+      expect([markOf(tester, asha), markOf(tester, bikash)], ['A', 'P']);
+      await tester.longPress(byKey('mark_$asha'));
+      await tester.pumpAndSettle();
+      expect(byKey('choose_details'), findsOneWidget);
+      expect(byKey('choose_P'), findsNothing);
+    });
+
+    testWidgets('menu: the change history of this class only, and a revert is seen on the sheet', (tester) async {
+      final took = change(9, 'Changed the attendance of Asha Rai', actor: 'Sita Sharma', level: 'Teacher');
+      var mark = 'A';
+      final server = teacherServer()
+        ..on(
+          'GET',
+          '/offerings/21/attendance/day',
+          (_) => (200, dayJson(saved: true, marks: {asha: mark, bikash: 'P'})),
+        )
+        ..on('GET', '/changes', (_) => (200, [took]))
+        ..on('GET', '/changes/9', (_) => (200, detail(took)))
+        ..on('POST', '/changes/9/revert', (_) {
+          mark = 'P';
+          return (200, detail(took, can: false));
+        });
+      await openSheet(tester, server: server);
+      expect(markOf(tester, asha), 'A');
+      await tap(tester, byKey('sheet_menu'));
+      await tap(tester, byKey('menu_changes'));
+      expect(server.calls('GET', '/changes').last.queryParameters, {'offering_id': 21, 'limit': 50, 'offset': 0});
+      expect(byKey('changes_area'), findsNothing);
+      await tap(tester, byKey('change_9'));
+      await tap(tester, byKey('revert'));
+      await tester.enterText(byKey('box_reason'), 'wrong student');
+      await tap(tester, byKey('form_save'));
+      expect(server.calls('POST', '/changes/9/revert'), hasLength(1));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(markOf(tester, asha), 'P');
     });
 
     testWidgets('leaving with unsaved changes asks first', (tester) async {

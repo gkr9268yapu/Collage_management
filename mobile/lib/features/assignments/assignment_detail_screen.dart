@@ -181,11 +181,14 @@ class _StaffPart extends ConsumerWidget {
                         if (r.result.submittedAt != null && !r.result.outsideApp) niceDateTime(r.result.submittedAt!),
                         if (r.result.lateDays > 0) '${r.result.lateDays} day${r.result.lateDays == 1 ? '' : 's'} late',
                         if (r.result.isMarked) resultText(r.result, a.maxMarks),
+                        if (r.result.correction != null) 'set by ${r.result.correction!.by}',
                       ].join(' · '),
                     ),
                     trailing: StatusChip.of(r.result.status),
                     onTap: r.submissionId != null && !r.result.outsideApp
                         ? () => context.push('/submissions/${r.submissionId}')
+                        : r.result.correction?.locked ?? false
+                        ? () => showMessage(context, r.result.correction!.text)
                         : (r.enrolled && a.published ? () => _outsideMark(context, ref, a, r) : null),
                   ),
                 ),

@@ -52,3 +52,10 @@ class UserBrief(OutModel):
     login_id: str
     full_name: str
     photo_id: int | None = None
+
+
+class Correction(OutModel):
+    """A mark or an attendance that somebody above the teacher set last (rule 1.27)."""
+
+    by: str  # the name
+    locked: bool  # True = the person who asks can't change it

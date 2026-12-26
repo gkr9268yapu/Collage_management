@@ -140,12 +140,13 @@ class AppUser {
   final String? jobTitle;
 
   bool get isFounder => levels.contains('founder');
+  bool get isAdmin => role == Role.admin || levels.contains('admin');
 
   /// The page People and access: the founder, or management with this tick.
   bool get givesAccess => isFounder || (levels.contains('management') && rights.contains('decide_access'));
 
   /// The page Change history. These are also the people who prove who they are when they open the app.
-  bool get seesChanges => role == Role.admin || levels.contains('admin') || givesAccess;
+  bool get seesChanges => isAdmin || givesAccess;
 
   /// "Founder, Admin", or just the role.
   String get roleName {

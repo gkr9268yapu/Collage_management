@@ -309,6 +309,38 @@ void main() {
       });
     });
 
+    testWidgets('a corrected mark stays (1.27); the menu has the change history', (tester) async {
+      final j = gradebookJson(ended: false);
+      const by = {'by': 'College Office', 'locked': true};
+      final book = {
+        ...j,
+        'students': [
+          for (final (i, s) in (j['students'] as List).indexed)
+            {
+              ...(s as Map<String, dynamic>),
+              'corrections': [null, null, null, if (i == 0) by else null],
+            },
+        ],
+      };
+      final s = server(Role.teacher)
+        ..on('GET', '/offerings/21/grades', (_) => (200, book))
+        ..on('GET', '/changes', (_) => (200, <Object>[]));
+      await start(tester, Role.teacher, s);
+      await tap(tester, byKey('tile_grade'));
+      await tap(tester, byKey('grade_class_21'));
+      expect(find.textContaining('Set by College Office'), findsOneWidget);
+      await tap(tester, byKey('enter_button_3'));
+      expect(tester.widget<TextField>(byKey('enter_mark_31')).enabled, isFalse);
+      expect(tester.widget<TextField>(byKey('enter_mark_32')).enabled, isTrue);
+      await tap(tester, byKey('mark_locked_31'));
+      expect(find.textContaining('Ask College Office if it is wrong'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap(tester, byKey('gradebook_menu'));
+      await tap(tester, byKey('grade_changes'));
+      expect(s.calls('GET', '/changes').single.queryParameters['offering_id'], 21);
+    });
+
     testWidgets('adds an extra part to this class; removing one with marks asks first', (tester) async {
       final j = gradebookJson(ended: false);
       const mine = {'id': 9, 'name': 'Quiz', 'type': 'other', 'max_marks': 5, 'typed': true, 'class_only': true};

@@ -1,7 +1,8 @@
 """Change history: who changed what, and reverting it (Stage 11b). The rules are in app.services.changes."""
 from datetime import date
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -20,13 +21,17 @@ def list_changes(
     kind: ChangeKind | None = None,
     first: date | None = None,
     last: date | None = None,
+    area: Literal["office", "classes"] | None = None,
+    offering_id: int | None = None,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     actor: User = Depends(require_changes),
     db: Session = Depends(get_db),
 ):
-    """The newest first. The founder sees everything, everybody else what their own level changed."""
-    found, total = svc.find_changes(db, actor, search and search.strip(), kind, first, last, limit, offset)
+    """The newest first. The founder sees everything, the admin all classes and what admins changed, a teacher
+    their own classes. `area`: only the work of the office, or only the work in classes."""
+    found, total = svc.find_changes(db, actor, search and search.strip(), kind, first, last, area, offering_id,
+                                    limit, offset)
     response.headers["X-Total-Count"] = str(total)
     return found
 
@@ -38,6 +43,8 @@ def one_change(change_id: int, actor: User = Depends(require_changes), db: Sessi
 
 
 @router.post("/{change_id}/revert", response_model=ChangeDetail)
-def revert(change_id: int, body: RevertIn, actor: User = Depends(require_changes), db: Session = Depends(get_db)):
+def revert(change_id: int, body: RevertIn, background: BackgroundTasks, actor: User = Depends(require_changes), db: Session = Depends(get_db)):
     """Puts the old values back. The revert is a new line in the history, with its reason."""
-    return svc.detail(db, actor, svc.revert(db, actor, change_id, body.reason))
+    new_id = svc.revert(db, actor, change_id, body.reason)
+    svc.tell_students(background, db, new_id)
+    return svc.detail(db, actor, new_id)

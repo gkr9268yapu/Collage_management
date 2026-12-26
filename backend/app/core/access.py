@@ -12,8 +12,9 @@ from fastapi import HTTPException, status
 from sqlalchemy import Select, false, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.levels import head_of, is_admin
+from app.core.levels import ADMIN, FOUNDER, HEAD, head_of, is_admin, is_founder
 from app.models import AcademicSession, ClassOffering, Enrollment, Subject, TeacherAssignment, User
+from app.schemas.common import Correction
 
 VISIBLE_SESSION_STATUSES = ("current", "completed")
 OWN, SEE, CORRECT, TEACHERS = "own", "see", "correct", "teachers"
@@ -72,6 +73,54 @@ def get_offering_for_user(db: Session, user: User, offering_id: int, what: str =
     if offering is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this class")
     return offering
+
+
+# ---------- the teacher of the class and who stands above (1.18, 1.26, 1.27) ----------
+RANKS = {HEAD: 1, ADMIN: 2, FOUNDER: 3}  # everybody else: 0
+
+
+def rank(user: User, offering: ClassOffering) -> int:
+    """How high this person stands above the teacher of this class. 0 = not above."""
+    if is_founder(user):
+        return RANKS[FOUNDER]
+    if is_admin(user):
+        return RANKS[ADMIN]
+    head = head_of(user)
+    return RANKS[HEAD] if head is not None and head.may_correct and head.program_id == offering.subject.program_id else 0
+
+
+def works_as(db: Session, user: User, offering: ClassOffering) -> str:
+    """As what this person works in this class. An admin or a head who teaches the class works as its teacher."""
+    if db.scalar(select(TeacherAssignment.id).where(TeacherAssignment.class_offering_id == offering.id,
+                                                    TeacherAssignment.teacher_id == user.id)):
+        return "teacher"
+    return next((level for level, r in RANKS.items() if r == rank(user, offering)), user.role)
+
+
+def corrector(db: Session, user: User, offering: ClassOffering) -> int | None:
+    """What to save in `corrected_by` when this person sets a mark or an attendance."""
+    return user.id if works_as(db, user, offering) in RANKS else None
+
+
+def locked_by(db: Session, user: User, offering: ClassOffering, corrected_by: int | None) -> User | None:
+    """1.27: who set this value, if `user` stands lower and so can't change it. None = it is open."""
+    who = db.get(User, corrected_by) if corrected_by else None
+    # somebody who has lost the level still stands above the teacher
+    return who if who is not None and who.id != user.id and rank(user, offering) < max(1, rank(who, offering)) else None
+
+
+def correction(db: Session, user: User, offering: ClassOffering, corrected_by: int | None) -> Correction | None:
+    """For the pages: who corrected this value, and may `user` change it?"""
+    if corrected_by is None:
+        return None
+    return Correction(by=db.get(User, corrected_by).full_name,
+                      locked=locked_by(db, user, offering, corrected_by) is not None)
+
+
+def refuse_if_locked(db: Session, user: User, offering: ClassOffering, corrected_by: int | None, what: str) -> None:
+    if who := locked_by(db, user, offering, corrected_by):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"{who.full_name} set {what}, so it stays. "
+                            f"Ask {who.full_name} if it is wrong")
 
 
 def in_academic_session(stmt: Select, academic_session: str) -> Select:

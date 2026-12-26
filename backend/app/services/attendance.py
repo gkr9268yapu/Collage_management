@@ -6,6 +6,9 @@ Who may change a day (checked here, on the server, every time):
   go above 100 % of the session's class days.
 - Teacher: only classes assigned to them (checked by the router via app.core.access),
   only while the session is `current`, and only today or the last `past_edit_days` days.
+- Head of program with the tick to correct: the classes of the program, while the session is `current`,
+  also after those days (1.26).
+- What an admin or a head set stays: the teacher can't change it any more (1.27).
 - Admin: any day of any session (still not the future).
 Only students actively enrolled in the class can be marked. Every change is written to
 attendance_audit (old status, new status, who, from where).
@@ -21,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.access import CORRECT, may
+from app.core.access import CORRECT, correction, corrector, may, rank, refuse_if_locked
 from app.core.csv_safe import safe_cell
 from app.core.database import local_day, utcnow
 from app.core.levels import is_admin
@@ -76,7 +79,7 @@ def edit_problem(db: Session, user: User, offering: ClassOffering, day: date) ->
     if session.status != "current":
         return status.HTTP_403_FORBIDDEN, f"This session is {session.status}; only the admin can change it"
     days = get_int(db, "past_edit_days", 7)
-    if (today() - day).days > days:
+    if (today() - day).days > days and not rank(user, offering):
         return status.HTTP_403_FORBIDDEN, f"Teachers can change only the last {days} days; ask the admin"
     return None
 
@@ -166,6 +169,7 @@ def session_ended(offering: ClassOffering) -> bool:
 def get_day(db: Session, user: User, offering: ClassOffering, day: date) -> DayOut:
     sheet = _sheet(db, offering, day)
     marks = {r.student_id: r.status for r in sheet.records} if sheet else {}
+    corrected = {r.student_id: correction(db, user, offering, r.corrected_by) for r in sheet.records} if sheet else {}
     people = _with_former(db, roster(db, offering), set(marks))
     problem = edit_problem(db, user, offering, day)
     return DayOut(
@@ -182,7 +186,7 @@ def get_day(db: Session, user: User, offering: ClassOffering, day: date) -> DayO
         counts=_counts(marks.values()),
         students=[
             DayStudent(student_id=u.id, student_no=_student_no(u), full_name=u.full_name,
-                       status=marks.get(u.id), enrolled=enrolled)
+                       status=marks.get(u.id), enrolled=enrolled, correction=corrected.get(u.id))
             for u, enrolled in people
         ],
     )
@@ -208,20 +212,24 @@ def save_day(db: Session, user: User, offering: ClassOffering, day: date, marks:
     source = "admin" if is_admin(user) else "online"
     now = utcnow()
     existing = {r.student_id: r for r in sheet.records}
+    corrected_by = corrector(db, user, offering)
     for mark in marks:
         record = existing.get(mark.student_id)
         if record is None:
             record = AttendanceRecord(sheet_id=sheet.id, student_id=mark.student_id, status=mark.status,
-                                      marked_by=user.id, client_marked_at=now)
+                                      marked_by=user.id, corrected_by=corrected_by, client_marked_at=now)
             db.add(record)
             db.flush()
             old = None
         elif record.status == mark.status:
             continue  # unchanged: no audit row
         else:
+            if record.corrected_by:
+                refuse_if_locked(db, user, offering, record.corrected_by,
+                                 f"the attendance of {db.get(User, record.student_id).full_name}")
             old = record.status
             record.status = mark.status
-            record.marked_by = user.id
+            record.marked_by, record.corrected_by = user.id, corrected_by
             record.client_marked_at = now
             record.version += 1
         db.add(AttendanceAudit(record_id=record.id, old_status=old, new_status=mark.status,

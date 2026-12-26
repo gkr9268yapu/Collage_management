@@ -128,7 +128,8 @@ function Answer({ a, row, again, canMark, onNext, onBack }: { a: AssignmentOut; 
           )}
         </Load>
       )}
-      {canMark ? <MarkForm a={a} row={row} again={again} onNext={onNext} /> : <Marks r={r} max={a.max_marks} />}
+      {r.correction && <Note>{r.correction.by} set this mark{canMark && r.correction.locked ? `, so it stays. Ask ${r.correction.by} if it is wrong` : ''}.</Note>}
+      {canMark && !r.correction?.locked ? <MarkForm a={a} row={row} again={again} onNext={onNext} /> : <Marks r={r} max={a.max_marks} />}
     </div>
   )
 }

@@ -31,7 +31,7 @@ from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.access import OWN, SEE, get_offering_for_user
+from app.core.access import OWN, SEE, correction, corrector, get_offering_for_user, refuse_if_locked
 from app.core.config import get_settings
 from app.core.database import utcnow
 from app.core.levels import is_admin
@@ -236,6 +236,8 @@ def submission_out(db: Session, user: User, sub: Submission, a: Assignment) -> S
         answer_format=json.loads(sub.answer_format) if sub.answer_format else None,
         files=[file_out(f) for f in sub.files], result=result_of(db, a, sub),
     )
+    if user.role != "student" and sub.corrected_by:
+        out.result.correction = correction(db, user, db.get(ClassOffering, a.class_offering_id), sub.corrected_by)
     if a.kind == "discussion":
         out.replies = [reply_out(r) for r in sub.replies if r.deleted_at is None]
         if user.role != "student":  # for marking the DQ: what this student wrote to classmates
@@ -335,27 +337,33 @@ def delete(db: Session, user: User, a: Assignment, offering: ClassOffering) -> N
 
 
 # ---------- teachers / admin: submissions and marking ----------
-def roster_rows(db: Session, a: Assignment, offering: ClassOffering) -> list[RosterRow]:
+def roster_rows(db: Session, user: User, a: Assignment, offering: ClassOffering) -> list[RosterRow]:
     subs = {s.student_id: s for s in _submissions(db, a)}
     current = roster(db, offering)
     known = {u.id for u in current}
     left = [s.student for sid, s in subs.items() if sid not in known]
     people = [(u, True) for u in current] + [(u, False) for u in sorted(left, key=lambda u: u.login_id)]
-    return [
-        RosterRow(student=person(u), enrolled=enrolled, submission_id=subs[u.id].id if u.id in subs else None,
-                  result=result_of(db, a, subs.get(u.id)))
-        for u, enrolled in people
-    ]
+    rows = []
+    for u, enrolled in people:
+        sub = subs.get(u.id)
+        result = result_of(db, a, sub)
+        result.correction = correction(db, user, offering, sub.corrected_by if sub else None)
+        rows.append(RosterRow(student=person(u), enrolled=enrolled, submission_id=sub.id if sub else None, result=result))
+    return rows
 
 
 def grade(db: Session, user: User, sub: Submission, a: Assignment, offering: ClassOffering, body: GradeIn) -> Submission:
     require_staff_can_change(user, offering)
     if body.marks > a.max_marks:
         raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Marks can't be more than {a.max_marks:g}")
-    sub.marks = body.marks
-    sub.feedback = (body.feedback or "").strip() or None
-    sub.penalty_waived = body.waive_penalty
-    sub.waive_reason = body.waive_reason.strip() if body.waive_penalty else None
+    new = {"marks": body.marks, "feedback": (body.feedback or "").strip() or None, "penalty_waived": body.waive_penalty,
+           "waive_reason": body.waive_reason.strip() if body.waive_penalty else None}
+    if all(getattr(sub, name) == value for name, value in new.items()):
+        return sub  # nothing changed
+    refuse_if_locked(db, user, offering, sub.corrected_by, f"the mark of {sub.student.full_name}")
+    for name, value in new.items():
+        setattr(sub, name, value)
+    sub.corrected_by = corrector(db, user, offering)
     sub.waived_by = user.id if body.waive_penalty else None
     sub.status = "graded"
     sub.graded_by = user.id
@@ -389,6 +397,7 @@ def clear_outside_mark(db: Session, user: User, a: Assignment, offering: ClassOf
     sub = db.scalar(select(Submission).where(Submission.assignment_id == a.id, Submission.student_id == student_id))
     if sub is None or not sub.outside_app:
         raise _error(status.HTTP_404_NOT_FOUND, "There is no outside-app mark to remove")
+    refuse_if_locked(db, user, offering, sub.corrected_by, f"the mark of {sub.student.full_name}")
     db.delete(sub)
     db.commit()
 

@@ -94,7 +94,7 @@ def delete_assignment(assignment_id: int, user: User = Depends(staff), db: Sessi
 def list_submissions(assignment_id: int, user: User = Depends(staff), db: Session = Depends(get_db)):
     """Every student of the class: not submitted / submitted / late / marked."""
     a, offering = svc.get_assignment(db, user, assignment_id, SEE)
-    return svc.roster_rows(db, a, offering)
+    return svc.roster_rows(db, user, a, offering)
 
 
 @router.get("/submissions/{submission_id}", response_model=SubmissionOut)

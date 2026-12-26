@@ -39,6 +39,7 @@ class ComponentMark(TimestampMixin, Base):
     student_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     marks: Mapped[Decimal] = mapped_column(Numeric(6, 2))
     entered_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    corrected_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # who corrected the teacher (1.27)
 
 
 class GradeScale(TimestampMixin, Base):

@@ -248,17 +248,21 @@ class StudentGrades {
 }
 
 class GradebookRow {
-  const GradebookRow(this.student, this.parts, this.grade, this.soFar);
+  const GradebookRow(this.student, this.parts, this.grade, this.soFar, this.corrections);
   final StudentBrief student;
   final List<double?> parts;
   final Grade? grade; // null until the session ends
   final SoFar? soFar;
+  final List<Correction?> corrections; // for each part
   factory GradebookRow.fromJson(Map<String, dynamic> j) => GradebookRow(
     StudentBrief.fromJson(j['student'] as Map<String, dynamic>),
     [for (final v in j['parts'] as List) _num(v)],
     _grade(j['grade']),
     SoFar.fromJson(j['so_far']),
+    [for (final c in j['corrections'] as List? ?? const []) Correction.read(c)],
   );
+
+  Correction? correction(int part) => part < corrections.length ? corrections[part] : null;
 }
 
 class Gradebook {

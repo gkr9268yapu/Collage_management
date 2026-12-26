@@ -7,7 +7,7 @@ from pydantic import Field, model_validator
 
 from app.schemas.academics import OfferingOut
 from app.schemas.attendance import ScoreOut
-from app.schemas.common import InModel, OutModel
+from app.schemas.common import Correction, InModel, OutModel
 
 PartType = Literal["assignment", "discussion", "exam", "other"]
 
@@ -165,6 +165,7 @@ class StudentGrades(OutModel):
 class GradebookRow(OutModel):
     student: StudentBrief
     parts: list[float | None]  # same order as Gradebook.parts
+    corrections: list[Correction | None]  # same order: who corrected a typed mark
     so_far: SoFar
     grade: Grade | None  # None until the session is completed
 

@@ -5,7 +5,8 @@ export const isAdmin = (me: MeOut) => me.levels.includes('admin')
 export const isTeacher = (me: MeOut) => me.role === 'teacher'
 /** The page People and access: the founder, or management with this tick. */
 export const givesAccess = (me: MeOut) => me.rights.includes('decide_access')
-/** The page Change history: each of these levels sees its own changes, the founder all. */
+/** The page Change history: each of these levels sees its own changes, the founder all. A teacher finds the
+ * changes of a class on the page of that class. */
 export const seesChanges = (me: MeOut) => isAdmin(me) || givesAccess(me)
 /** A teacher who may open more classes than the ones they teach. */
 export const seesMore = (me: MeOut) => isTeacher(me) && (isAdmin(me) || !!me.head?.may.length)

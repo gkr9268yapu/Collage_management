@@ -75,6 +75,7 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
   void _tap(DayStudent s) {
     if (!s.enrolled) return showMessage(context, '${s.fullName} is no longer in this class.');
     if (!_canEdit) return showMessage(context, _day?.reason ?? 'This day cannot be changed.');
+    if (s.locked) return showMessage(context, s.correction!.text);
     _set(s, _marks[s.studentId]!.next);
   }
 
@@ -86,7 +87,7 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(title: Text(s.fullName), subtitle: Text(s.studentNo)),
+            ListTile(title: Text(s.fullName), subtitle: Text([s.studentNo, ?s.correction?.text].join('\n'))),
             ListTile(
               key: const Key('choose_details'),
               leading: const Icon(Icons.person_outline),
@@ -181,7 +182,7 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
       case 'all_present':
         setState(() {
           for (final s in _students) {
-            if (s.enrolled) {
+            if (s.enrolled && !s.locked) {
               _marks[s.studentId] = Mark.p;
             }
           }
@@ -193,6 +194,10 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
         if (!await _okToLeave() || !mounted) return;
         final opened = await context.push<String>('$base/history?pick=1');
         if (opened != null && mounted) _load(DateTime.parse(opened)); // a day chosen in the history
+      case 'changes':
+        if (!await _okToLeave() || !mounted) return;
+        await context.push('$base/changes');
+        if (mounted) _load(_day?.date); // something may have been reverted
       case 'summary':
         context.push('$base/summary');
       case 'export':
@@ -235,6 +240,7 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
                 const PopupMenuItem(key: Key('menu_pick_date'), value: 'pick_date', child: Text('Pick a date')),
                 const PopupMenuItem(key: Key('menu_history'), value: 'history', child: Text('See all')),
                 const PopupMenuItem(key: Key('menu_summary'), value: 'summary', child: Text('Summary & marks')),
+                const PopupMenuItem(key: Key('menu_changes'), value: 'changes', child: Text('Change history')),
                 const PopupMenuItem(key: Key('menu_export'), value: 'export', child: Text('Export CSV')),
               ],
             ),
@@ -353,7 +359,7 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
                       student: s,
                       mark: _marks[s.studentId],
                       onTap: () => _tap(s),
-                      onLongPress: () => _choose(s, canMark: day.canEdit && s.enrolled),
+                      onLongPress: () => _choose(s, canMark: day.canEdit && s.enrolled && !s.locked),
                     );
                   },
                 ),
@@ -399,6 +405,18 @@ class _StudentBox extends StatelessWidget {
                         style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: color),
                       ),
                     ),
+                    if (student.locked)
+                      Positioned(
+                        left: 4,
+                        top: 4,
+                        child: Icon(
+                          Icons.lock_outline,
+                          key: Key('mark_locked_${student.studentId}'),
+                          size: 16,
+                          color: color,
+                          semanticLabel: 'Set by ${student.correction!.by}',
+                        ),
+                      ),
                     Positioned(
                       right: 4,
                       bottom: 4,

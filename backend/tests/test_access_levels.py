@@ -329,7 +329,7 @@ def test_1_22_the_ticks_are_checked_one_by_one(client, world, boss, monkeypatch)
     assert client.put(day, headers=h, json=mark).status_code == 200
     book = client.get(f"{API}/offerings/{world.it_n.id}/grades", headers=h).json()
     assert book["can_edit"] is True and book["can_change_parts"] is False and book["can_publish"] is False
-    assert client.put(day, headers=h, json={**mark, "date": "2027-01-11"}).status_code == 403  # 1.19: 7 days
+    assert client.put(day, headers=h, json={**mark, "date": "2027-01-11"}).status_code == 200  # 1.26: also after 7 days
     assert client.post(teach, headers=h, json={"teacher_id": world.teacher2.id}).status_code == 403
 
     h = head(client, boss, world, "teachers")

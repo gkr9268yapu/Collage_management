@@ -820,12 +820,12 @@ React + TypeScript, built with Vite).
 - **Nobody agrees to their own work:** `decide_salaries` not together with HR, `decide_section` not together with admin.
 - **Logins** of staff are `E-1001`, `E-1002`, ... with a first password for 7 days. Which of them also work in the phone app: section 8zf.
 - **Tests:** `tests/test_access_levels.py` (each test has the number of its rule) and part 5 of `tests/test_permission_table.py`, which asks every address with every level.
-- Later parts: 8ze change history (11b), 11c who may still correct after 7 days, 11d second step at the login.
+- Later parts: 8ze change history (11b), 8zg the work in classes and who may still correct after 7 days (11c), 11d second step at the login.
 
 ## 8ze. Change history: every change is written down and can be reverted (Stage 11b)
 - **It writes itself:** `app/services/change_log.py` listens to SQLAlchemy. Before a save it reads the old rows, at the commit the new ones, and adds one line for the whole action. A new page of the office is in the history without extra code, if its table is in `TRACKED`. `db.execute(update/delete/insert)` on such a table would go past it, so a test forbids that.
 - **Tables** (migration `0020`): `change_log` (who, when, as which level, title, reason, which change it reverts) and `change_rows` (each changed row, old and new values as JSON). No link to the person or thing, so the history stays when they are deleted.
-- **What is in it:** programs, subjects, sections, sessions, holidays, classes, their teachers and students, people, access, settings, mark parts of a subject and letter grades. A new first password is only told, never kept. Marks, attendance, work, messages, photos and files come in 11c.
+- **What is in it:** programs, subjects, sections, sessions, holidays, classes, their teachers and students, people, access, settings, mark parts of a subject and letter grades. A new first password is only told, never kept. Attendance and marks: section 8zg. Assignments, resources, handed-in work, photos and files come in part 2 of 11c.
 - **Reverting** (`app/services/changes.py`) puts the old values back through the same tables, so the revert is a line in the history too and can be reverted again. Deleted rows come back with their old number. That is why there is no `deleted_at` column: a deleted row lives in the history.
 - **Before a revert** the server really does it, looks at the result, and takes it back without saving. So the page can show what else changes, what somebody changed later, and why it is not possible.
 - **Who:** the founder sees everything; the admin and management (with `decide_access`) see what their own level did. An action of a founder is reverted only by that founder, or by another founder when the first one can't log in any more. The same rules as on the pages count: always one founder, nobody gives more than they may, attendance and marks must still fit.
@@ -838,6 +838,14 @@ React + TypeScript, built with Vite).
 - **The lock** (`lib/features/auth/lock_gate.dart`, package `local_auth`): who has an office page shows a fingerprint, a face or the PIN of the phone when the app opens, and again after a minute away. The phone checks it; the app only hears yes or no. A phone without a screen lock asks for the password, which the server checks like a login. The page behind the lock keeps what was typed. Students and teachers never see it.
 - **Android** needs `FlutterFragmentActivity`, an AppCompat theme and the permission `USE_BIOMETRIC` for this. An iPhone project will need `NSFaceIDUsageDescription` in `Info.plist`.
 - **Tests:** `mobile/test/office_test.dart`; `test_the_app_is_for_who_changes_or_approves` in `backend/tests/test_access_levels.py`.
+
+## 8zg. Change history of classes: attendance and marks (Stage 11c, part 1)
+- **What is in it now too:** taking and changing attendance, typed marks, marks of handed-in and outside work, the extra mark parts of a class, publishing grades. `change_log.class_offering_id` (migration `0021`) says which class; empty = work of the office. Handing in is not in it yet.
+- **Who sees it:** the teachers of the class, a head of program with the tick to correct (own program), the admin and the founder. `area=office|classes` keeps the two apart for the admin and the founder; `offering_id` is one class. The website has it at `/classes/:id/changes`, the app at `/attendance/class/:id/changes` (menu of the attendance sheet and of the gradebook).
+- **Corrections stay (1.27):** `corrected_by` on `attendance_records`, `component_marks` and `submissions` is the admin or head who set this value last. The rules are in `app/core/access.py`: `works_as` (who teaches the class works as its teacher, also when they are an admin), `rank` (head < admin < founder), `locked_by`, `refuse_if_locked`. A teacher can neither change nor revert such a value; the other students stay open. When the higher person reverts their own correction, the value is open again. A mark that the admin empties has no row, so the teacher can type a new one.
+- **How long:** attendance 7 days for the teacher (1.19), no limit for a head with the tick while the session runs (1.26) and for the admin. Marks: while the session runs. A revert asks the same functions as the page (`attendance.edit_problem`, `grades.can_edit`).
+- **A revert says no or warns** when the student was marked again, the full marks are lower now, the day became a holiday, or somebody above corrected it. A revert of attendance is written into `attendance_audit` too. When it changes the mark of handed-in work, the student gets the usual notification. Students see the mark, never who corrected it. The pages say "Set by X", because it is the same when the admin took the attendance of a whole day.
+- **Tests:** `backend/tests/test_class_changes.py`.
 
 ## 9. Checking the schema
 

@@ -18,6 +18,7 @@ class ChangeLog(Base):
     actor_name: Mapped[str] = mapped_column(String(150))  # the name at that time
     level: Mapped[str] = mapped_column(String(20))  # as what the person did it: founder, admin, ...
     kind: Mapped[str] = mapped_column(String(20))
+    class_offering_id: Mapped[int | None] = mapped_column(BigInteger)  # the work of this class; None = the office
     title: Mapped[str] = mapped_column(String(255))
     reason: Mapped[str | None] = mapped_column(String(500))
     revertable: Mapped[bool] = mapped_column(server_default=FetchedValue())

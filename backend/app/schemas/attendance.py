@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import Field
 
 from app.schemas.academics import OfferingOut
-from app.schemas.common import InModel, OutModel
+from app.schemas.common import Correction, InModel, OutModel
 
 Status = Literal["P", "LP", "A"]
 
@@ -17,6 +17,7 @@ class DayStudent(OutModel):
     full_name: str
     status: Status | None  # None = not marked yet on this day
     enrolled: bool  # False = has a mark from before but is no longer in the class
+    correction: Correction | None = None
 
 
 class DayCounts(OutModel):

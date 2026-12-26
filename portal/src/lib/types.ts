@@ -123,7 +123,8 @@ export interface ChangeOut {
   made_at: string
   actor_name: string
   level: string
-  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings'
+  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks'
+  offering_id: number | null
   title: string
   reason: string | null
   reverted_by: ChangeLink | null
@@ -172,6 +173,10 @@ export interface ContactIn {
   email?: string | null
   phone?: string | null
 }
+export interface Correction {
+  by: string
+  locked: boolean
+}
 export interface Counts {
   students: number
   submitted: number
@@ -217,6 +222,7 @@ export interface DayStudent {
   full_name: string
   status: 'P' | 'LP' | 'A' | null
   enrolled: boolean
+  correction: Correction | null
 }
 export interface DeleteResult {
   result: string
@@ -287,6 +293,7 @@ export interface Gradebook {
 export interface GradebookRow {
   student: StudentBrief
   parts: (number | null)[]
+  corrections: (Correction | null)[]
   so_far: SoFar
   grade: Grade | null
 }
@@ -676,6 +683,7 @@ export interface Result {
   final_marks: number | null
   feedback: string | null
   outside_app: boolean
+  correction: Correction | null
 }
 export interface RevertIn {
   reason: string

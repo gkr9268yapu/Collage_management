@@ -75,20 +75,30 @@ class OfficeRepository {
       _call('PUT', '/access/answers', (_) {}, body: {'answered_by': onlyManagement ? 'management' : 'both'});
 
   // ---------- Change history ----------
-  Future<List<Change>> changes({String search = '', String? kind, DateTime? first, DateTime? last, int offset = 0}) =>
-      _call(
-        'GET',
-        '/changes',
-        (b) => [for (final c in b as List) Change.fromJson(c as Map<String, dynamic>)],
-        query: {
-          if (search.isNotEmpty) 'search': search,
-          'kind': ?kind,
-          if (first != null) 'first': _day(first),
-          if (last != null) 'last': _day(last),
-          'limit': pageSize,
-          'offset': offset,
-        },
-      );
+  /// [area]: 'office' or 'classes'. [offeringId]: only the work in this class.
+  Future<List<Change>> changes({
+    String search = '',
+    String? kind,
+    DateTime? first,
+    DateTime? last,
+    String? area,
+    int? offeringId,
+    int offset = 0,
+  }) => _call(
+    'GET',
+    '/changes',
+    (b) => [for (final c in b as List) Change.fromJson(c as Map<String, dynamic>)],
+    query: {
+      if (search.isNotEmpty) 'search': search,
+      'kind': ?kind,
+      if (first != null) 'first': _day(first),
+      if (last != null) 'last': _day(last),
+      'area': ?area,
+      'offering_id': ?offeringId,
+      'limit': pageSize,
+      'offset': offset,
+    },
+  );
 
   Future<ChangeDetail> change(int id) =>
       _call('GET', '/changes/$id', (b) => ChangeDetail.fromJson(b as Map<String, dynamic>));

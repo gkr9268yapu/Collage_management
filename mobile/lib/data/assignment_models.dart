@@ -2,6 +2,7 @@
 /// Times come in UTC; screens show them in the phone's time.
 library;
 
+import 'admin_models.dart' show Correction;
 import 'models.dart' show parseUtc;
 
 DateTime? _time(Object? v) => v == null ? null : parseUtc(v as String);
@@ -41,6 +42,7 @@ class Result {
     this.finalMarks,
     this.feedback,
     this.outsideApp = false,
+    this.correction,
   });
 
   final WorkStatus status;
@@ -53,6 +55,7 @@ class Result {
   final double? finalMarks; // after the late penalty
   final String? feedback;
   final bool outsideApp; // mark typed for work sent outside the app (no late cut)
+  final Correction? correction; // only for teachers and the admin
 
   factory Result.fromJson(Map<String, dynamic> j) => Result(
     status: WorkStatus.parse(j['status'] as String),
@@ -65,6 +68,7 @@ class Result {
     finalMarks: _num(j['final_marks']),
     feedback: j['feedback'] as String?,
     outsideApp: (j['outside_app'] as bool?) ?? false,
+    correction: Correction.read(j['correction']),
   );
 
   bool get isMarked => marks != null;

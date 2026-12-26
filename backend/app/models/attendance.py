@@ -34,6 +34,7 @@ class AttendanceRecord(TimestampMixin, Base):
     client_marked_at: Mapped[datetime]
     client_uuid: Mapped[str | None] = mapped_column(String(36))
     version: Mapped[int] = mapped_column(server_default=FetchedValue())
+    corrected_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # who corrected the teacher (1.27)
 
     sheet: Mapped[AttendanceSheet] = relationship(back_populates="records")
 

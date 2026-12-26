@@ -76,7 +76,8 @@ def require_access(user: User = Depends(get_current_user), db: Session = Depends
 
 
 def require_changes(user: User = Depends(get_current_user)) -> User:
-    """The page Change history: the founder, management that may give access, and the admin."""
-    if not (is_admin(user) or may_manage_access(user)):
+    """The page Change history: the founder, management that may give access, and the admin. A teacher finds the
+    changes of their own classes (app.services.changes decides which)."""
+    if not (is_admin(user) or may_manage_access(user) or user.role == "teacher"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
     return user

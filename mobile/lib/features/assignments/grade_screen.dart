@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/assignment_models.dart';
 import '../admin/admin_common.dart';
+import '../office/office_common.dart' show NoteBox;
 import '../rich_text/rich_answer.dart';
 import 'assignment_providers.dart';
 import 'assignment_widgets.dart';
@@ -95,6 +96,7 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
 
   Widget _body(BuildContext context, Submission s, Assignment a) {
     final r = s.result;
+    final locked = r.correction?.locked ?? false; // somebody above the teacher corrected it
     final given = double.tryParse(_marks.text.trim());
     final finalMarks = given == null ? null : finalAfterPenalty(given, r.lateDays, a.penaltyPerDay, waived: _waive);
     final text = Theme.of(context).textTheme;
@@ -140,8 +142,13 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
           ),
         ],
         const SizedBox(height: 8),
+        if (r.correction != null) ...[
+          NoteBox([r.correction!.text]),
+          const SizedBox(height: 12),
+        ],
         TextField(
           key: const Key('grade_marks'),
+          enabled: !locked,
           controller: _marks,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
@@ -159,11 +166,12 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
               '−${marksText((r.lateDays * a.penaltyPerDay).clamp(0, 100).toDouble())}%. Only for a genuine reason.',
             ),
             value: _waive,
-            onChanged: (v) => setState(() => _waive = v),
+            onChanged: locked ? null : (v) => setState(() => _waive = v),
           ),
           if (_waive)
             TextField(
               key: const Key('grade_reason'),
+              enabled: !locked,
               controller: _reason,
               maxLength: 255,
               decoration: const InputDecoration(labelText: 'Reason (e.g. medical note)'),
@@ -180,6 +188,7 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
           ),
         TextField(
           key: const Key('grade_feedback'),
+          enabled: !locked,
           controller: _feedback,
           minLines: 3,
           maxLines: 8,
@@ -188,7 +197,7 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
         const SizedBox(height: 16),
         FilledButton(
           key: const Key('grade_save'),
-          onPressed: _saving ? null : () => _save(s, a),
+          onPressed: _saving || locked ? null : () => _save(s, a),
           child: const Text('Save marks'),
         ),
       ],
