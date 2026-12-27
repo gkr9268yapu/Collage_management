@@ -393,6 +393,7 @@ class _TimelineSession extends StatelessWidget {
     final color = theme.colorScheme.primary;
     final line = theme.colorScheme.outlineVariant;
     final from = s.start, to = s.end;
+    final running = s.running && s.left == null;
     return Stack(
       key: Key('history_session_${s.name}'),
       children: [
@@ -405,7 +406,7 @@ class _TimelineSession extends StatelessWidget {
             height: 16,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: s.running ? theme.colorScheme.surface : color,
+              color: running ? theme.colorScheme.surface : color,
               border: Border.all(color: color, width: 3),
             ),
           ),
@@ -439,7 +440,9 @@ class _TimelineSession extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              s.running
+                              s.left != null
+                                  ? s.left!
+                                  : running
                                   ? 'Running now'
                                   : s.gpa == null
                                   ? 'No GPA yet'
@@ -447,11 +450,13 @@ class _TimelineSession extends StatelessWidget {
                               textAlign: TextAlign.end,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
-                                color: s.running ? color : null,
+                                color: running ? color : null,
                               ),
                             ),
                             Text(
-                              s.running
+                              s.left != null
+                                  ? 'no grades'
+                                  : running
                                   ? 'grades come at the end'
                                   : [
                                       '${num2(s.credits)} credits',
@@ -492,6 +497,7 @@ class _TimelineSession extends StatelessWidget {
                     c.code,
                     c.credits == null ? 'credits not set' : '${num2(c.credits!)} credits',
                     if (c.status == 'waiting') 'waiting for the grade',
+                    if (c.left != null && s.left == null) c.left!.toLowerCase(),
                   ].join(' · '),
                   style: _quiet(context),
                 ),

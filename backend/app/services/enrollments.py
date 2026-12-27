@@ -3,6 +3,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.student_fields import STUDY_STATUS, STUDYING
 from app.models import ClassOffering, Enrollment, Section, StudentProfile, Subject, User
 
 
@@ -56,7 +57,7 @@ def enroll_whole_section(db: Session, offering: ClassOffering) -> tuple[int, int
             .join(StudentProfile, StudentProfile.user_id == User.id)
             .where(
                 User.role == "student",
-                User.is_active.is_(True),
+                StudentProfile.study_status == STUDYING,
                 StudentProfile.section_id == offering.section_id,
             )
         )
@@ -65,7 +66,7 @@ def enroll_whole_section(db: Session, offering: ClassOffering) -> tuple[int, int
 
 
 def enroll_students(db: Session, offering: ClassOffering, student_ids: list[int], save: bool = True) -> tuple[int, int]:
-    """Students must exist, be active, and belong to the offering's program."""
+    """Students must exist, be studying, and belong to the offering's program."""
     program_id = offering.subject.program_id
     found = {
         u.id: u
@@ -76,8 +77,8 @@ def enroll_students(db: Session, offering: ClassOffering, student_ids: list[int]
         u = found.get(sid)
         if u is None:
             problems.append(f"{sid}: not a student")
-        elif not u.is_active:
-            problems.append(f"{sid}: account is deactivated")
+        elif (now := u.student_profile.study_status) != STUDYING:
+            problems.append(f"{u.full_name} ({u.login_id}) {STUDY_STATUS[now].lower()}")
         elif u.student_profile.program_id != program_id:
             problems.append(f"{sid}: belongs to a different program")
     if problems:

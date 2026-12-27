@@ -17,6 +17,7 @@ from app.core import access as classes
 from app.core import levels as lv
 from app.core.database import utcnow
 from app.core.security import generate_temporary_password, hash_password
+from app.core.student_fields import DROPPED_OUT
 from app.models import (
     AcademicSession,
     Assignment,
@@ -28,6 +29,7 @@ from app.models import (
     ChangeRow,
     ClassOffering,
     ComponentMark,
+    Enrollment,
     GradeComponent,
     GradeScale,
     Setting,
@@ -39,7 +41,7 @@ from app.models import (
     UserLevel,
 )
 from app.schemas.changes import ChangeDetail, ChangeField, ChangeItem, ChangeLink, ChangeOut
-from app.services import access, attendance, change_log, files, grades, people, sessions
+from app.services import access, attendance, change_log, files, grades, people, sessions, student_status
 from app.services.change_log import BY_NAME, PUBLISHED, QUIET, TRACKED, WITH_IT, Row, key_of, read, typed
 from app.services.change_text import FIELDS, WHAT, Names, fields_of, when_text
 from app.services.notify import forget_all_devices, on_marked
@@ -504,6 +506,9 @@ def _old_values(db: Session, actor: User, change: ChangeLog, model, r: Row, now:
     if model is User and "is_active" in todo and not obj.is_active:
         people.revoke_all_refresh_tokens(db, obj.id)
         forget_all_devices(db, obj.id)
+    if model is StudentProfile and "study_status" in todo and obj.study_status == DROPPED_OUT:
+        people.revoke_all_refresh_tokens(db, obj.user_id)
+        forget_all_devices(db, obj.user_id)
     return 1
 
 
@@ -532,6 +537,8 @@ def _still_right(db: Session, actor: User, rows: list[Row], had_founder: bool, n
                 p = db.get(StudentProfile, int(r.key)) if r.table == "student_profiles" else None
                 if p is not None:
                     people.check_section_in_program(db, p.section_id, p.program_id)
+        if tables & {"student_profiles", "student_statuses", "enrollments"}:
+            student_status.still_fits(db, *_students_in(db, rows))
         if tables & {"academic_sessions", "session_holidays"}:
             _right_sessions(db, rows)
             warnings.append(_COUNTED_AGAIN)
@@ -545,6 +552,16 @@ def _still_right(db: Session, actor: User, rows: list[Row], had_founder: bool, n
                 warnings.append(_COUNTED_AGAIN)
     except HTTPException as e:  # the pages say no in the same words
         raise Blocked(e.detail) from None
+
+
+def _students_in(db: Session, rows: list[Row]) -> tuple[set[int], dict[int, int]]:
+    """The students of these rows, and which status changes are in them."""
+    statuses = {int(r.key): r.all["student_id"] for r in rows if r.table == "student_statuses"}
+    ids = {int(r.key) for r in rows if r.table == "student_profiles"} | set(statuses.values())
+    for r in rows:
+        if r.table == "enrollments" and (e := db.get(Enrollment, int(r.key))) is not None:
+            ids.add(e.student_id)
+    return ids, statuses
 
 
 def _right_access(db: Session, user_id: int, names: Names) -> None:

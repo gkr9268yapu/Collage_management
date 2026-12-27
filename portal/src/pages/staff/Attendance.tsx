@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, download } from '../../lib/api'
 import { keyOf, useGet, useSave } from '../../lib/data'
-import { day, longDay, many, num, whenIn } from '../../lib/format'
+import { day, leftText, longDay, many, num, whenIn } from '../../lib/format'
 import type { DayOut, HistoryDay, OfferingOut, SummaryOut } from '../../lib/types'
 import { useUnsaved } from '../../lib/unsaved'
 import { Icon } from '../../ui/icons'
@@ -103,7 +103,7 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
               return (
                 <tr key={s.student_id}>
                   <td className="mute wide-only">{s.student_no}</td>
-                  <td><div className="person"><Avatar person={{ id: s.student_id, full_name: s.full_name, photo_id: total?.photo_id }} size={34} /><div>{s.full_name}{!s.enrolled ? <small>Left the class</small> : total && total.joined_on > summary!.session_start && <small>Joined {day(total.joined_on)}</small>}{s.correction && <small>Set by {s.correction.by}</small>}<small className="phone-only">{s.student_no}</small></div></div></td>
+                  <td><div className="person"><Avatar person={{ id: s.student_id, full_name: s.full_name, photo_id: total?.photo_id }} size={34} /><div>{s.full_name}{!s.enrolled ? <small>{leftText(s)}</small> : total && total.joined_on > summary!.session_start && <small>Joined {day(total.joined_on)}</small>}{s.correction && <small>Set by {s.correction.by}</small>}<small className="phone-only">{s.student_no}</small></div></div></td>
                   {earlier.map((x, i) => <td key={x} className="c wide-only earlier"><Mark value={days[i]?.data?.students.find((y) => y.student_id === s.student_id)?.status ?? null} /></td>)}
                   <td className="wide-only">{total && <SoFar s={total} />}</td>
                   <td className="end">
@@ -148,7 +148,7 @@ export function AttendanceSummaryPage() {
                       {s.students.map((x) => (
                         <tr key={x.student_id}>
                           <td className="mute">{x.student_no}</td>
-                          <td><Person person={{ id: x.student_id, full_name: x.full_name, photo_id: x.photo_id }} to={x.enrolled ? `/students/${x.student_id}` : undefined} sub={x.enrolled ? undefined : 'Left the class'} /></td>
+                          <td><Person person={{ id: x.student_id, full_name: x.full_name, photo_id: x.photo_id }} to={x.enrolled || x.study_status !== 'studying' ? `/students/${x.student_id}` : undefined} sub={x.enrolled ? undefined : leftText(x)} /></td>
                           <td><Joined s={x} start={s.session_start} /></td>
                           <td className="n">{x.present}</td><td className="n">{x.late}{x.late_as_absent > 0 && <small>{x.late_as_absent} as absent</small>}</td><td className="n">{x.absent}</td>
                           <td className="n"><SoFar s={x} /></td><td className="n">{num(x.percent)}%</td>{x.marks !== null && <td className="n"><b>{num(x.marks)}</b></td>}

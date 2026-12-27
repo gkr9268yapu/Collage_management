@@ -9,7 +9,8 @@ Rules
 - Credits are earned with a passing grade (points above 0). Passing the same course twice earns them once;
   every try counts in the GPA.
 - The letter of a GPA is the highest letter whose points it reaches: 3.80 = B when A is 4.00.
-- Planned sessions and classes the student left are not in the history.
+- A class that was still running when the student left shows "dropped out", or "not finished" after passing out: no
+  letter, no credits, and not in the GPA. Planned sessions are not in the history.
 """
 from dataclasses import dataclass
 from itertools import groupby
@@ -19,7 +20,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.access import VISIBLE_SESSION_STATUSES
-from app.models import AcademicSession, ClassOffering, Enrollment, GradeScale, User
+from app.core.student_fields import STUDYING
+from app.models import AcademicSession, ClassOffering, Enrollment, GradeScale, StudentStatus, User
 from app.schemas.grades import StudentBrief
 from app.schemas.history import HistoryCourse, HistoryOut, HistoryProgram, HistorySession
 from app.services import grades
@@ -57,12 +59,15 @@ def student_or_404(db: Session, student_id: int) -> User:
     return student
 
 
-def _course(db: Session, offering: ClassOffering, student: User, table: list[GradeScale]) -> HistoryCourse:
+LEFT = {"dropped": "dropped_out", "passed_out": "not_finished"}  # enrollments.status -> the word for the page
+
+
+def _course(db: Session, offering: ClassOffering, enrolled: str, student: User, table: list[GradeScale]) -> HistoryCourse:
     subject = offering.subject
     course = HistoryCourse(
         code=subject.code, name=subject.name, credits=float(subject.credits) if subject.credits is not None else None,
         earned=0, letter=None, points=None,
-        status="waiting" if offering.academic_session.status == "completed" else "enrolled",
+        status=LEFT[enrolled] if enrolled in LEFT else "waiting" if offering.academic_session.status == "completed" else "enrolled",
     )
     if course.status == "waiting" and grades.is_published(offering):
         data = grades.load_for_student(db, offering, student.id, table)
@@ -72,22 +77,22 @@ def _course(db: Session, offering: ClassOffering, student: User, table: list[Gra
 
 
 def history(db: Session, student: User) -> HistoryOut:
-    offerings = db.scalars(
-        select(ClassOffering)
+    classes = db.execute(
+        select(ClassOffering, Enrollment.status)
         .join(AcademicSession, ClassOffering.academic_session_id == AcademicSession.id)
         .join(Enrollment, Enrollment.class_offering_id == ClassOffering.id)
-        .where(Enrollment.student_id == student.id, Enrollment.status == "active",
-               AcademicSession.status.in_(VISIBLE_SESSION_STATUSES))
+        .where(Enrollment.student_id == student.id, AcademicSession.status.in_(VISIBLE_SESSION_STATUSES))
         .order_by(AcademicSession.start_date, AcademicSession.id)
     ).unique().all()
+    how = {o.id: enrolled for o, enrolled in classes}
     table = grades.scale(db)
     sessions, everything = [], Average()
     passed: set[int] = set()  # subjects whose credits are earned
-    for _, group in groupby(offerings, key=lambda o: o.academic_session_id):
+    for _, group in groupby([o for o, _ in classes], key=lambda o: o.academic_session_id):
         group = sorted(group, key=lambda o: o.subject.code)
         average, courses = Average(), []
         for o in group:
-            course = _course(db, o, student, table)
+            course = _course(db, o, how[o.id], student, table)
             if course.points and course.credits and o.subject_id not in passed:
                 passed.add(o.subject_id)
                 course.earned = course.credits
@@ -100,10 +105,13 @@ def history(db: Session, student: User) -> HistoryOut:
             running=session.status != "completed", courses=courses, credits=sum(c.earned for c in courses),
             gpa=average.gpa, letter=letter_of(average.gpa, table), gpa_in_all=everything.gpa))
 
-    program = student.student_profile.program
+    program, study = student.student_profile.program, student.student_profile.study_status
+    last = db.scalar(select(StudentStatus).where(StudentStatus.student_id == student.id)
+                     .order_by(StudentStatus.id.desc()).limit(1)) if study != STUDYING else None
     return HistoryOut(
         student=StudentBrief(id=student.id, student_no=student.student_profile.student_no, full_name=student.full_name),
-        program=HistoryProgram(code=program.code, name=program.name, active=student.is_active,
+        program=HistoryProgram(code=program.code, name=program.name, active=study == STUDYING, status=study,
+                               status_on=last.on_date if last else None,
                                total_credits=float(program.total_credits) if program.total_credits else None,
                                started=sessions[0].start_date if sessions else None),
         gpa=everything.gpa, letter=letter_of(everything.gpa, table), credits=sum(s.credits for s in sessions),

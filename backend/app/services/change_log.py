@@ -42,6 +42,7 @@ from app.models import (
     SessionHoliday,
     Setting,
     StudentProfile,
+    StudentStatus,
     Subject,
     Submission,
     TeacherAssignment,
@@ -51,7 +52,7 @@ from app.models import (
 )
 
 # parents first: a revert adds rows in this order, and deletes them in the opposite order
-TRACKED = (Program, Subject, Section, AcademicSession, SessionHoliday, User, StudentProfile, TeacherProfile, UserLevel,
+TRACKED = (Program, Subject, Section, AcademicSession, SessionHoliday, User, StudentProfile, StudentStatus, TeacherProfile, UserLevel,
            ManagementRight, ProgramHead, ClassOffering, TeacherAssignment, Enrollment, GradeComponent, Assignment, AssignmentQuestion, Resource,
            AttendanceSheet, AttendanceRecord, ComponentMark, Submission, DiscussionReply, GradeScale, Setting)
 BY_NAME = {m.__tablename__: m for m in TRACKED}

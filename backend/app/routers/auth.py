@@ -93,6 +93,8 @@ def check_password(body: LoginIn, db: Session, app: bool = False) -> User:
     user.failed_logins, user.locked_until = 0, None
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This account is deactivated. Contact the admin.")
+    if not user.may_log_in:  # a student who dropped out
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Your account is closed. Please ask the college office")
     if temp_password_expired(user):
         db.commit()  # (keeps the reset of failed_logins above)
         raise HTTPException(
@@ -120,7 +122,7 @@ def refresh(body: RefreshIn, request: Request, db: Session = Depends(get_db)):
         db.commit()
         raise _BAD_REFRESH
     user = db.get(User, row.user_id)
-    if row.expires_at <= utcnow() or user is None or not user.is_active or not may_use_app(user):
+    if row.expires_at <= utcnow() or user is None or not user.may_log_in or not may_use_app(user):
         raise _BAD_REFRESH
     device = logins.refreshed(db, user, row, request.client.host if request.client else None)
     if device is None:

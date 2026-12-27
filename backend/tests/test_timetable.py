@@ -77,12 +77,12 @@ def test_students_removed_by_hand_stay_removed(client, db, world, admin_headers)
     assert enrolled_ids(db, world.it_n_planned) == {world.student1.id}
 
 
-def test_deactivated_students_are_not_enrolled(client, db, world, admin_headers):
+def test_a_student_with_the_login_off_still_studies_and_is_enrolled(client, db, world, admin_headers):
     world.student3.is_active = False
     db.commit()
     upload(client, admin_headers, "session,subject_code,section_name\nMar-Apr 2027,PY101,N\n")
     db.expire_all()
-    assert enrolled_ids(db, offering(db, world.planned, world.py, world.sec_n)) == {world.student1.id}
+    assert enrolled_ids(db, offering(db, world.planned, world.py, world.sec_n)) == {world.student1.id, world.student3.id}
 
 
 def test_any_wrong_row_means_nothing_changes(client, db, world, admin_headers):

@@ -11,6 +11,8 @@ class AcademicHistory {
     this.totalCredits,
     this.started,
     required this.active,
+    this.status = 'studying',
+    this.statusOn,
     this.gpa,
     this.letter,
     required this.credits,
@@ -22,6 +24,8 @@ class AcademicHistory {
   final double? totalCredits; // needed to finish the program
   final DateTime? started; // first day of the first session
   final bool active;
+  final String status; // studying / dropped_out / passed_out
+  final DateTime? statusOn;
   final double? gpa; // null = no published grade yet
   final String? letter;
   final double credits; // earned
@@ -36,6 +40,8 @@ class AcademicHistory {
       totalCredits: (p['total_credits'] as num?)?.toDouble(),
       started: p['started'] == null ? null : DateTime.parse(p['started'] as String),
       active: p['active'] as bool,
+      status: p['status'] as String? ?? 'studying',
+      statusOn: _day(p['status_on']),
       gpa: (j['gpa'] as num?)?.toDouble(),
       letter: j['letter'] as String?,
       credits: (j['credits'] as num).toDouble(),
@@ -67,6 +73,9 @@ class HistorySession {
   final String? letter;
   final double? gpaInAll; // this session and all the ones before it
 
+  /// "Dropped out" or "Not finished", when the student left every course of the session.
+  String? get left => courses.isNotEmpty && courses.every((c) => c.left != null) ? courses.first.left : null;
+
   factory HistorySession.fromJson(Map<String, dynamic> j) => HistorySession(
     name: j['name'] as String,
     start: _day(j['start_date']),
@@ -94,7 +103,14 @@ class HistoryCourse {
   final double? credits;
   final String? letter;
   final double? points;
-  final String status; // enrolled / waiting (for the grade) / completed
+  final String status; // enrolled / waiting (for the grade) / completed / dropped_out / not_finished
+
+  /// The student left before the end, so there is no grade. null = the usual.
+  String? get left => switch (status) {
+    'dropped_out' => 'Dropped out',
+    'not_finished' => 'Not finished',
+    _ => null,
+  };
 
   factory HistoryCourse.fromJson(Map<String, dynamic> j) => HistoryCourse(
     code: j['code'] as String,

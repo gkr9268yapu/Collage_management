@@ -160,7 +160,7 @@ describe('teacher', () => {
   const me = person('teacher', { full_name: 'Sita Sharma' })
   const day: DayOut = {
     offering_id: 7, date: '2026-12-21', today: '2026-12-21', session_start: '2026-11-09', session_end: '2027-01-01', saved: false, taken_by: null, updated_at: null, can_edit: true, reason: null, counts: { P: 0, LP: 0, A: 0 },
-    students: [{ student_id: 11, student_no: '1', full_name: 'Asha Rai', status: null, enrolled: true, correction: null }, { student_id: 12, student_no: '2', full_name: 'Bikash Lama', status: null, enrolled: true, correction: null }],
+    students: [{ student_id: 11, student_no: '1', full_name: 'Asha Rai', status: null, study_status: 'studying', enrolled: true, correction: null }, { student_id: 12, student_no: '2', full_name: 'Bikash Lama', status: null, study_status: 'studying', enrolled: true, correction: null }],
   }
   it('takes attendance: everyone present, one late, save', async () => {
     const sent = serve({ ...base(me), 'GET /offerings/7': CLASS, 'GET /offerings/7/attendance/day': day, 'GET /offerings/7/attendance': [], 'GET /offerings/7/attendance/summary': { offering_id: 7, total_days: 0, rule: {}, students: [] }, 'PUT /offerings/7/attendance/day': day })
@@ -271,7 +271,7 @@ describe('teacher', () => {
 describe('admin', () => {
   const me = person('admin', { full_name: 'College Office' })
   const student: StudentOut = {
-    id: 11, login_id: '115472', student_no: '115472', full_name: 'Asha Rai', email: null, phone: null, program: CLASS.program, section: CLASS.section, batch_year: 2025, date_of_birth: null, guardian_name: null, guardian_phone: null, address: null, is_active: true, must_change_password: true, photo_id: null,
+    id: 11, login_id: '115472', student_no: '115472', full_name: 'Asha Rai', email: null, phone: null, program: CLASS.program, section: CLASS.section, batch_year: 2025, date_of_birth: null, guardian_name: null, guardian_phone: null, address: null, is_active: true, study_status: 'studying', must_change_password: true, photo_id: null,
   }
   const routes = { ...base(me), 'GET /admin/programs': [{ ...CLASS.program, total_credits: null, is_active: true }], 'GET /admin/students': [student], 'GET /admin/programs/1/sections': [], 'GET /admin/students/11': student }
   it('finds students, and resets a password only after a yes', async () => {
@@ -285,18 +285,64 @@ describe('admin', () => {
     await userEvent.click(within(await find('dialog', 'Reset password?')).getByRole('button', { name: 'Reset' }))
     expect(await screen.findByText('Kite-River-42')).toBeVisible()
   })
-  it('shows active, inactive or all accounts', async () => {
+  it('shows students by status: studying, dropped out, passed out, login off or all', async () => {
     const off = { ...student, id: 12, full_name: 'Bina Karki', is_active: false }
-    const by: Record<string, StudentOut[]> = { active: [student], inactive: [off], all: [student, off] }
-    serve({ ...routes, 'GET /admin/students': (s: { path: string }) => by[new URLSearchParams(s.path.split('?')[1]).get('accounts')!] })
+    const left = { ...student, id: 13, full_name: 'Chet Lama', study_status: 'dropped_out' as const }
+    const by: Record<string, StudentOut[]> = { studying: [student, off], dropped_out: [left], passed_out: [], login_off: [off], all: [student, off, left] }
+    serve({ ...routes, 'GET /admin/students': (s: { path: string }) => by[new URLSearchParams(s.path.split('?')[1]).get('show')!] })
     open('/students')
     await find('button', 'Asha Rai')
-    await userEvent.selectOptions(screen.getByLabelText('Accounts'), 'Inactive')
-    expect(await find('button', 'Bina Karki')).toBeVisible()
+    expect(within(screen.getByRole('table')).getByText('Login off')).toBeVisible() // still studies
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'Dropped out')
+    expect(await find('button', 'Chet Lama')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Asha Rai' })).toBeNull()
-    expect(within(screen.getByRole('table')).getByText('Inactive')).toBeVisible()
-    await userEvent.selectOptions(screen.getByLabelText('Accounts'), 'All')
-    expect(await screen.findByText('2 students')).toBeVisible()
+    expect(within(screen.getByRole('table')).getByText('Dropped out')).toBeVisible()
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'Passed out')
+    expect(await screen.findByText('Nobody has passed out yet.')).toBeVisible()
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'All')
+    expect(await screen.findByText('3 students')).toBeVisible()
+  })
+  const classes = ['Information Technology, BIT-N (Nov-Dec 2026)']
+  const status = (n: number) => ({ 'POST /admin/students/status': (s: { body: unknown }) => (s.body as { student_ids: number[] }).student_ids.slice(0, n).map((id) => ({ id, login_id: String(id), full_name: id === 11 ? 'Asha Rai' : 'Bina Karki', classes: id === 11 ? classes : [] })) })
+  it('marks a student as dropped out, after showing the classes they leave', async () => {
+    const sent = serve({ ...page, ...status(1) })
+    open('/students/11')
+    await userEvent.click(await find('button', 'More'))
+    await userEvent.click(screen.getByRole('button', { name: 'Mark as dropped out' }))
+    const form = within(await find('dialog', 'Mark Asha Rai as dropped out'))
+    expect(form.getByText(classes[0]!)).toBeVisible()
+    await userEvent.click(form.getByRole('button', { name: 'Mark as dropped out' }))
+    expect(sent.filter((s) => s.method === 'POST' && s.path.startsWith('/admin')).map((s) => s.path)).toEqual(['/admin/students/status?preview=true']) // the reason is missing
+    await userEvent.type(form.getByLabelText(/^Reason/), 'Moved to Pokhara')
+    await userEvent.click(form.getByRole('button', { name: 'Mark as dropped out' }))
+    await waitFor(() => expect(sent.find((s) => s.method === 'POST' && s.path === '/admin/students/status')?.body).toEqual({ student_ids: [11], status: 'dropped_out', on_date: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), reason: 'Moved to Pokhara' }))
+  })
+  it('marks several students as passed out together', async () => {
+    const sent = serve({ ...page, ...status(2), 'GET /admin/students': [student, { ...student, id: 12, full_name: 'Bina Karki' }] })
+    open('/students')
+    await userEvent.click(await screen.findByLabelText('Select everyone on this page', {}, { timeout: 5000 }))
+    await userEvent.click(screen.getByRole('button', { name: 'Mark as passed out' }))
+    const form = within(await find('dialog', 'Mark 2 students as passed out'))
+    expect(form.getByText(`${classes[0]} (1 student)`)).toBeVisible()
+    await userEvent.click(form.getByRole('button', { name: 'Mark as passed out' }))
+    await waitFor(() => expect(sent.find((s) => s.method === 'POST' && s.path === '/admin/students/status')?.body).toMatchObject({ student_ids: [11, 12], status: 'passed_out', reason: null }))
+    await waitFor(() => expect(screen.queryByText('2 selected')).toBeNull())
+  })
+  it('brings a dropped out student back into a section, and shows every change of the status', async () => {
+    const left = { ...student, study_status: 'dropped_out' as const }
+    const change = { status: 'dropped_out', on_date: '2026-12-01', reason: 'Moved to Pokhara', session: 'Nov-Dec 2026', made_by: 'College Office', made_at: '2026-12-02T05:00:00' }
+    const sent = serve({ ...page, 'GET /admin/students/11': left, 'GET /students/11': { ...detail, student: { ...profile, ...left, status_on: '2026-12-01', private: { ...profile.private, statuses: [change] } } }, 'GET /admin/programs/1/sections': [{ id: 3, program_id: 1, name: 'M', batch_year: null, is_active: true }], 'POST /admin/students/11/bring-back': student })
+    open('/students/11')
+    expect(await screen.findByText('Dropped out on 1 Dec 2026', {}, { timeout: 5000 })).toBeVisible()
+    expect(screen.getByText('Moved to Pokhara')).toBeVisible()
+    expect(screen.getByText('Nov-Dec 2026, by College Office')).toBeVisible()
+    for (const name of ['More', 'Mark as dropped out', 'Reset password', 'Turn login off', 'Delete']) expect(screen.queryByRole('button', { name })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Bring back' }))
+    const form = within(await find('dialog', 'Bring Asha Rai back'))
+    await userEvent.selectOptions(form.getByLabelText(/^Section/), '3')
+    await userEvent.type(form.getByLabelText(/^Reason/), 'Came back')
+    await userEvent.click(form.getByRole('button', { name: 'Bring back' }))
+    await waitFor(() => expect(sent.find((s) => s.path.endsWith('bring-back'))?.body).toEqual({ section_id: 3, reason: 'Came back' }))
   })
   it('imports only after the check, and lists every wrong row', async () => {
     let good = false
@@ -323,11 +369,11 @@ describe('admin', () => {
     { key: 'contact', title: 'Contact', fields: [field('phone', 'Phone', null, { kind: 'phone', max: 30 }), field('second_email', 'Second email', null, { kind: 'email' })] },
     { key: 'present', title: 'Present address', fields: [field('address', 'Address line 1', 'Pokhara'), field('address_city', 'City', null, { column: 'Present address: City' })] },
   ]
-  const profile = { ...student, private: { details, date_of_birth: '2005-05-01', guardian_name: 'Ram Rai', guardian_phone: '98', address: 'Pokhara' } }
+  const profile = { ...student, status_on: null, private: { statuses: [], details, date_of_birth: '2005-05-01', guardian_name: 'Ram Rai', guardian_phone: '98', address: 'Pokhara' } }
   const detail = { student: profile, sessions: [SESSION, { ...SESSION, id: 4, name: 'Sep-Oct 2026', status: 'completed' }], academic_session_id: 5, classes: [classOf] }
   const course = (code: string, letter: string | null) => ({ code, name: `Course ${code}`, credits: 3, earned: letter ? 3 : 0, letter, points: letter ? 4 : null, status: letter ? 'completed' : 'enrolled' })
   const history = {
-    student: { id: 11, student_no: '115472', full_name: 'Asha Rai' }, program: { code: 'BIT', name: 'BIT', total_credits: 120, started: '2026-07-06', active: true }, gpa: 3.5, letter: 'B', credits: 6, credits_missing: false,
+    student: { id: 11, student_no: '115472', full_name: 'Asha Rai' }, program: { code: 'BIT', name: 'BIT', total_credits: 120, started: '2026-07-06', active: true, status: 'studying', status_on: null }, gpa: 3.5, letter: 'B', credits: 6, credits_missing: false,
     sessions: [
       { name: 'Sep-Oct 2026', start_date: '2026-09-07', end_date: '2026-10-30', running: false, courses: [course('C1', 'A')], credits: 6, gpa: 4, letter: 'A', gpa_in_all: 3.5 },
       { name: 'Nov-Dec 2026', start_date: '2026-11-09', end_date: '2027-01-01', running: true, courses: [course('C2', null)], credits: 0, gpa: null, letter: null, gpa_in_all: 3.5 },
@@ -393,12 +439,14 @@ describe('admin', () => {
     expect(await screen.findByText('Kite-River-42')).toBeVisible()
   })
   it('shows a student their own details, only to read', async () => {
-    const mine = person('student', { student: { student_no: '115472', program: CLASS.program, section: CLASS.section, batch_year: 2025, date_of_birth: null, guardian_name: null, guardian_phone: null, address: null } })
+    const mine = person('student', { student: { student_no: '115472', program: CLASS.program, section: CLASS.section, batch_year: 2025, study_status: 'studying', date_of_birth: null, guardian_name: null, guardian_phone: null, address: null } })
     const sent = serve({ ...base(mine), 'GET /me/details': details })
     open('/profile')
     expect(await screen.findByText('1 May 2005', {}, { timeout: 5000 })).toBeVisible()
     const contact = screen.getByRole('region', { name: 'Contact' })
-    expect([...contact.querySelectorAll('dt')].map((x) => x.textContent)).toEqual(['Second email']) // phone and email stand above, with Edit
+    expect([...contact.querySelectorAll('dt')].map((x) => x.textContent)).toEqual(['Second email']) // phone and email stand above
+    expect(screen.getByText('Is your phone or email wrong? The college office changes it.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^Edit/ })).toBeNull()
     expect(sent.some((s) => s.path.startsWith('/admin'))).toBe(false)
   })
   it('shows every day of the session in the attendance of a student', async () => {
@@ -419,18 +467,18 @@ describe('admin', () => {
     await userEvent.selectOptions(await screen.findByLabelText('Session', {}, { timeout: 5000 }), 'Sep-Oct 2026')
     await waitFor(() => expect(sent.at(-1)!.path).toBe('/students/11?academic_session=4'))
     await userEvent.click(await find('button', 'More'))
-    await userEvent.click(screen.getByRole('button', { name: 'Turn account off' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Turn login off' }))
     expect(sent.some((s) => s.method === 'PATCH')).toBe(false)
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Turn off' }))
     await waitFor(() => expect(sent.find((s) => s.method === 'PATCH')?.body).toEqual({ is_active: false }))
   })
   it('goes back to the same list, with its search and filters', async () => {
     serve(page)
-    open('/students?find=asha&accounts=all')
+    open('/students?find=asha&show=all')
     await userEvent.click(await find('button', 'Asha Rai'))
     await userEvent.click((await screen.findAllByRole('link', { name: 'Students' })).find((x) => x.className === 'back')!)
     expect(await screen.findByPlaceholderText('Name or ID')).toHaveValue('asha')
-    expect(screen.getByLabelText('Accounts')).toHaveValue('all')
+    expect(screen.getByLabelText('Status')).toHaveValue('all')
   })
   it('shows a teacher no GPA, history, private details or account tools', async () => {
     const sent = serve({ ...base(person('teacher')), 'GET /students/11': { ...detail, student: { ...profile, private: null } } })

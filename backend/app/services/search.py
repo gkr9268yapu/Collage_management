@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.access import SEE, my_offerings_stmt, visible_offerings_stmt
 from app.core.levels import is_admin
+from app.core.student_fields import STUDY_STATUS, STUDYING
 from app.models import (
     AcademicSession,
     Assignment,
@@ -76,7 +77,9 @@ def _work(db: Session, user: User, pattern: str, everything: bool) -> list[Searc
 
 
 def _person_hit(u: User, number: str | None, extra: str | None) -> SearchHit:
-    parts = [p for p in (number or u.login_id, extra, None if u.is_active else "inactive") if p]
+    study = u.student_profile.study_status if u.student_profile else STUDYING
+    state = STUDY_STATUS[study].lower() if study != STUDYING else None if u.is_active else "login off" if u.student_profile else "inactive"
+    parts = [p for p in (number or u.login_id, extra, state) if p]
     return SearchHit(kind=u.role, id=u.id, title=u.full_name, subtitle=" · ".join(parts))
 
 
@@ -85,7 +88,7 @@ def _my_students(db: Session, teacher: User, pattern: str, everything: bool) -> 
     enrolled = select(Enrollment.student_id).where(
         Enrollment.class_offering_id.in_(offerings), Enrollment.status == "active")
     stmt = (select(User, StudentProfile).join(StudentProfile, StudentProfile.user_id == User.id)
-            .where(User.id.in_(enrolled), User.is_active.is_(True),
+            .where(User.id.in_(enrolled),
                    or_(User.full_name.like(pattern), User.login_id.like(pattern),
                        StudentProfile.student_no.like(pattern)))
             .order_by(User.full_name).limit(LIMIT))

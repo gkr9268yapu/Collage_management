@@ -15,6 +15,7 @@ import '../../data/student_details.dart';
 import '../students/detail_cards.dart';
 import 'admin_common.dart';
 import 'detail_boxes.dart';
+import 'status_screens.dart';
 import '../profile/person_avatar.dart';
 
 String peoplePath(Role role) => role == Role.student ? '/admin/students' : '/admin/teachers';
@@ -23,6 +24,17 @@ String _numberLabel(Role role) => role == Role.student ? 'Student number' : 'Emp
 
 const studentCsvColumns = 'student_no,full_name,email,phone,program_code,section_name,batch_year';
 const teacherCsvColumns = 'employee_no,full_name,email,phone,program_code,designation';
+
+/// The students the list can show; the first one at the start. "Studying" includes a login that is off.
+const _shows = {...studyWords, 'login_off': 'Login off', 'all': 'All'};
+
+/// Beside a name: dropped out, passed out, or a login that is off. null = the usual.
+Tag? _accountTag(BuildContext context, Person p) {
+  final error = Theme.of(context).colorScheme.error;
+  if (!p.studies) return Tag(studyText(p.status), color: p.status == 'dropped_out' ? error : Colors.green.shade700);
+  if (p.isActive) return null;
+  return Tag(p.role == Role.student ? 'Login off' : 'Deactivated', color: error);
+}
 
 // =====================================================================
 // List
@@ -40,7 +52,8 @@ class _PeopleListScreenState extends ConsumerState<PeopleListScreen> {
   Timer? _debounce;
   int? _programId;
   int? _sectionId;
-  bool _includeInactive = false;
+  bool _includeInactive = false; // teachers
+  String _show = 'studying'; // students
 
   final List<Person> _items = [];
   bool _loading = false;
@@ -83,6 +96,7 @@ class _PeopleListScreenState extends ConsumerState<PeopleListScreen> {
         programId: _programId,
         sectionId: _sectionId,
         includeInactive: _includeInactive,
+        show: _show,
         offset: _items.length,
       );
       if (!mounted || request != _request) return;
@@ -232,21 +246,42 @@ class _PeopleListScreenState extends ConsumerState<PeopleListScreen> {
               ],
             ),
           ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
+          if (role == Role.student)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: FilterChip(
-                key: const Key('show_inactive'),
-                label: const Text('Show deactivated'),
-                selected: _includeInactive,
-                onSelected: (v) {
-                  setState(() => _includeInactive = v);
-                  _reload();
-                },
+              child: Row(
+                spacing: 8,
+                children: [
+                  for (final MapEntry(key: show, value: label) in _shows.entries)
+                    ChoiceChip(
+                      key: Key('show_$show'),
+                      label: Text(label),
+                      selected: _show == show,
+                      onSelected: (_) {
+                        setState(() => _show = show);
+                        _reload();
+                      },
+                    ),
+                ],
+              ),
+            )
+          else
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: FilterChip(
+                  key: const Key('show_inactive'),
+                  label: const Text('Show deactivated'),
+                  selected: _includeInactive,
+                  onSelected: (v) {
+                    setState(() => _includeInactive = v);
+                    _reload();
+                  },
+                ),
               ),
             ),
-          ),
           Expanded(child: _list()),
         ],
       ),
@@ -264,7 +299,9 @@ class _PeopleListScreenState extends ConsumerState<PeopleListScreen> {
     }
     if (_items.isEmpty) {
       return EmptyNote(
-        _search.text.isEmpty && _programId == null
+        role == Role.student && _show != 'studying'
+            ? 'Nobody here.'
+            : _search.text.isEmpty && _programId == null
             ? 'No ${_plural(role).toLowerCase()} yet. Tap "Add" or import a CSV file.'
             : 'Nobody matches.',
       );
@@ -295,8 +332,8 @@ class _PeopleListScreenState extends ConsumerState<PeopleListScreen> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (!p.isActive) Tag('Deactivated', color: Theme.of(context).colorScheme.error),
-                if (p.isActive && p.mustChangePassword) const Tag('Not logged in yet'),
+                ?_accountTag(context, p),
+                if (p.isActive && p.studies && p.mustChangePassword) const Tag('Not logged in yet'),
               ],
             ),
             onTap: () async {
@@ -361,13 +398,19 @@ class PersonDetailScreen extends ConsumerWidget {
 
     Future<void> toggleActive(Person p) async {
       final activate = !p.isActive;
+      final what = role == Role.student ? 'login' : 'account';
       if (!await confirm(
         context,
-        title: activate ? 'Activate account?' : 'Deactivate account?',
+        title: role == Role.student
+            ? 'Turn the login ${activate ? 'on' : 'off'}?'
+            : '${activate ? 'Activate' : 'Deactivate'} $what?',
         message: activate
             ? '${p.fullName} will be able to log in again.'
+            : role == Role.student
+            ? 'For a short stop: ${p.fullName} is logged out at once and cannot log in, but still studies and stays '
+                  'on the attendance sheet.'
             : '${p.fullName} is logged out at once and cannot log in. Their records are kept.',
-        yes: activate ? 'Activate' : 'Deactivate',
+        yes: role == Role.student ? 'Turn ${activate ? 'on' : 'off'}' : (activate ? 'Activate' : 'Deactivate'),
         danger: !activate,
       )) {
         return;
@@ -381,9 +424,11 @@ class PersonDetailScreen extends ConsumerWidget {
       if (!await confirm(
         context,
         title: 'Delete ${p.fullName}?',
-        message:
-            'If they already have records (classes, attendance…), the account is deactivated instead, '
-            'so nothing is lost.',
+        message: role == Role.student
+            ? 'Only a student without any record can be deleted. If this student left the college, mark them as '
+                  'dropped out instead.'
+            : 'If they already have records (classes, attendance…), the account is deactivated instead, '
+                  'so nothing is lost.',
         yes: 'Delete',
         danger: true,
       )) {
@@ -399,6 +444,10 @@ class PersonDetailScreen extends ConsumerWidget {
         showMessage(context, '${p.fullName} has records, so the account was deactivated instead');
         refresh();
       }
+    }
+
+    Future<void> open(Widget page) async {
+      if (await openStatusPage(context, page)) refresh();
     }
 
     return Scaffold(
@@ -449,10 +498,8 @@ class PersonDetailScreen extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  p.isActive
-                      ? const Tag('Active', color: Colors.green)
-                      : Tag('Deactivated', color: theme.colorScheme.error),
-                  if (p.mustChangePassword) const Tag('Temporary password'),
+                  _accountTag(context, p) ?? Tag(role == Role.student ? 'Studying' : 'Active', color: Colors.green),
+                  if (p.mustChangePassword && p.studies) const Tag('Temporary password'),
                 ],
               ),
               const SizedBox(height: 8),
@@ -478,12 +525,35 @@ class PersonDetailScreen extends ConsumerWidget {
                   title: const Text('Academic history'),
                   onTap: () => context.push('/admin/students/${p.id}/history'),
                 ),
-              ListTile(
-                key: const Key('reset_password'),
-                leading: const Icon(Icons.lock_reset),
-                title: const Text('Reset password'),
-                onTap: () => resetPassword(p),
-              ),
+              if (role == Role.student && p.studies) ...[
+                ListTile(
+                  key: const Key('mark_dropped_out'),
+                  leading: const Icon(Icons.logout),
+                  title: const Text('Mark as dropped out'),
+                  onTap: () => open(LeaveScreen(student: p, dropped: true)),
+                ),
+                ListTile(
+                  key: const Key('mark_passed_out'),
+                  leading: const Icon(Icons.school_outlined),
+                  title: const Text('Mark as passed out'),
+                  onTap: () => open(LeaveScreen(student: p, dropped: false)),
+                ),
+              ],
+              if (!p.studies)
+                ListTile(
+                  key: const Key('bring_back'),
+                  leading: const Icon(Icons.undo),
+                  title: const Text('Bring back'),
+                  subtitle: const Text('The student studies here again'),
+                  onTap: () => open(BringBackScreen(student: p)),
+                ),
+              if (p.status != 'dropped_out')
+                ListTile(
+                  key: const Key('reset_password'),
+                  leading: const Icon(Icons.lock_reset),
+                  title: const Text('Reset password'),
+                  onTap: () => resetPassword(p),
+                ),
               if (p.emailStep)
                 ListTile(
                   key: const Key('clear_email_step'),
@@ -492,18 +562,24 @@ class PersonDetailScreen extends ConsumerWidget {
                   subtitle: const Text('When the email and the backup codes are lost'),
                   onTap: () => clearEmailStep(p),
                 ),
-              ListTile(
-                key: const Key('toggle_active'),
-                leading: Icon(p.isActive ? Icons.block : Icons.check_circle_outline),
-                title: Text(p.isActive ? 'Deactivate account' : 'Activate account'),
-                onTap: () => toggleActive(p),
-              ),
-              ListTile(
-                key: const Key('delete_person'),
-                leading: Icon(Icons.delete_outline, color: theme.colorScheme.error),
-                title: Text('Delete', style: TextStyle(color: theme.colorScheme.error)),
-                onTap: () => delete(p),
-              ),
+              if (p.status != 'dropped_out')
+                ListTile(
+                  key: const Key('toggle_active'),
+                  leading: Icon(p.isActive ? Icons.block : Icons.check_circle_outline),
+                  title: Text(
+                    role == Role.student
+                        ? 'Turn login ${p.isActive ? 'off' : 'on'}'
+                        : '${p.isActive ? 'Deactivate' : 'Activate'} account',
+                  ),
+                  onTap: () => toggleActive(p),
+                ),
+              if (p.studies)
+                ListTile(
+                  key: const Key('delete_person'),
+                  leading: Icon(Icons.delete_outline, color: theme.colorScheme.error),
+                  title: Text('Delete', style: TextStyle(color: theme.colorScheme.error)),
+                  onTap: () => delete(p),
+                ),
             ],
           );
         },

@@ -9,6 +9,13 @@ DateTime parseUtc(String value) {
   return DateTime.parse(hasZone ? value : '${value}Z').toUtc();
 }
 
+/// Does a student still study here? (Stage 12a)
+const studyWords = {'studying': 'Studying', 'dropped_out': 'Dropped out', 'passed_out': 'Passed out'};
+String studyText(String status) => studyWords[status] ?? status;
+
+/// Why somebody on an old sheet is not in the class any more.
+String leftText(String status) => status == 'studying' ? 'Left class' : studyText(status);
+
 class Brief {
   const Brief({required this.id, required this.name, this.code});
 
@@ -26,18 +33,26 @@ class Brief {
 }
 
 class StudentInfo {
-  const StudentInfo({required this.studentNo, required this.program, this.section, this.batchYear});
+  const StudentInfo({
+    required this.studentNo,
+    required this.program,
+    this.section,
+    this.batchYear,
+    this.status = 'studying',
+  });
 
   final String studentNo;
   final Brief program;
   final Brief? section;
   final int? batchYear;
+  final String status; // studying / dropped_out / passed_out
 
   factory StudentInfo.fromJson(Map<String, dynamic> j) => StudentInfo(
     studentNo: j['student_no'] as String,
     program: Brief.fromJson(j['program'] as Map<String, dynamic>),
     section: j['section'] == null ? null : Brief.fromJson(j['section'] as Map<String, dynamic>),
     batchYear: j['batch_year'] as int?,
+    status: j['study_status'] as String? ?? 'studying',
   );
 
   Map<String, dynamic> toJson() => {
@@ -45,6 +60,7 @@ class StudentInfo {
     'program': program.toJson(),
     'section': section?.toJson(),
     'batch_year': batchYear,
+    'study_status': status,
   };
 }
 

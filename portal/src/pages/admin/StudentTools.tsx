@@ -8,6 +8,7 @@ import { Button, useAway } from '../../ui/kit'
 import { Icon } from '../../ui/icons'
 import { PasswordDialog, type Account } from './common'
 import { PersonForm, usePersonTools } from './People'
+import { BringBackDialog, LeaveDialog, type Leaving } from './StudentStatus'
 
 export default function StudentTools({ id }: { id: number }) {
   const go = useNavigate()
@@ -15,26 +16,35 @@ export default function StudentTools({ id }: { id: number }) {
   const { data: programs = [] } = useGet<ProgramOut[]>('/admin/programs')
   const [open, setOpen] = useState(false)
   const [edit, setEdit] = useState(false)
+  const [leaving, setLeaving] = useState<Leaving | null>(null)
+  const [back, setBack] = useState(false)
   const [account, setAccount] = useState<Account | null>(null)
   const ref = useAway(open, () => setOpen(false))
   const tools = usePersonTools('students', id, setAccount, () => go('/students', { replace: true }))
   const pdf = useSave(() => download(`/admin/students/${id}/history/pdf`))
+  const studying = p?.study_status === 'studying'
+  const closed = p?.study_status === 'dropped_out'
   return (
     <div className="actions">
+      {p && !studying && <Button kind="main" onClick={() => setBack(true)}>Bring back</Button>}
       <Button icon="edit" disabled={!p} onClick={() => setEdit(true)}>Edit</Button>
       <Button icon="save" busy={pdf.isPending} title="Academic history as a PDF" onClick={() => pdf.mutate()}>PDF</Button>
-      <div className="more" ref={ref}>
+      {!(closed && !p.photo_id) && <div className="more" ref={ref}>
         <Button disabled={!p} busy={tools.busy} aria-expanded={open} onClick={() => setOpen(!open)}>More<Icon name="down" size={18} /></Button>
         {open && p && (
           <div className="pop menu" onClick={() => setOpen(false)}>
-            <button type="button" onClick={() => tools.reset(p)}><Icon name="key" />Reset password</button>
+            {studying && <button type="button" onClick={() => setLeaving('dropped_out')}><Icon name="logout" />Mark as dropped out</button>}
+            {studying && <button type="button" onClick={() => setLeaving('passed_out')}><Icon name="cap" />Mark as passed out</button>}
+            {!closed && <button type="button" onClick={() => tools.reset(p)}><Icon name="key" />Reset password</button>}
             {p.photo_id && <button type="button" onClick={tools.removePhoto}><Icon name="photo" />Remove photo</button>}
-            <button type="button" onClick={() => tools.turn(p, !p.is_active)}><Icon name="lock" />{p.is_active ? 'Turn account off' : 'Turn account on'}</button>
-            <button type="button" className="bad-text" onClick={() => tools.remove(p)}><Icon name="trash" />Delete</button>
+            {!closed && <button type="button" onClick={() => tools.turn(p, !p.is_active)}><Icon name="lock" />{p.is_active ? 'Turn login off' : 'Turn login on'}</button>}
+            {studying && <button type="button" className="bad-text" onClick={() => tools.remove(p)}><Icon name="trash" />Delete</button>}
           </div>
         )}
-      </div>
+      </div>}
       {edit && p && <PersonForm kind="students" person={p} programs={programs} onClose={() => setEdit(false)} />}
+      {leaving && <LeaveDialog status={leaving} ids={[id]} onClose={() => setLeaving(null)} />}
+      {back && p && <BringBackDialog student={p} onClose={() => setBack(false)} />}
       {account && <PasswordDialog account={account} onClose={() => setAccount(null)} />}
     </div>
   )

@@ -1,8 +1,9 @@
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import EmailStr, Field
 
-from app.schemas.common import CODE_PATTERN, InModel, OutModel, ProgramBrief, SectionBrief
+from app.schemas.common import CODE_PATTERN, InModel, OutModel, ProgramBrief, SectionBrief, StudyStatus
 from app.schemas.students import DetailGroup
 
 NAME = Field(min_length=1, max_length=150)
@@ -92,13 +93,34 @@ class StudentOut(OutModel):
     guardian_name: str | None
     guardian_phone: str | None
     address: str | None
-    is_active: bool
+    study_status: StudyStatus
+    is_active: bool  # the login is on (a student who dropped out can't log in anyway)
     must_change_password: bool
     photo_id: int | None = None
 
 
 class StudentFullOut(StudentOut):
     details: list[DetailGroup]
+
+
+# ---------- studying, dropped out, passed out (Stage 12a) ----------
+class StatusIn(InModel):
+    student_ids: list[int] = Field(min_length=1, max_length=500)  # dropped out: one at a time
+    status: Literal["dropped_out", "passed_out"]
+    on_date: date  # the last day, or the day of passing out: today or earlier
+    reason: str | None = Field(default=None, max_length=500)  # must be there for dropped out
+
+
+class StatusCheck(OutModel):
+    id: int
+    login_id: str
+    full_name: str
+    classes: list[str]  # classes that are still running or planned: the student leaves them
+
+
+class BringBackIn(InModel):
+    section_id: int
+    reason: str = Field(min_length=1, max_length=500)
 
 
 # ---------- shared ----------

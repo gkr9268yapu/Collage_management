@@ -13,7 +13,7 @@ final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 final _phonePattern = RegExp(r'^\+?[0-9][0-9 \-()]{4,28}$');
 
 /// ☰ → Edit profile: my own photo, email and phone. Name, ID, program and section are changed by the
-/// college office (they are official records).
+/// college office (they are official records); for a student also the email and phone (Stage 12a).
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
 
@@ -170,7 +170,18 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            if (user.emailStep) // it gets the login codes, so it needs codes itself
+            if (user.role == Role.student) ...[
+              for (final (icon, name, value) in [
+                (Icons.mail_outline, 'Email', user.email),
+                (Icons.phone_outlined, 'Phone', user.phone),
+              ])
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(icon),
+                  title: Text(name),
+                  subtitle: Text(value ?? '–'),
+                ),
+            ] else if (user.emailStep) // it gets the login codes, so it needs codes itself
               ListTile(
                 key: const Key('edit_email_codes'),
                 contentPadding: EdgeInsets.zero,
@@ -190,31 +201,39 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     ? null
                     : 'This is not an email address',
               ),
-            const SizedBox(height: 16),
-            TextFormField(
-              key: const Key('edit_phone'),
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Phone', border: OutlineInputBorder()),
-              validator: (v) => (v ?? '').trim().isEmpty || _phonePattern.hasMatch(v!.trim())
-                  ? null
-                  : 'Use digits only (a + at the start is fine)',
-            ),
+            if (user.role != Role.student) ...[
+              const SizedBox(height: 16),
+              TextFormField(
+                key: const Key('edit_phone'),
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Phone', border: OutlineInputBorder()),
+                validator: (v) => (v ?? '').trim().isEmpty || _phonePattern.hasMatch(v!.trim())
+                    ? null
+                    : 'Use digits only (a + at the start is fine)',
+              ),
+            ],
             const SizedBox(height: 16),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.lock_outline),
               title: Text('${user.fullName} · ${user.loginId}'),
-              subtitle: const Text('Your name and ID are changed by the college office.'),
+              subtitle: Text(
+                user.role == Role.student
+                    ? 'Your name, ID, email and phone are changed by the college office.'
+                    : 'Your name and ID are changed by the college office.',
+              ),
             ),
-            const SizedBox(height: 16),
-            FilledButton(
-              key: const Key('save_profile'),
-              onPressed: _saving ? null : _save,
-              child: _saving
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('Save'),
-            ),
+            if (user.role != Role.student) ...[
+              const SizedBox(height: 16),
+              FilledButton(
+                key: const Key('save_profile'),
+                onPressed: _saving ? null : _save,
+                child: _saving
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Save'),
+              ),
+            ],
           ],
         ),
       ),

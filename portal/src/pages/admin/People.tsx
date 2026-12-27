@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, query, request, saveBlob, type ApiError } from '../../lib/api'
 import { keyOf, useGet, useSave } from '../../lib/data'
-import { many, whenIn } from '../../lib/format'
+import { many, STUDY, whenIn } from '../../lib/format'
 import { useMe } from '../../lib/session'
 import type { CreatedStudentOut, CreatedTeacherOut, DeleteResult, DetailField, DetailGroup, ImportedUser, ImportResult, ProgramOut, SectionOut, StudentFullOut, StudentOut, TeacherOut, TemporaryPasswordOut, WaitingUser } from '../../lib/types'
 import { useConfirm } from '../../ui/feedback'
@@ -18,9 +18,18 @@ type PersonOut = StudentOut | TeacherOut
 const PAGE = 50
 const ONE = { students: 'student', teachers: 'teacher' }
 
-const accountTag = (p: PersonOut) =>
-  !p.is_active ? <span className="bad-text">Inactive</span> : p.must_change_password ? <span className="soon">Temporary password</span> : 'Active'
 const isStudent = (p: PersonOut): p is StudentOut => 'student_no' in p
+function accountTag(p: PersonOut) {
+  if (isStudent(p) && p.study_status !== 'studying') return <span className={p.study_status === 'dropped_out' ? 'bad-text' : 'mute'}>{STUDY[p.study_status]}{p.study_status === 'passed_out' && !p.is_active && ', login off'}</span>
+  if (!p.is_active) return <span className="bad-text">{isStudent(p) ? 'Login off' : 'Inactive'}</span>
+  return p.must_change_password ? <span className="soon">Temporary password</span> : isStudent(p) ? 'Studying' : 'Active'
+}
+/** The last filter of the list. The first choice is what you see at the start. */
+const SHOW = {
+  students: { label: 'Status', name: 'show', options: [['studying', 'Studying'], ['dropped_out', 'Dropped out'], ['passed_out', 'Passed out'], ['login_off', 'Login off'], ['all', 'All']] },
+  teachers: { label: 'Accounts', name: 'accounts', options: [['active', 'Active'], ['inactive', 'Inactive'], ['all', 'All']] },
+}
+const NONE: Record<string, string> = { inactive: 'No inactive teachers. Every account is on.', dropped_out: 'Nobody has dropped out.', passed_out: 'Nobody has passed out yet.', login_off: 'No student has the login off.' }
 
 export function usePeople(kind: Kind, search: Record<string, string | number | boolean>) {
   const path = `/admin/${kind}${query(search)}`
@@ -46,7 +55,9 @@ export function PeoplePage({ kind, bulk, panel }: Props) {
   const [find, setFind] = useState(params.get('find') ?? '')
   const [program, setProgram] = useState(params.get('program') ?? '')
   const [section, setSection] = useState(params.get('section') ?? '')
-  const [accounts, setAccounts] = useState(params.get('accounts') ?? 'active')
+  const last = SHOW[kind]
+  const usual = last.options[0]![0]!
+  const [accounts, setAccounts] = useState(params.get(last.name) ?? usual)
   const [page, setPage] = useState(Number(params.get('page') ?? 0))
   const [picked, setPicked] = useState<number[]>([])
   const [adding, setAdding] = useState(false)
@@ -56,10 +67,10 @@ export function PeoplePage({ kind, bulk, panel }: Props) {
   const programs = useGet<ProgramOut[]>('/admin/programs').data ?? []
   const sections = useGet<SectionOut[]>(kind === 'students' && program ? `/admin/programs/${program}/sections` : null).data ?? []
   const search = useSettled(find.trim())
-  const people = usePeople(kind, { search, program_id: program, section_id: section, accounts, limit: PAGE, offset: page * PAGE })
+  const people = usePeople(kind, { search, program_id: program, section_id: section, [last.name]: accounts, limit: PAGE, offset: page * PAGE })
   const open = params.get('open')
   // the list as it is now stands in the address, so that the way back from a person leads to the same list
-  const listNow = query({ find: search, program, section, accounts: accounts === 'active' ? '' : accounts, page: page || '' })
+  const listNow = query({ find: search, program, section, [last.name]: accounts === usual ? '' : accounts, page: page || '' })
   const address = (id: string | null) => query({ ...Object.fromEntries(new URLSearchParams(listNow)), open: id ?? '' })
   const wanted = address(open)
   const isNow = params.toString() === new URLSearchParams(wanted).toString()
@@ -92,12 +103,12 @@ export function PeoplePage({ kind, bulk, panel }: Props) {
               <option value="">All</option>{sections.map((s) => <option key={s.id} value={s.id}>{s.name}{s.batch_year ? ` (${s.batch_year})` : ''}</option>)}
             </Filter>
           )}
-          <Filter label="Accounts" value={accounts} onChange={(e) => filter(setAccounts)(e.target.value)}><option value="active">Active</option><option value="inactive">Inactive</option><option value="all">All</option></Filter>
+          <Filter label={last.label} value={accounts} onChange={(e) => filter(setAccounts)(e.target.value)}>{last.options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}</Filter>
           <span className="mute total">{people.data && many(total, ONE[kind])}</span>
         </div>
         {bulk && picked.length > 0 && <div className="bulk"><b>{picked.length} selected</b><span>{bulk(picked, () => setPicked([]))}<Button small kind="quiet" onClick={() => setPicked([])}>Clear</Button></span></div>}
         <Load q={people as UseQueryResult<{ people: PersonOut[]; total: number }, ApiError>} lines={8}>
-          {() => list.length === 0 ? <Empty>{find || program ? `No ${ONE[kind]} matches.` : accounts === 'inactive' ? `No inactive ${kind}. Every account is on.` : `No ${kind} yet. Add one, or import them all from Excel.`}</Empty> : (
+          {() => list.length === 0 ? <Empty>{find || program ? `No ${ONE[kind]} matches.` : NONE[accounts] ?? `No ${kind} yet. Add one, or import them all from Excel.`}</Empty> : (
             <div className="scroll">
               <table className="table pick">
                 <thead>
@@ -105,7 +116,7 @@ export function PeoplePage({ kind, bulk, panel }: Props) {
                     {bulk && <th className="tick"><input type="checkbox" aria-label="Select everyone on this page" checked={pageIds.every((i) => picked.includes(i))} onChange={(e) => setPicked(e.target.checked ? [...new Set([...picked, ...pageIds])] : picked.filter((i) => !pageIds.includes(i)))} /></th>}
                     <th>{kind === 'students' ? 'Student' : 'Teacher'}</th><th>ID</th>
                     {kind === 'students' ? <><th>Section</th><th className="wide-only">Batch</th></> : <><th>Program</th><th className="wide-only">Position</th></>}
-                    <th>Account</th>
+                    <th>{kind === 'students' ? 'Status' : 'Account'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -159,7 +170,7 @@ export function usePersonTools(kind: Kind, id: number, onAccount: (a: Account) =
     again, then: (r, p) => onAccount({ name: p.full_name, login: p.login_id, password: r.temporary_password, until: r.temporary_password_expires_at }),
   })
   const clear = useSave((_: PersonOut) => api(`/admin/users/${id}/clear-email-step`, { method: 'POST' }), { again, done: (_, p) => `At the next login ${p.full_name} types an email address again` })
-  const active = useSave((on: boolean) => api(`/admin/users/${id}/active`, { method: 'PATCH', json: { is_active: on } }), { again, done: (_, on) => (on ? 'The account is on' : 'The account is off') })
+  const active = useSave((on: boolean) => api(`/admin/users/${id}/active`, { method: 'PATCH', json: { is_active: on } }), { again, done: (_, on) => `The ${kind === 'students' ? 'login' : 'account'} is ${on ? 'on' : 'off'}` })
   const photo = useSave(() => api(`/admin/users/${id}/photo`, { method: 'DELETE' }), { again, done: 'Photo removed' })
   const gone = useSave(() => api<DeleteResult>(`/admin/${kind}/${id}`, { method: 'DELETE' }), {
     again, done: (r) => (r.result === 'deleted' ? 'Deleted' : 'This person already has classes or records, so the account was turned off instead'), then: (r) => r.result === 'deleted' && onDeleted(),
@@ -168,9 +179,9 @@ export function usePersonTools(kind: Kind, id: number, onAccount: (a: Account) =
     busy: reset.isPending || clear.isPending || active.isPending || photo.isPending || gone.isPending,
     reset: async (p: PersonOut) => { if (await confirm({ title: 'Reset password?', text: `${p.full_name} is logged out everywhere and gets a new temporary password.`, yes: 'Reset' })) reset.mutate(p) },
     clear: async (p: PersonOut) => { if (await confirm({ title: `Clear the email step of ${p.full_name}?`, text: 'Only when they lost their email and their backup codes. They are logged out everywhere. At the next login they type a new email address, so be sure that it is really this person who asks.', yes: 'Clear it', danger: true })) clear.mutate(p) },
-    turn: async (p: PersonOut, on: boolean) => { if (on || (await confirm({ title: `Turn off ${p.full_name}’s account?`, text: 'They can’t log in any more. All records stay, and you can turn it on again.', yes: 'Turn off', danger: true }))) active.mutate(on) },
+    turn: async (p: PersonOut, on: boolean) => { if (on || (await confirm({ title: `Turn off ${p.full_name}’s ${isStudent(p) ? 'login' : 'account'}?`, text: isStudent(p) ? 'For a short stop: they can’t log in, but they still study and stay on the attendance sheet. You can turn it on again.' : 'They can’t log in any more. All records stay, and you can turn it on again.', yes: 'Turn off', danger: true }))) active.mutate(on) },
     removePhoto: async () => { if (await confirm({ title: 'Remove the photo?', text: 'For example when it is not a picture of this person.', yes: 'Remove', danger: true })) photo.mutate() },
-    remove: async (p: PersonOut) => { if (await confirm({ title: `Delete ${p.full_name}?`, text: 'Someone who already has classes or records is not deleted: their account is only turned off. You can bring a deleted person back on the page Change history, with a new password.', yes: 'Delete', danger: true })) gone.mutate() },
+    remove: async (p: PersonOut) => { if (await confirm({ title: `Delete ${p.full_name}?`, text: `${isStudent(p) ? 'Only a student without any record can be deleted. If this student left the college, mark them as dropped out instead.' : 'Someone who already has classes or records is not deleted: their account is only turned off.'} You can bring a deleted person back on the page Change history, with a new password.`, yes: 'Delete', danger: true })) gone.mutate() },
   }
 }
 

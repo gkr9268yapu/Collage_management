@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/attendance_models.dart' show niceDate;
 import '../../data/grade_models.dart' show num2;
 import '../../data/history_models.dart';
+import '../../data/models.dart' show studyText;
 import '../admin/admin_common.dart';
 import 'grade_providers.dart';
 
@@ -146,10 +147,13 @@ class _Summary extends StatelessWidget {
                 Expanded(
                   child: Text(h.program, style: const TextStyle(fontWeight: FontWeight.w600)),
                 ),
-                Tag(h.active ? 'Enrolled' : 'Not active', color: h.active ? Colors.green.shade700 : null),
+                h.status == 'studying'
+                    ? Tag(h.active ? 'Enrolled' : 'Not active', color: h.active ? Colors.green.shade700 : null)
+                    : Tag(studyText(h.status)),
               ],
             ),
             if (h.started != null) Text('Started ${niceDate(h.started!)}', style: quiet),
+            if (h.statusOn != null) Text('${studyText(h.status)} on ${niceDate(h.statusOn!)}', style: quiet),
             if (h.creditsMissing) ...[
               const SizedBox(height: 8),
               Text(
@@ -212,6 +216,7 @@ class _CourseRow extends StatelessWidget {
     final (label, color) = switch (c.status) {
       'completed' => ('Completed', theme.colorScheme.onSurfaceVariant),
       'waiting' => ('Waiting for grade', Colors.orange.shade800),
+      'dropped_out' || 'not_finished' => (c.left!, theme.colorScheme.onSurfaceVariant),
       _ => ('Enrolled', Colors.green.shade700),
     };
     final credits = c.credits == null ? 'credits not set' : '${num2(c.credits!)} credits';

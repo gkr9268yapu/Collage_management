@@ -11,6 +11,10 @@ from dataclasses import dataclass
 
 IN_USERS = ("phone", "email")
 
+# what a student is now (student_profiles.study_status), see app/services/student_status.py
+STUDYING, DROPPED_OUT, PASSED_OUT = "studying", "dropped_out", "passed_out"
+STUDY_STATUS = {STUDYING: "Studying", DROPPED_OUT: "Dropped out", PASSED_OUT: "Passed out"}
+
 
 @dataclass(frozen=True)
 class Detail:

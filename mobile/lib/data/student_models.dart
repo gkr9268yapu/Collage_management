@@ -5,6 +5,23 @@ import 'grade_models.dart';
 import 'models.dart';
 import 'student_details.dart';
 
+/// Dropped out, passed out or came back (Stage 12a). Only the admin gets these.
+class StatusChange {
+  const StatusChange({required this.status, required this.on, this.reason, this.session, required this.by});
+  final String status;
+  final DateTime on;
+  final String? reason;
+  final String? session;
+  final String by;
+  factory StatusChange.fromJson(Map<String, dynamic> j) => StatusChange(
+    status: j['status'] as String,
+    on: DateTime.parse(j['on_date'] as String),
+    reason: j['reason'] as String?,
+    session: j['session'] as String?,
+    by: j['made_by'] as String,
+  );
+}
+
 /// Student details (Stage 6): what a teacher or the admin may see of one student.
 class StudentProfile {
   const StudentProfile({
@@ -20,7 +37,13 @@ class StudentProfile {
     this.isActive = true,
     this.private,
     this.photoId,
+    this.status = 'studying',
+    this.statusOn,
+    this.changes = const [],
   });
+  final String status; // studying / dropped_out / passed_out
+  final DateTime? statusOn;
+  final List<StatusChange> changes; // newest first
   final int id;
   final String loginId;
   final String studentNo;
@@ -49,6 +72,12 @@ class StudentProfile {
     isActive: j['is_active'] as bool? ?? true,
     private: j['private'] == null ? null : detailGroups((j['private'] as Map<String, dynamic>)['details']),
     photoId: j['photo_id'] as int?,
+    status: j['study_status'] as String? ?? 'studying',
+    statusOn: j['status_on'] == null ? null : DateTime.parse(j['status_on'] as String),
+    changes: [
+      for (final c in ((j['private'] as Map<String, dynamic>?)?['statuses'] as List? ?? const []))
+        StatusChange.fromJson(c as Map<String, dynamic>),
+    ],
   );
 
   /// "BIT · Section N"

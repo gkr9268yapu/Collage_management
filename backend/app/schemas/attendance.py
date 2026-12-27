@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import Field
 
 from app.schemas.academics import OfferingOut
-from app.schemas.common import Correction, InModel, OutModel
+from app.schemas.common import Correction, InModel, OutModel, StudyStatus
 
 Status = Literal["P", "LP", "A"]
 
@@ -17,6 +17,7 @@ class DayStudent(OutModel):
     full_name: str
     status: Status | None  # None = not marked yet on this day
     enrolled: bool  # False = has a mark from before but is no longer in the class
+    study_status: StudyStatus = "studying"  # why a student is no longer in the class
     correction: Correction | None = None
 
 
@@ -84,6 +85,7 @@ class SummaryStudent(ScoreOut):
     student_no: str
     full_name: str
     enrolled: bool
+    study_status: StudyStatus = "studying"
     photo_id: int | None = None
     joined_on: date  # counted from this day (the first day of the session for whoever was there from the start)
 

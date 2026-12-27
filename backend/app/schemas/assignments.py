@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from app.schemas.common import Correction, InModel, OutModel
+from app.schemas.common import Correction, InModel, OutModel, StudyStatus
 
 Kind = Literal["assignment", "discussion"]  # discussion = DQ (class forum)
 SubmissionStatus = Literal["missing", "submitted", "late", "graded"]
@@ -157,6 +157,7 @@ class RosterRow(OutModel):
 
     student: PersonOut
     enrolled: bool
+    study_status: StudyStatus = "studying"
     submission_id: int | None
     result: Result
 

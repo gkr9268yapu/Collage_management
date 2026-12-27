@@ -263,7 +263,11 @@ class Person {
     required this.mustChangePassword,
     this.photoId,
     this.emailStep = false,
+    this.status = 'studying',
   });
+
+  final String status; // of a student: studying / dropped_out / passed_out
+  bool get studies => status == 'studying';
 
   /// A teacher who is also an admin or HR: needs a code by email on a new device (Stage 11d).
   final bool emailStep;
@@ -300,6 +304,7 @@ class Person {
     mustChangePassword: j['must_change_password'] as bool,
     photoId: j['photo_id'] as int?,
     emailStep: j['email_step'] as bool? ?? false,
+    status: j['study_status'] as String? ?? 'studying',
   );
 
   /// "BIT · N" for students, "BIT" for teachers.

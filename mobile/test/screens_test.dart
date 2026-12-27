@@ -169,6 +169,7 @@ void main() {
       final server = FakeServer()..on('PUT', '/me/password', (_) => (200, tokensJson(access: 'access-5')));
       final app = await pumpApp(tester, server: server, saved: sessionFor(Role.student));
       await tap(tester, 'avatar');
+      await tester.scrollUntilVisible(find.byKey(const Key('change_password')), 200);
       await tester.ensureVisible(find.byKey(const Key('change_password')));
       await tester.pumpAndSettle();
       await tap(tester, 'change_password');

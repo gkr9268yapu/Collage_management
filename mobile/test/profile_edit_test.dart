@@ -24,8 +24,9 @@ Future<void> tap(WidgetTester tester, String key) async {
   await tester.pumpAndSettle();
 }
 
-Map<String, dynamic> me({String? email = 'asha@example.com', String? phone, int? photo}) => {
-  ...userJson(Role.student),
+/// A teacher; the office changes the email and phone of a student.
+Map<String, dynamic> me({String? email = 'sita@example.com', String? phone, int? photo}) => {
+  ...userJson(Role.teacher),
   'email': email,
   'phone': phone,
   'photo_id': photo,
@@ -35,12 +36,12 @@ FakeServer server() => FakeServer()
   ..on('GET', '/me', (_) => (200, me()))
   ..on('GET', '/me/home', (_) => (200, <String, dynamic>{}))
   ..on('GET', '/me/notifications/unread', (_) => (200, {'unread': 0}))
-  ..on('GET', '/users/3/photo', (_) => (200, onePixel));
+  ..on('GET', '/users/2/photo', (_) => (200, onePixel));
 
 Future<TestApp> openEdit(WidgetTester tester, FakeServer s, {FakeAttachments? files}) async {
   final app = await pumpApp(
     tester,
-    saved: sessionFor(Role.student),
+    saved: sessionFor(Role.teacher),
     server: s,
     overrides: [if (files != null) attachmentAccessProvider.overrideWithValue(files)],
   );
@@ -85,14 +86,31 @@ Map<String, dynamic> studentDetail({int? photo}) => {
 };
 
 void main() {
+  testWidgets('a student changes only the photo; the office changes the email and phone', (tester) async {
+    await pumpApp(
+      tester,
+      saved: sessionFor(Role.student),
+      server: server()..on('GET', '/me', (_) => (200, userJson(Role.student))),
+    );
+    await tap(tester, 'menu_button');
+    await tap(tester, 'menu_edit_profile');
+    expect(find.text('asha@example.com'), findsOneWidget);
+    expect(find.text('Your name, ID, email and phone are changed by the college office.'), findsOneWidget);
+    expect(find.byKey(const Key('change_photo')), findsOneWidget);
+    for (final key in ['edit_email', 'edit_phone', 'save_profile']) {
+      expect(find.byKey(Key(key)), findsNothing);
+    }
+  });
+
   testWidgets('change email and phone: only what changed is sent, and the phone remembers it', (tester) async {
-    final s = server()..on('PUT', '/me/contact', (r) => (200, me(email: 'asha.rai@example.com', phone: '9800000001')));
+    final s = server()
+      ..on('PUT', '/me/contact', (r) => (200, me(email: 'sita.sharma@example.com', phone: '9800000001')));
     final app = await openEdit(tester, s);
-    await tester.enterText(find.byKey(const Key('edit_email')), 'asha.rai@example.com');
+    await tester.enterText(find.byKey(const Key('edit_email')), 'sita.sharma@example.com');
     await tester.enterText(find.byKey(const Key('edit_phone')), '9800000001');
     await tap(tester, 'save_profile');
-    expect(bodyOf(s.calls('PUT', '/me/contact').single), {'email': 'asha.rai@example.com', 'phone': '9800000001'});
-    expect(app.store.session!.user.email, 'asha.rai@example.com');
+    expect(bodyOf(s.calls('PUT', '/me/contact').single), {'email': 'sita.sharma@example.com', 'phone': '9800000001'});
+    expect(app.store.session!.user.email, 'sita.sharma@example.com');
     expect(find.text('Edit profile'), findsNothing); // back on the home screen
   });
 
@@ -118,7 +136,7 @@ void main() {
     expect(find.text('This is not an email address'), findsOneWidget);
     expect(s.calls('PUT', '/me/contact'), isEmpty);
 
-    await tester.enterText(find.byKey(const Key('edit_email')), 'sita@example.com');
+    await tester.enterText(find.byKey(const Key('edit_email')), 'asha@example.com');
     await tap(tester, 'save_profile');
     expect(find.text('This email is already used by another account'), findsOneWidget);
   });
@@ -127,12 +145,12 @@ void main() {
     final files = FakeAttachments()..nextPhoto = PickedFile('me.jpg', onePixel);
     final s = server()..on('PUT', '/me/photo', (_) => (200, me(photo: 5)));
     final app = await openEdit(tester, s, files: files);
-    expect(find.text('AR'), findsWidgets); // initials before
+    expect(find.text('SS'), findsWidgets); // initials before
     await tap(tester, 'change_photo');
     expect(s.calls('PUT', '/me/photo'), hasLength(1));
     expect(app.store.session!.user.photoId, 5);
-    expect(find.byKey(const Key('photo_3')), findsWidgets);
-    expect(s.calls('GET', '/users/3/photo').first.queryParameters['v'], 5);
+    expect(find.byKey(const Key('photo_2')), findsWidgets);
+    expect(s.calls('GET', '/users/2/photo').first.queryParameters['v'], 5);
     expect(find.byKey(const Key('remove_photo')), findsOneWidget);
   });
 
@@ -154,14 +172,14 @@ void main() {
   testWidgets('a photo that may not be loaded shows the initials', (tester) async {
     final s = server()
       ..on('GET', '/me', (_) => (200, me(photo: 5)))
-      ..on('GET', '/users/3/photo', (_) => (403, {'detail': 'no'}));
+      ..on('GET', '/users/2/photo', (_) => (403, {'detail': 'no'}));
     await pumpApp(
       tester,
       saved: Session(accessToken: 'a', refreshToken: 'r', expiresAt: farFuture, user: AppUser.fromJson(me(photo: 5))),
       server: s,
     );
-    expect(find.byKey(const Key('photo_3')), findsNothing);
-    expect(find.text('AR'), findsOneWidget);
+    expect(find.byKey(const Key('photo_2')), findsNothing);
+    expect(find.text('SS'), findsOneWidget);
   });
 
   testWidgets('admin removes a teacher photo', (tester) async {

@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { mayCorrect, mayRun } from '../../lib/access'
 import { api } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
-import { ago, kindName, many, num, whenIn } from '../../lib/format'
+import { ago, kindName, leftText, many, num, whenIn } from '../../lib/format'
 import { useMe } from '../../lib/session'
 import type { AssignmentOut, OfferingOut, RosterRow, SubmissionOut } from '../../lib/types'
 import { RichView } from '../../rich/RichView'
@@ -84,7 +84,7 @@ function Desk({ a, rows, again, canMark, running }: { a: AssignmentOut; rows: Ro
             <li key={r.student.id}>
               <button type="button" className={r === chosen ? 'on' : ''} aria-current={r === chosen || undefined} onClick={() => open(r)}>
                 <Avatar person={r.student} size={34} />
-                <span><b>{r.student.full_name}</b><small>{r.student.login_id}{!r.enrolled && ', left the class'}</small></span>
+                <span><b>{r.student.full_name}</b><small>{r.student.login_id}{!r.enrolled && `, ${leftText(r).toLowerCase()}`}</small></span>
                 {r.result.final_marks !== null ? <b className="n">{num(r.result.final_marks)} / {num(a.max_marks)}</b> : <WorkStatus r={r.result} />}
               </button>
             </li>

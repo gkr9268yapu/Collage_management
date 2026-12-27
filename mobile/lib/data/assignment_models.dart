@@ -343,7 +343,8 @@ class Submission {
 }
 
 class RosterRow {
-  const RosterRow(this.student, this.enrolled, this.submissionId, this.result);
+  const RosterRow(this.student, this.enrolled, this.submissionId, this.result, {this.status = 'studying'});
+  final String status; // studying / dropped_out / passed_out
   final Author student;
   final bool enrolled;
   final int? submissionId;
@@ -353,6 +354,7 @@ class RosterRow {
     j['enrolled'] as bool,
     j['submission_id'] as int?,
     Result.fromJson(j['result'] as Map<String, dynamic>),
+    status: j['study_status'] as String? ?? 'studying',
   );
 }
 

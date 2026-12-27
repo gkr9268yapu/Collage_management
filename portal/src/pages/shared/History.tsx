@@ -1,8 +1,8 @@
-import { fullDate, num } from '../../lib/format'
+import { fullDate, num, STUDY } from '../../lib/format'
 import type { HistoryOut } from '../../lib/types'
 import { Bar, Empty, Note, Tag } from '../../ui/kit'
 
-const STATE = { enrolled: 'Studying now', waiting: 'Waiting for grade', completed: 'Completed' }
+const STATE = { enrolled: 'Studying now', waiting: 'Waiting for grade', completed: 'Completed', dropped_out: 'Dropped out', not_finished: 'Not finished' }
 
 /** GPA, credits and every session. */
 export function History({ h }: { h: HistoryOut }) {
@@ -10,7 +10,7 @@ export function History({ h }: { h: HistoryOut }) {
     <>
       <div className="gpa">
         <p className="big">{h.gpa === null ? 'No GPA yet' : `${h.gpa.toFixed(2)} GPA`}{h.letter && <span className="tag">{h.letter}</span>}</p>
-        <p className="mute">{num(h.credits)}{h.program.total_credits !== null && ` of ${num(h.program.total_credits)}`} credits, {h.program.name}{h.program.started && `. Started ${fullDate(h.program.started)}`}</p>
+        <p className="mute">{num(h.credits)}{h.program.total_credits !== null && ` of ${num(h.program.total_credits)}`} credits, {h.program.name}{h.program.started && `. Started ${fullDate(h.program.started)}`}{h.program.status_on && `. ${STUDY[h.program.status]} on ${fullDate(h.program.status_on)}`}</p>
         {h.program.total_credits !== null && <Bar percent={(h.credits / h.program.total_credits) * 100} color="var(--link)" />}
       </div>
       {h.credits_missing && <Note>Courses without credits are not in the GPA. The college office can add the credits.</Note>}
@@ -25,7 +25,7 @@ export function History({ h }: { h: HistoryOut }) {
                 {s.courses.map((c) => (
                   <tr key={c.code}>
                     <td><b>{c.name}</b><small>{c.code}</small></td>
-                    <td><Tag kind={c.status === 'completed' ? 'good' : c.status === 'waiting' ? 'warn' : ''}>{STATE[c.status]}</Tag></td>
+                    <td><Tag kind={c.status === 'completed' ? 'good' : c.status === 'waiting' ? 'warn' : c.status === 'enrolled' ? '' : 'grey'}>{STATE[c.status]}</Tag></td>
                     <td className="n">{num(c.credits)}</td><td><b>{c.letter ?? '–'}</b></td><td className="n">{c.points === null ? '–' : c.points.toFixed(1)}</td>
                   </tr>
                 ))}

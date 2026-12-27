@@ -7,9 +7,20 @@ import type { EnrollResult, OfferingOut } from '../../lib/types'
 import { FormDialog } from '../../ui/form'
 import { Button } from '../../ui/kit'
 import { PeoplePage } from './People'
+import { LeaveDialog } from './StudentStatus'
 
 export default function StudentsPage() {
-  return <PeoplePage kind="students" bulk={(ids, clear) => <EnrolButton ids={ids} onDone={clear} />} />
+  return <PeoplePage kind="students" bulk={(ids, clear) => <><EnrolButton ids={ids} onDone={clear} /><PassOutButton ids={ids} onDone={clear} /></>} />
+}
+
+function PassOutButton({ ids, onDone }: { ids: number[]; onDone: () => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button small onClick={() => setOpen(true)}>Mark as passed out</Button>
+      {open && <LeaveDialog status="passed_out" ids={ids} onClose={() => setOpen(false)} onDone={onDone} />}
+    </>
+  )
 }
 
 function EnrolButton({ ids, onDone }: { ids: number[]; onDone: () => void }) {

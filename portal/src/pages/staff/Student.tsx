@@ -5,10 +5,10 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { isAdmin, isTeacher, seesMore } from '../../lib/access'
 import { query } from '../../lib/api'
 import { useGet } from '../../lib/data'
-import { day, dayMonth, fullDate, kindName, many, num, toDate } from '../../lib/format'
+import { day, dayMonth, fullDate, kindName, many, num, STUDY, toDate } from '../../lib/format'
 import { useMe } from '../../lib/session'
 import { schoolWeeks } from '../../lib/weeks'
-import type { HistoryOut, HistorySession, StudentClass, StudentDetail } from '../../lib/types'
+import type { HistoryOut, HistorySession, StudentClass, StudentDetail, StudentStatusOut } from '../../lib/types'
 import { Icon } from '../../ui/icons'
 import { Avatar, Back, Bar, Empty, Filter, Load, Mark, Note, Status, Tag } from '../../ui/kit'
 import { goodness, lateNote, PartsTable } from '../shared/parts'
@@ -51,7 +51,7 @@ function Student({ id }: { id: number }) {
                 <Avatar person={s} size={76} />
                 <div>
                   <h1>{s.full_name}</h1>
-                  <p className="mute">{s.student_no}, {s.program.code}{s.section && ` section ${s.section.name}`}{s.batch_year && `, batch ${s.batch_year}`} {!s.is_active && <Tag kind="bad">Account is off</Tag>}</p>
+                  <p className="mute">{s.student_no}, {s.program.code}{s.section && ` section ${s.section.name}`}{s.batch_year && `, batch ${s.batch_year}`} {s.study_status !== 'studying' && <Tag kind={s.study_status === 'dropped_out' ? 'bad' : 'good'}>{STUDY[s.study_status]}{s.status_on && ` on ${fullDate(s.status_on)}`}</Tag>} {!s.is_active && s.study_status !== 'dropped_out' && <Tag kind="bad">Login is off</Tag>}</p>
                 </div>
                 {admin && <Suspense fallback={null}><StudentTools id={id} /></Suspense>}
               </header>
@@ -87,7 +87,8 @@ function Student({ id }: { id: number }) {
                     {s.private && <><h2>Emergency contact</h2><Facts rows={[['Name', s.private.guardian_name], ['Phone', s.private.guardian_phone]]} /></>}
                   </div>
                   <h2>Studies</h2>
-                  <Facts rows={[['Program', s.program.name], ['Section', s.section?.name], ['Batch', s.batch_year], ...(h?.program.started ? [['Started', fullDate(h.program.started)] as [string, string]] : [])]} />
+                  <Facts rows={[['Program', s.program.name], ['Section', s.section?.name], ['Batch', s.batch_year], ...(h?.program.started ? [['Started', fullDate(h.program.started)] as [string, string]] : []), ['Status', STUDY[s.study_status]]]} />
+                  {s.private && s.private.statuses.length > 0 && <StatusChanges list={s.private.statuses} />}
                 </aside>
               </div>
               {s.private && <section id="details" className="part"><h2>Details</h2><DetailGroups groups={s.private.details} /></section>}
@@ -98,6 +99,22 @@ function Student({ id }: { id: number }) {
     </>
   )
 }
+
+/** Dropped out, passed out, came back: the newest first. Only for the admin. */
+const StatusChanges = ({ list }: { list: StudentStatusOut[] }) => (
+  <>
+    <h2>Changes of the status</h2>
+    <ul className="status-changes">
+      {list.map((x) => (
+        <li key={x.made_at + x.status}>
+          <b>{x.status === 'studying' ? 'Came back' : STUDY[x.status]}, {fullDate(x.on_date)}</b>
+          {x.reason && <span>{x.reason}</span>}
+          <small>{x.session && `${x.session}, `}by {x.made_by}</small>
+        </li>
+      ))}
+    </ul>
+  </>
+)
 
 /** To the list as it was left (search, filters, page), or to the page that opened this one. */
 function BackLink() {
@@ -302,20 +319,24 @@ function Timeline({ h }: { h: HistoryOut }) {
   )
 }
 
+const LEFT = { dropped_out: 'Dropped out', not_finished: 'Not finished' }
+const leftHow = (c: HistorySession['courses'][number]) => (c.status === 'dropped_out' || c.status === 'not_finished' ? LEFT[c.status] : null)
+
 function TimelineSession({ s }: { s: HistorySession }) {
+  const left = s.courses.every(leftHow) ? leftHow(s.courses[0]!) : null
   return (
-    <li className={s.running ? 'running' : ''}>
+    <li className={s.running && !left ? 'running' : ''}>
       <header>
         <div><h3>{s.name}</h3><small>{dayMonth(s.start_date)} to {dayMonth(s.end_date)}</small></div>
         <div>
-          <b>{s.running ? 'Running now' : s.gpa === null ? 'No GPA yet' : `GPA ${s.gpa.toFixed(2)}`}</b>
-          <small>{s.running ? 'grades come at the end' : `${many(s.credits, 'credit')}${s.gpa === null || s.gpa_in_all === null ? '' : `, GPA in all ${s.gpa_in_all.toFixed(2)}`}`}</small>
+          <b>{left ?? (s.running ? 'Running now' : s.gpa === null ? 'No GPA yet' : `GPA ${s.gpa.toFixed(2)}`)}</b>
+          <small>{left ? 'no grades' : s.running ? 'grades come at the end' : `${many(s.credits, 'credit')}${s.gpa === null || s.gpa_in_all === null ? '' : `, GPA in all ${s.gpa_in_all.toFixed(2)}`}`}</small>
         </div>
       </header>
       <ul>
         {s.courses.map((c) => (
           <li key={c.code}>
-            <div><b>{c.name}</b><small>{c.code}{c.status === 'waiting' && ', waiting for the grade'}</small></div>
+            <div><b>{c.name}</b><small>{c.code}{c.status === 'waiting' && ', waiting for the grade'}{!left && leftHow(c) && `, ${leftHow(c)!.toLowerCase()}`}</small></div>
             <span>{c.credits === null ? <span className="mute">credits not set</span> : many(c.credits, 'credit')}</span>
             <span>{c.letter ? <b className="grade-box">{c.letter}</b> : <span className="mute">–</span>}</span>
           </li>

@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.levels import LEVELS
-from app.core.student_fields import DETAILS, LONG_LABELS
+from app.core.student_fields import DETAILS, DROPPED_OUT, LONG_LABELS, PASSED_OUT, STUDY_STATUS
 from app.models import ChangeRow, StoredFile
 from app.services.change_log import BY_NAME, NOISE, PUBLISHED, Row, read
 
@@ -30,6 +30,7 @@ SETTINGS = {  # the same words as on the page Settings
 WHAT = {
     "programs": "Program", "subjects": "Subject", "sections": "Section", "academic_sessions": "Session",
     "session_holidays": "Holiday", "users": "Person", "student_profiles": "Student", "teacher_profiles": "Teacher",
+    "student_statuses": "Status of a student",
     "user_levels": "Access level", "management_rights": "Tick of management", "program_heads": "Head of program",
     "class_offerings": "Class", "teacher_assignments": "Teacher of a class", "enrollments": "Student in a class",
     "grade_components": "Mark part", "grade_scale": "Letter grade", "settings": "Setting",
@@ -53,11 +54,13 @@ FIELDS = {
     "due_at": "Due date", "end_at": "Closes", "published_at": "Students see it", "question_text": "Question",
     "url": "Web address", "file_id": "File", "body": "Reply", "deleted_at": "Removed",
     "returned_at": "Given back to the student", "return_note": "Message to the student",
+    "study_status": "Status", "on_date": "Date", "reason": "Reason",
     **LONG_LABELS,  # the details of a student
 }
 HIDDEN = {("submissions", "status"), ("submissions", "student_id"), ("component_marks", "student_id"),
           ("component_marks", "class_offering_id"), ("attendance_records", "student_id"),
           ("assignments", "class_offering_id"), ("resources", "class_offering_id")}  # the label says it already
+ENROLLED = {"active": "In the class", "dropped": "Dropped out", "passed_out": "Not finished"}
 ATTENDANCE = {"P": "Present", "LP": "Late", "A": "Absent"}
 REFERS = {"program_id": "programs", "section_id": "sections", "subject_id": "subjects",
           "academic_session_id": "academic_sessions", "class_offering_id": "class_offerings",
@@ -161,7 +164,7 @@ class Names:
         if r.table in ("teacher_assignments", "enrollments", "session_holidays", "grade_components", "grade_scale",
                        "attendance_records", "component_marks", "submissions", "assignment_questions", "discussion_replies") and r.op == "changed":
             v = self.find(r.table, r.key) or v
-        if r.table in ("teacher_assignments", "enrollments"):
+        if r.table in ("teacher_assignments", "enrollments", "student_statuses"):
             return self.name("users", v.get("teacher_id") or v.get("student_id"))
         if r.table == "attendance_records":
             return self.name("users", v["student_id"])
@@ -180,7 +183,7 @@ class Names:
             return v["letter"]
         return v["name"] if r.table == "grade_components" else self.name(r.table, r.key)
 
-    def value(self, column: str, value) -> str:
+    def value(self, column: str, value, table: str) -> str:
         """One value for the page."""
         if column == "published_at":
             return "No" if value is None else "Yes"
@@ -203,7 +206,11 @@ class Names:
             return ", ".join(DAYS[int(d) - 1] for d in value.split(","))
         if column == "status" and value in ATTENDANCE:
             return ATTENDANCE[value]
-        if column in ("start_date", "end_date", "holiday_date", "sheet_date", *DATE_DETAILS):
+        if column == "status" and table == "enrollments":
+            return ENROLLED[value]
+        if value in STUDY_STATUS and (column, table) in (("study_status", "student_profiles"), ("status", "student_statuses")):
+            return STUDY_STATUS[value]
+        if column in ("start_date", "end_date", "holiday_date", "sheet_date", "on_date", *DATE_DETAILS):
             return day_text(date.fromisoformat(value))
         if column in ("grades_published_at", "returned_at", "deleted_at"):
             return "Yes"
@@ -332,6 +339,11 @@ def title_of(names: Names, rows: list[Row], class_id: int | None) -> tuple[str, 
 
 
 def _people(names: Names, by: dict[str, list[Row]]) -> tuple[str, str] | None:
+    if marked := by.get("student_statuses"):
+        now, ids = marked[0].all["status"], [r.all["student_id"] for r in marked]
+        whom = names.name("users", ids[0]) if len(ids) == 1 else many(len(ids), "student")
+        done = {DROPPED_OUT: f"Marked {whom} as dropped out", PASSED_OUT: f"Marked {whom} as passed out"}
+        return "people", done.get(now) or f"Brought {whom} back to study"
     accounts = by.get("users", [])
     new_or_gone = [r for r in accounts if r.op != "changed"]
     access = [r for t in ("user_levels", "management_rights", "program_heads") for r in by.get(t, [])]
@@ -385,8 +397,8 @@ def fields_of(names: Names, r: Row) -> list[tuple[str, str | None, str | None]]:
     for column, label in FIELDS.items():
         if column in NOISE or (r.table, column) in HIDDEN or column not in (r.new or r.old):
             continue
-        old = names.value(column, r.old[column]) if r.old is not None else None
-        new = names.value(column, r.new[column]) if r.new is not None else None
+        old = names.value(column, r.old[column], r.table) if r.old is not None else None
+        new = names.value(column, r.new[column], r.table) if r.new is not None else None
         if r.op != "changed" and (old or new) == "–":
             continue
         if column == "avatar_file_id" and old == new:

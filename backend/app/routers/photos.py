@@ -15,7 +15,9 @@ router = APIRouter(tags=["profile"])
 
 @router.put("/me/contact", response_model=MeOut)
 def change_contact(body: ContactIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Change my own phone and/or email (send only what changes; null clears it)."""
+    """Change my own phone and/or email (send only what changes; null clears it). Not for students."""
+    if user.role == "student":  # the user's decision of 2026-12-26
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the college office changes the phone and email of a student")
     svc.change_contact(db, user, body.model_dump(include=body.model_fields_set))
     return me_out(user)
 

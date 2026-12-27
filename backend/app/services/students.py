@@ -4,7 +4,8 @@ Who may open a student (checked here, on the server):
 - Admin: any student, every class, every session (planned ones too).
 - Teacher: only a student who is (or was) in one of THEIR classes, and only the data of those
   classes - current and completed sessions, read-only. Anyone else -> 403.
-  Teachers never get the private details (date of birth, contacts, addresses, ID numbers ...).
+  Teachers never get the private details (date of birth, contacts, addresses, ID numbers ...), and of a student
+  who dropped out or passed out only that and the date, not the reason.
 - Head of program with the tick "see": also the students of the classes of that program.
 - Students: never (they see their own data in their tiles).
 """
@@ -14,7 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.core.access import SEE, in_academic_session, visible_offerings_stmt
 from app.core.levels import is_admin
-from app.models import AcademicSession, Assignment, ClassOffering, Enrollment, Submission, User
+from app.core.student_fields import STUDYING
+from app.models import AcademicSession, Assignment, ClassOffering, Enrollment, StudentStatus, Submission, User
 from app.schemas.academics import offering_out
 from app.schemas.common import AcademicSessionBrief, ProgramBrief, SectionBrief
 from app.schemas.students import (
@@ -23,12 +25,13 @@ from app.schemas.students import (
     StudentDetail,
     StudentPrivate,
     StudentProfile,
+    StudentStatusOut,
     StudentWork,
 )
 from app.services import assignments as assignment_svc
 from app.services import attendance as attendance_svc
 from app.services import grades as grade_svc
-from app.services import student_details
+from app.services import student_details, student_status
 from app.services.attendance_marks import load_rule
 
 
@@ -46,17 +49,25 @@ def _classes_of(db: Session, user: User, student: User) -> list[ClassOffering]:
     return list(db.scalars(stmt).unique())
 
 
-def profile(user: User, student: User) -> StudentProfile:
+def _status(db: Session, s: StudentStatus) -> StudentStatusOut:
+    session = db.get(AcademicSession, s.academic_session_id) if s.academic_session_id else None
+    return StudentStatusOut(status=s.status, on_date=s.on_date, reason=s.reason, session=session.name if session else None,
+                            made_by=db.get(User, s.made_by).full_name, made_at=s.created_at)
+
+
+def profile(db: Session, user: User, student: User) -> StudentProfile:
     p = student.student_profile
+    changes = student_status.rows_of(db, student.id)
     private = None
     if is_admin(user):
         private = StudentPrivate(date_of_birth=p.date_of_birth, guardian_name=p.guardian_name,
                                  guardian_phone=p.guardian_phone, address=p.address,
-                                 details=student_details.groups(student))
+                                 details=student_details.groups(student), statuses=[_status(db, s) for s in changes])
     return StudentProfile(
         id=student.id, login_id=student.login_id, student_no=p.student_no, full_name=student.full_name,
         email=student.email, phone=student.phone, program=ProgramBrief.model_validate(p.program),
         section=SectionBrief.model_validate(p.section) if p.section else None, batch_year=p.batch_year,
+        study_status=p.study_status, status_on=changes[0].on_date if changes and p.study_status != STUDYING else None,
         is_active=student.is_active, private=private, photo_id=student.photo_id,
     )
 
@@ -105,7 +116,7 @@ def detail(db: Session, user: User, student_id: int, academic_session: str) -> S
     session_id = shown[0].academic_session_id if shown else (
         int(academic_session) if academic_session.isdigit() else None)
     return StudentDetail(
-        student=profile(user, student),
+        student=profile(db, user, student),
         sessions=[AcademicSessionBrief.model_validate(s) for s in ordered],
         academic_session_id=session_id,
         classes=[_class_detail(db, o, student) for o in shown],

@@ -71,7 +71,7 @@ from app.schemas.assignments import (
     VersionOut,
 )
 from app.services import rich_text, word_file
-from app.services.attendance import roster
+from app.services.attendance import roster, study_status
 from app.services.files import note_use
 from app.services.settings import get_float, get_int
 
@@ -391,7 +391,7 @@ def roster_rows(db: Session, user: User, a: Assignment, offering: ClassOffering)
         sub = subs.get(u.id)
         result = result_of(db, a, sub)
         result.correction = correction(db, user, offering, sub.corrected_by if sub else None)
-        rows.append(RosterRow(student=person(u), enrolled=enrolled, submission_id=sub.id if sub else None, result=result))
+        rows.append(RosterRow(student=person(u), enrolled=enrolled, study_status=study_status(u), submission_id=sub.id if sub else None, result=result))
     return rows
 
 

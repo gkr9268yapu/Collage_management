@@ -6,7 +6,7 @@ from typing import Literal
 from app.schemas.academics import OfferingOut
 from app.schemas.assignments import Result
 from app.schemas.attendance import DayByDay, ScoreOut
-from app.schemas.common import AcademicSessionBrief, OutModel, ProgramBrief, SectionBrief
+from app.schemas.common import AcademicSessionBrief, OutModel, ProgramBrief, SectionBrief, StudyStatus
 from app.schemas.grades import Grade, PartMark, SoFar
 
 
@@ -28,9 +28,21 @@ class DetailGroup(OutModel):
     fields: list[DetailField]
 
 
+class StudentStatusOut(OutModel):
+    """One change of the status: dropped out, passed out, or studying again."""
+
+    status: StudyStatus
+    on_date: date
+    reason: str | None
+    session: str | None  # the session of that day
+    made_by: str
+    made_at: datetime
+
+
 class StudentPrivate(OutModel):
     """Admin only: never sent to teachers."""
 
+    statuses: list[StudentStatusOut]  # the newest first; empty = always studying
     details: list[DetailGroup]  # everything; the four below are for older versions of the app
 
     date_of_birth: date | None
@@ -49,6 +61,8 @@ class StudentProfile(OutModel):
     program: ProgramBrief
     section: SectionBrief | None
     batch_year: int | None
+    study_status: StudyStatus
+    status_on: date | None  # the last day, or the day of passing out; None = studying
     is_active: bool
     private: StudentPrivate | None  # None for teachers
     photo_id: int | None = None

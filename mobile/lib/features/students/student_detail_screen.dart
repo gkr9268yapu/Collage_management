@@ -155,7 +155,9 @@ class _StudentDetailScreenState extends ConsumerState<StudentDetailScreen> with 
         ('Section', p.section?.name, 'student_section'),
         ('Batch', p.batchYear?.toString(), 'student_batch'),
         if (started != null) ('Started', niceDate(started), 'student_started'),
+        ('Status', studyText(p.status), 'student_study_status'),
       ]),
+      if (p.changes.isNotEmpty) _StatusChanges(p.changes),
       ...detailCards(p.private ?? const []),
       if (_admin && p.photoId != null) // take away an unsuitable photo
         Align(
@@ -167,6 +169,42 @@ class _StudentDetailScreenState extends ConsumerState<StudentDetailScreen> with 
           ),
         ),
     ];
+  }
+}
+
+/// Dropped out, passed out, came back: the newest first. Only for the admin.
+class _StatusChanges extends StatelessWidget {
+  const _StatusChanges(this.list);
+  final List<StatusChange> list;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final quiet = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return listCard(
+      context,
+      Padding(
+        key: const Key('status_changes'),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Changes of the status', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            for (final (i, c) in list.indexed) ...[
+              if (i > 0) const Divider(height: 1),
+              const SizedBox(height: 10),
+              Text(
+                '${c.status == 'studying' ? 'Came back' : studyText(c.status)}, ${niceDate(c.on)}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              if (c.reason != null) Text(c.reason!),
+              Text([?c.session, 'by ${c.by}'].join(', '), style: quiet),
+              const SizedBox(height: 10),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -192,7 +230,13 @@ class _Head extends StatelessWidget {
                 key: const Key('student_no'),
                 style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
               ),
-              if (!p.isActive) Tag('Deactivated', color: theme.colorScheme.error),
+              if (p.status != 'studying')
+                Tag(
+                  [studyText(p.status), if (p.statusOn != null) niceDate(p.statusOn!)].join(', '),
+                  key: const Key('student_status'),
+                  color: p.status == 'dropped_out' ? theme.colorScheme.error : Colors.green.shade700,
+                ),
+              if (!p.isActive && p.status != 'dropped_out') Tag('Login is off', color: theme.colorScheme.error),
             ],
           ),
         ),

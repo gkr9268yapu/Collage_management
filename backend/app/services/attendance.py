@@ -28,6 +28,7 @@ from app.core.access import CORRECT, correction, corrector, may, rank, refuse_if
 from app.core.csv_safe import safe_cell
 from app.core.database import local_day, utcnow
 from app.core.levels import is_admin
+from app.core.student_fields import STUDYING
 from app.models import (
     AttendanceAudit,
     AttendanceRecord,
@@ -87,14 +88,13 @@ def edit_problem(db: Session, user: User, offering: ClassOffering, day: date) ->
 
 # ---------- helpers ----------
 def roster(db: Session, offering: ClassOffering) -> list[User]:
-    """Students actively enrolled in the class (active accounts), by student number."""
+    """Students actively enrolled in the class, by student number. Also those whose login is off: they still study."""
     return list(db.scalars(
         select(User)
         .join(Enrollment, Enrollment.student_id == User.id)
         .where(
             Enrollment.class_offering_id == offering.id,
             Enrollment.status == "active",
-            User.is_active.is_(True),
         )
         .options(selectinload(User.student_profile))
         .order_by(User.login_id)
@@ -103,6 +103,10 @@ def roster(db: Session, offering: ClassOffering) -> list[User]:
 
 def _student_no(user: User) -> str:
     return user.student_profile.student_no if user.student_profile else user.login_id
+
+
+def study_status(user: User) -> str:
+    return user.student_profile.study_status if user.student_profile else STUDYING
 
 
 def _with_former(db: Session, current: list[User], student_ids: set[int]) -> list[tuple[User, bool]]:
@@ -187,7 +191,7 @@ def get_day(db: Session, user: User, offering: ClassOffering, day: date) -> DayO
         counts=_counts(marks.values()),
         students=[
             DayStudent(student_id=u.id, student_no=_student_no(u), full_name=u.full_name,
-                       status=marks.get(u.id), enrolled=enrolled, correction=corrected.get(u.id))
+                       status=marks.get(u.id), enrolled=enrolled, study_status=study_status(u), correction=corrected.get(u.id))
             for u, enrolled in people
         ],
     )
@@ -311,7 +315,7 @@ def summary(db: Session, offering: ClassOffering) -> SummaryOut:
         rule=rule_out(rule),
         students=[
             SummaryStudent(student_id=u.id, student_no=_student_no(u), full_name=u.full_name, photo_id=u.photo_id,
-                           enrolled=enrolled, joined_on=since[u.id],
+                           enrolled=enrolled, study_status=study_status(u), joined_on=since[u.id],
                            **score_out(by_student.get(u.id, []), rule, calendar.from_date(since[u.id]),
                                        with_marks=session_ended(offering)).model_dump())
             for u, enrolled in people

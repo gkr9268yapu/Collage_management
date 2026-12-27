@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 Role = Literal["admin", "teacher", "student"]
 SessionStatus = Literal["planned", "current", "completed"]
+StudyStatus = Literal["studying", "dropped_out", "passed_out"]
 
 # Codes and numbers: letters, digits, dot, dash, underscore, slash.
 CODE_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._/\-]*$"

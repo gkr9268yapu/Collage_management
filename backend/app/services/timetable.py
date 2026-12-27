@@ -18,6 +18,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.student_fields import STUDYING
 from app.models import (
     AcademicSession,
     ClassOffering,
@@ -156,7 +157,7 @@ def import_timetable(db: Session, content: bytes, preview: bool = False) -> Time
         if section_id not in students_of_section:
             students_of_section[section_id] = list(db.scalars(
                 select(User.id).join(StudentProfile, StudentProfile.user_id == User.id).where(
-                    User.role == "student", User.is_active.is_(True), StudentProfile.section_id == section_id)
+                    User.role == "student", StudentProfile.study_status == STUDYING, StudentProfile.section_id == section_id)
             ))
         already = set(db.scalars(select(Enrollment.student_id).where(
             Enrollment.class_offering_id == offering.id)))  # includes dropped: leave those alone

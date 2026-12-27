@@ -70,6 +70,7 @@ class ProfileScreen extends ConsumerWidget {
         ('Program', s.program.label),
         ('Section', s.section?.name),
         ('Batch year', s.batchYear?.toString()),
+        ('Status', studyText(s.status)),
       ],
       if (user.role == Role.staff) ('Position', user.jobTitle),
       if (user.teacher case final t?) ...[
@@ -117,7 +118,13 @@ class ProfileScreen extends ConsumerWidget {
             key: const Key('edit_profile'),
             leading: const Icon(Icons.edit_outlined),
             title: const Text('Edit profile'),
-            subtitle: Text(user.emailStep ? 'Photo and phone' : 'Photo, email and phone'),
+            subtitle: Text(
+              user.role == Role.student
+                  ? 'Your photo'
+                  : user.emailStep
+                  ? 'Photo and phone'
+                  : 'Photo, email and phone',
+            ),
             enabled: !auth.offline,
             onTap: () => context.push('/profile/edit'),
           ),

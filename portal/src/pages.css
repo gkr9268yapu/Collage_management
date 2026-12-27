@@ -509,3 +509,9 @@ aside.part h2 { font-size: 17px; }
 .versions details { border-bottom: 1px solid var(--line); }
 .versions summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 .versions details > .btn { margin: 4px 0 18px; }
+
+/* ---------- studying, dropped out, passed out ---------- */
+.plain-list { margin: 6px 0 0; padding-left: 18px; }
+.status-changes { margin: 0; padding: 0; list-style: none; }
+.status-changes li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.status-changes b, .status-changes span, .status-changes small { display: block; overflow-wrap: anywhere; }

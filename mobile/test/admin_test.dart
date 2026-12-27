@@ -167,8 +167,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(server.calls('GET', '/admin/students').last.queryParameters['search'], 'asha');
 
-      await tap(tester, find.byKey(const Key('show_inactive')));
-      expect(server.calls('GET', '/admin/students').last.queryParameters['include_inactive'], true);
+      expect(server.calls('GET', '/admin/students').last.queryParameters['show'], 'studying');
+      await tap(tester, find.byKey(const Key('show_dropped_out')));
+      expect(server.calls('GET', '/admin/students').last.queryParameters['show'], 'dropped_out');
 
       await tap(tester, find.text('All programs'));
       await tap(tester, find.text('BIT – Bachelor of IT').last);
@@ -409,7 +410,119 @@ void main() {
       await tap(tester, find.byKey(const Key('student_edit')));
     }
 
-    testWidgets('deactivate asks first, then tells the server', (tester) async {
+    testWidgets('dropped out: shows the classes, needs a reason, then tells the server', (tester) async {
+      final server = withAsha()
+        ..on(
+          'POST',
+          '/admin/students/status',
+          (_) => (
+            200,
+            [
+              {
+                'id': 31,
+                'login_id': '115472',
+                'full_name': 'Asha Rai',
+                'classes': ['Java, BIT-N (Jan-Feb 2027)'],
+              },
+            ],
+          ),
+        );
+      await openStudents(tester, server);
+      await openAsha(tester);
+      await tester.scrollUntilVisible(find.byKey(const Key('mark_dropped_out')), 200);
+      await tap(tester, find.byKey(const Key('mark_dropped_out')));
+      expect(find.text('• Java, BIT-N (Jan-Feb 2027)'), findsOneWidget);
+      expect(server.calls('POST', '/admin/students/status').single.queryParameters['preview'], true);
+      await tap(tester, find.byKey(const Key('save_status')));
+      expect(find.text('Write a reason'), findsOneWidget);
+      expect(server.calls('POST', '/admin/students/status'), hasLength(1));
+      await tester.enterText(find.byKey(const Key('status_reason')), 'Moved to Pokhara');
+      await tap(tester, find.byKey(const Key('save_status')));
+      final sent = server.calls('POST', '/admin/students/status').last;
+      expect(sent.queryParameters['preview'], false);
+      expect(bodyOf(sent), {
+        'student_ids': [31],
+        'status': 'dropped_out',
+        'on_date': ymd(DateTime.now()),
+        'reason': 'Moved to Pokhara',
+      });
+      expect(find.byKey(const Key('save_status')), findsNothing); // back on the page of the student
+    });
+
+    testWidgets('passed out needs no reason', (tester) async {
+      final server = withAsha()
+        ..on(
+          'POST',
+          '/admin/students/status',
+          (_) => (
+            200,
+            [
+              {'id': 31, 'login_id': '115472', 'full_name': 'Asha Rai', 'classes': <String>[]},
+            ],
+          ),
+        );
+      await openStudents(tester, server);
+      await openAsha(tester);
+      await tester.scrollUntilVisible(find.byKey(const Key('mark_passed_out')), 200);
+      await tap(tester, find.byKey(const Key('mark_passed_out')));
+      expect(find.byKey(const Key('status_classes')), findsNothing);
+      await tap(tester, find.byKey(const Key('save_status')));
+      expect(bodyOf(server.calls('POST', '/admin/students/status').last)['reason'], isNull);
+    });
+
+    testWidgets('a dropped out student: the changes are shown, and Bring back needs a section and a reason', (
+      tester,
+    ) async {
+      final left = {...student(31, '115472', 'Asha Rai'), 'details': detailsJson(), 'study_status': 'dropped_out'};
+      final page = detailJson(admin: true);
+      page['student'] = {
+        ...page['student'] as Map<String, dynamic>,
+        'study_status': 'dropped_out',
+        'status_on': '2027-01-15',
+        'private': {
+          ...(page['student'] as Map)['private'] as Map<String, dynamic>,
+          'statuses': [
+            {
+              'status': 'dropped_out',
+              'on_date': '2027-01-15',
+              'reason': 'Moved to Pokhara',
+              'session': 'Jan-Feb 2027',
+              'made_by': 'Gobinda Admin',
+              'made_at': '2027-01-16T05:00:00',
+            },
+          ],
+        },
+      };
+      final server = withAsha()
+        ..on('GET', '/admin/students', (_) => (200, [left]))
+        ..on('GET', '/admin/students/31', (_) => (200, left))
+        ..on('GET', '/students/31', (_) => (200, page))
+        ..on('POST', '/admin/students/31/bring-back', (_) => (200, left));
+      await openStudents(tester, server);
+      expect(find.text('Dropped out'), findsNWidgets(2)); // the choice above the list, and beside the name
+      await tap(tester, find.byKey(const Key('person_31')));
+      expect(find.byKey(const Key('student_status')), findsOneWidget);
+      await tap(tester, find.byKey(const Key('student_tab_details')));
+      await tester.scrollUntilVisible(find.text('Moved to Pokhara'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.text('Jan-Feb 2027, by Gobinda Admin'), findsOneWidget);
+
+      await tap(tester, find.byKey(const Key('student_edit')));
+      await tester.scrollUntilVisible(find.byKey(const Key('bring_back')), 200);
+      for (final key in ['mark_dropped_out', 'reset_password', 'toggle_active', 'delete_person']) {
+        expect(find.byKey(Key(key)), findsNothing);
+      }
+      await tap(tester, find.byKey(const Key('bring_back')));
+      await tap(tester, find.byKey(const Key('save_status')));
+      expect(server.calls('POST', '/admin/students/31/bring-back'), isEmpty);
+      await tester.enterText(find.byKey(const Key('status_reason')), 'Came back');
+      await tap(tester, find.byKey(const Key('save_status')));
+      expect(bodyOf(server.calls('POST', '/admin/students/31/bring-back').single), {
+        'section_id': 7,
+        'reason': 'Came back',
+      });
+    });
+
+    testWidgets('turning the login off asks first, then tells the server', (tester) async {
       final server = withAsha()..on('PATCH', '/admin/users/31/active', (_) => (200, {'is_active': false}));
       await openStudents(tester, server);
       await openAsha(tester);
@@ -421,8 +534,15 @@ void main() {
       await tester.pumpAndSettle();
       await tap(tester, find.byKey(const Key('all_details'))); // close it again
 
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('toggle_active')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.byKey(const Key('toggle_active')));
+      await tester.pumpAndSettle();
       await tap(tester, find.byKey(const Key('toggle_active')));
-      expect(find.text('Deactivate account?'), findsOneWidget);
+      expect(find.text('Turn the login off?'), findsOneWidget);
       expect(server.calls('PATCH', '/admin/users/31/active'), isEmpty);
       await tap(tester, find.byKey(const Key('confirm_yes')));
       expect(bodyOf(server.calls('PATCH', '/admin/users/31/active').single), {'is_active': false});
@@ -484,6 +604,7 @@ void main() {
       final server = withAsha()..on('DELETE', '/admin/students/31', (_) => (200, {'result': 'deactivated'}));
       await openStudents(tester, server);
       await openAsha(tester);
+      await tester.scrollUntilVisible(find.byKey(const Key('delete_person')), 200);
       await tap(tester, find.byKey(const Key('delete_person')));
       await tap(tester, find.byKey(const Key('confirm_yes')));
       expect(find.textContaining('deactivated instead'), findsOneWidget);

@@ -96,16 +96,16 @@ def test_delete_student_without_records_really_deletes(client, db, world, admin_
     assert db.get(User, student_id) is None
 
 
-def test_delete_enrolled_student_deactivates_instead(client, db, world, admin_headers):
-    r = client.delete(f"{API}/students/{world.student1.id}", headers=admin_headers)
+def test_delete_teacher_with_classes_deactivates_instead(client, db, world, admin_headers):
+    r = client.delete(f"{API}/teachers/{world.teacher1.id}", headers=admin_headers)
     assert r.json() == {"result": "deactivated"}
-    r = client.post("/api/v1/auth/login", json={"login_id": "S001", "password": PASSWORD})
+    r = client.post("/api/v1/auth/login", json={"login_id": "T001", "password": PASSWORD})
     assert r.status_code == 403
-    r = client.get(f"{API}/students", params={"include_inactive": True, "search": "S001"}, headers=admin_headers)
+    r = client.get(f"{API}/teachers", params={"include_inactive": True, "search": "T001"}, headers=admin_headers)
     assert r.json()[0]["is_active"] is False
 
 
-@pytest.mark.parametrize("kind, off", [("students", "S001"), ("teachers", "T001")])
+@pytest.mark.parametrize("kind, off", [("teachers", "T001")])  # students: test_study_status.py
 def test_filter_active_inactive_all(client, db, world, admin_headers, kind, off):
     def ids(**params):
         r = client.get(f"{API}/{kind}", params=params, headers=admin_headers)

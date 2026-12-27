@@ -6,7 +6,7 @@ from datetime import date, datetime
 from sqlalchemy import BigInteger, Date, FetchedValue, ForeignKey, SmallInteger, String, event
 from sqlalchemy.orm import NO_VALUE, Mapped, mapped_column, relationship
 
-from app.core.student_fields import DETAILS, IN_USERS
+from app.core.student_fields import DETAILS, DROPPED_OUT, IN_USERS
 from app.models.academics import Program, Section
 from app.models.base import Base, TimestampMixin
 from app.models.levels import ManagementRight, ProgramHead, UserLevel
@@ -44,6 +44,12 @@ class User(TimestampMixin, Base):
         """The access levels. A student never has one, so no question to the database is needed."""
         return frozenset() if self.role == "student" else frozenset(r.level for r in self.level_rows)
 
+    @property
+    def may_log_in(self) -> bool:
+        """Login on, and not a student who dropped out (Stage 12a)."""
+        p = self.student_profile
+        return self.is_active and not (p is not None and p.study_status == DROPPED_OUT)
+
     # read only when somebody asks (that is: for the person who is logged in, not for a whole class list)
     level_rows: Mapped[list[UserLevel]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
     right_rows: Mapped[list[ManagementRight]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
@@ -68,6 +74,7 @@ class StudentProfile(TimestampMixin, Base):
     program_id: Mapped[int] = mapped_column(ForeignKey("programs.id"))
     section_id: Mapped[int | None] = mapped_column(ForeignKey("sections.id"))
     batch_year: Mapped[int | None]
+    study_status: Mapped[str] = mapped_column(String(15), server_default=FetchedValue())  # see StudentStatus
     date_of_birth: Mapped[date | None]
     guardian_name: Mapped[str | None] = mapped_column(String(150))
     guardian_phone: Mapped[str | None] = mapped_column(String(30))
@@ -82,6 +89,21 @@ for _d in DETAILS.values():
     if _d.key not in IN_USERS and _d.key not in StudentProfile.__table__.c:
         _type = {"date": Date(), "year": SmallInteger()}.get(_d.kind) or String(_d.max)
         setattr(StudentProfile, _d.key, mapped_column(_type, nullable=True))
+
+
+class StudentStatus(Base):
+    """One change of studying / dropped out / passed out. Rules: app/services/student_status.py."""
+
+    __tablename__ = "student_statuses"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(String(15))
+    on_date: Mapped[date]  # the last day, the day of passing out, or the day of coming back
+    reason: Mapped[str | None] = mapped_column(String(500))  # only for the office
+    academic_session_id: Mapped[int | None] = mapped_column(ForeignKey("academic_sessions.id"))  # the one of that day
+    made_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
 
 
 class TeacherProfile(TimestampMixin, Base):

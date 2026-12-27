@@ -5,11 +5,12 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
 from app.core.config import BACKEND_DIR
+from app.core.student_fields import STUDY_STATUS
 from app.schemas.history import HistoryOut
 
 FONTS = BACKEND_DIR / "app" / "assets" / "fonts"
 WIDTHS = (24, 82, 18, 16, 18, 32)  # code, course, credits, mark, GPA, status = 190 mm
-STATUS = {"enrolled": "Enrolled", "waiting": "Waiting for grade", "completed": "Completed"}
+STATUS = {"enrolled": "Enrolled", "waiting": "Waiting for grade", "completed": "Completed", "dropped_out": "Dropped out", "not_finished": "Not finished"}
 BLUE, GREY, LINE = (20, 90, 140), (110, 110, 110), (205, 205, 205)
 
 
@@ -65,6 +66,8 @@ def make(h: HistoryOut, college: str, today: date) -> bytes:
     line("Academic History", 18, "B", BLUE, 10)
     line(f"{h.student.full_name}  ·  {h.student.student_no}", 11, "B")
     line(f"{h.program.code}  {h.program.name}" + (f"  ·  started {day(h.program.started)}" if h.program.started else ""))
+    if h.program.status_on:
+        line(f"{STUDY_STATUS[h.program.status]}, {day(h.program.status_on)}")
     pdf.ln(2)
     total = f" / {_n(h.program.total_credits)}" if h.program.total_credits else ""
     line(f"Overall average: {_gpa(h.gpa, h.letter)}        Credits earned: {_n(h.credits)}{total}", 11, "B")

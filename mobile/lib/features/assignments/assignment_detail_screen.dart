@@ -177,7 +177,7 @@ class _StaffPart extends ConsumerWidget {
                     subtitle: Text(
                       [
                         r.student.loginId,
-                        if (!r.enrolled) 'left the class',
+                        if (!r.enrolled) r.status == 'studying' ? 'left the class' : studyText(r.status).toLowerCase(),
                         if (r.result.outsideApp) 'marked outside the app',
                         if (r.result.submittedAt != null && !r.result.outsideApp) niceDateTime(r.result.submittedAt!),
                         if (r.result.lateDays > 0) '${r.result.lateDays} day${r.result.lateDays == 1 ? '' : 's'} late',

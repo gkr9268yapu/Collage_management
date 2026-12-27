@@ -16,7 +16,7 @@ from app.services import files
 
 router = APIRouter(tags=["privacy"])
 
-LAST_UPDATED = "26 December 2026"  # change when the text below changes
+LAST_UPDATED = "27 December 2026"  # change when the text below changes
 
 _PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -39,7 +39,8 @@ stored, who can see it and what you can ask for.</p>
 <li><b>Your account:</b> name, login ID (student or employee number), program and section, and any
 contact details the college entered (email, phone). For students also the details of the college's
 enrollment form: date of birth, gender, ethnic group, ID numbers, addresses, emergency contacts and how
-the student came to the college. Only the office and the student see them, never the teachers. Your password is stored only in a protected (hashed) form that nobody can read back.</li>
+the student came to the college. Only the office and the student see them, never the teachers. When a student drops out, passes out or comes back,
+the date and the reason are kept too; the teachers see the status and the date, not the reason. Your password is stored only in a protected (hashed) form that nobody can read back.</li>
 <li><b>Your study records:</b> attendance, assignment and discussion answers and the files you hand
 in, marks, feedback and grades.</li>
 <li><b>Announcements:</b> chat messages, files and photos sent in your classes, and poll votes.</li>

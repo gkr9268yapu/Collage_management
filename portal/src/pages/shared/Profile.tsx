@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { roleName } from '../../lib/access'
 import { api, formOf, type ApiError } from '../../lib/api'
-import { fullDate } from '../../lib/format'
+import { fullDate, STUDY } from '../../lib/format'
 import { useGet } from '../../lib/data'
 import { useAuth, useMe } from '../../lib/session'
 import type { DetailGroup, MeOut } from '../../lib/types'
@@ -80,14 +80,15 @@ export function ProfilePage() {
           </div>
         </div>
         <section className="block">
-          <div className="block-head"><h2>Contact</h2><div className="actions"><Button small icon="edit" onClick={() => setEdit(true)}>{me.email_step ? 'Edit phone' : 'Edit'}</Button>{me.email_step && <Button small onClick={() => setNewEmail(true)}>Change email</Button>}</div></div>
+          <div className="block-head"><h2>Contact</h2>{!s && <div className="actions"><Button small icon="edit" onClick={() => setEdit(true)}>{me.email_step ? 'Edit phone' : 'Edit'}</Button>{me.email_step && <Button small onClick={() => setNewEmail(true)}>Change email</Button>}</div>}</div>
           <Facts rows={[['Phone', me.phone], ['Email', me.email]]} />
+          {s && <p className="mute">Is your phone or email wrong? The college office changes it.</p>}
         </section>
         {(s || t || me.job_title) && (
           <section className="block">
             <h2>College record</h2>
             {s && <Facts rows={[
-              ['Program', s.program.name], ['Section', s.section?.name], ['Batch', s.batch_year],
+              ['Program', s.program.name], ['Section', s.section?.name], ['Batch', s.batch_year], ['Status', STUDY[s.study_status]],
             ]} />}
             {t && <Facts rows={[['Program', t.program?.name], ['Position', t.designation]]} />}
             {me.job_title && <Facts rows={[['Position', me.job_title]]} />}

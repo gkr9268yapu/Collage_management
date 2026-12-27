@@ -111,6 +111,10 @@ export interface AssignmentUpdate {
 export interface BackupCodesOut {
   codes: string[]
 }
+export interface BringBackIn {
+  section_id: number
+  reason: string
+}
 export interface ChangeDetail {
   change: ChangeOut
   reverts: ChangeLink | null
@@ -242,6 +246,7 @@ export interface DayStudent {
   full_name: string
   status: 'P' | 'LP' | 'A' | null
   enrolled: boolean
+  study_status: 'studying' | 'dropped_out' | 'passed_out'
   correction: Correction | null
 }
 export interface DeleteResult {
@@ -353,7 +358,7 @@ export interface HistoryCourse {
   earned: number
   letter: string | null
   points: number | null
-  status: 'enrolled' | 'waiting' | 'completed'
+  status: 'enrolled' | 'waiting' | 'completed' | 'dropped_out' | 'not_finished'
 }
 export interface HistoryDay {
   date: string
@@ -375,6 +380,8 @@ export interface HistoryProgram {
   total_credits: number | null
   started: string | null
   active: boolean
+  status: 'studying' | 'dropped_out' | 'passed_out'
+  status_on: string | null
 }
 export interface HistorySession {
   name: string
@@ -769,6 +776,7 @@ export interface RevertIn {
 export interface RosterRow {
   student: PersonOut
   enrolled: boolean
+  study_status: 'studying' | 'dropped_out' | 'passed_out'
   submission_id: number | null
   result: Result
 }
@@ -867,8 +875,11 @@ export interface SoFar {
   total: number | null
   max_total: number
 }
-export interface StatusIn {
-  status: 'planned' | 'current' | 'completed'
+export interface StatusCheck {
+  id: number
+  login_id: string
+  full_name: string
+  classes: string[]
 }
 export interface StepCodeIn {
   ticket: string
@@ -950,6 +961,7 @@ export interface StudentFullOut {
   guardian_name: string | null
   guardian_phone: string | null
   address: string | null
+  study_status: 'studying' | 'dropped_out' | 'passed_out'
   is_active: boolean
   must_change_password: boolean
   photo_id: number | null
@@ -972,6 +984,7 @@ export interface StudentInfo {
   program: ProgramBrief
   section: SectionBrief | null
   batch_year: number | null
+  study_status: 'studying' | 'dropped_out' | 'passed_out'
   date_of_birth: string | null
   guardian_name: string | null
   guardian_phone: string | null
@@ -991,11 +1004,13 @@ export interface StudentOut {
   guardian_name: string | null
   guardian_phone: string | null
   address: string | null
+  study_status: 'studying' | 'dropped_out' | 'passed_out'
   is_active: boolean
   must_change_password: boolean
   photo_id: number | null
 }
 export interface StudentPrivate {
+  statuses: StudentStatusOut[]
   details: DetailGroup[]
   date_of_birth: string | null
   guardian_name: string | null
@@ -1012,9 +1027,19 @@ export interface StudentProfile {
   program: ProgramBrief
   section: SectionBrief | null
   batch_year: number | null
+  study_status: 'studying' | 'dropped_out' | 'passed_out'
+  status_on: string | null
   is_active: boolean
   private: StudentPrivate | null
   photo_id: number | null
+}
+export interface StudentStatusOut {
+  status: 'studying' | 'dropped_out' | 'passed_out'
+  on_date: string
+  reason: string | null
+  session: string | null
+  made_by: string
+  made_at: string
 }
 export interface StudentUpdate {
   student_no?: string | null
@@ -1110,6 +1135,7 @@ export interface SummaryStudent {
   student_no: string
   full_name: string
   enrolled: boolean
+  study_status: 'studying' | 'dropped_out' | 'passed_out'
   photo_id: number | null
   joined_on: string
 }
@@ -1224,4 +1250,13 @@ export interface WebSessionOut {
   expires_in: number
   user: MeOut
   backup_codes: string[] | null
+}
+export interface app__schemas__academics__StatusIn {
+  status: 'planned' | 'current' | 'completed'
+}
+export interface app__schemas__people__StatusIn {
+  student_ids: number[]
+  status: 'dropped_out' | 'passed_out'
+  on_date: string
+  reason?: string | null
 }

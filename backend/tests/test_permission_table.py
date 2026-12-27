@@ -57,7 +57,7 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("POST", "/me/devices"): ("any", None),
     ("GET", "/me/due-soon"): ("student", None),
     ("GET", "/me/home"): ("any", None),  # each role gets its own card; lists start from the visible classes
-    ("PUT", "/me/contact"): ("any", None),  # only my own phone/email (tests/test_profile_photo.py)
+    ("PUT", "/me/contact"): ("any", None),  # only my own phone/email; students are refused (tests/test_study_status.py)
     ("PUT", "/me/photo"): ("any", None),
     ("DELETE", "/me/photo"): ("any", None),
     ("GET", "/users/{user_id}/photo"): ("any", None),  # only people who share a class, and admins
@@ -174,7 +174,8 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
         ("POST", "/admin/programs/{program_id}/subjects/import"),
         ("POST", "/admin/sections"), ("PUT", "/admin/sections/{section_id}"), ("DELETE", "/admin/sections/{section_id}"),
         ("GET", "/admin/settings"), ("PUT", "/admin/settings"),
-        ("GET", "/admin/student-details"), ("GET", "/admin/students"), ("POST", "/admin/students"), ("POST", "/admin/students/import"),
+        ("GET", "/admin/student-details"), ("POST", "/admin/students/status"), ("POST", "/admin/students/{user_id}/bring-back"),
+        ("GET", "/admin/students"), ("POST", "/admin/students"), ("POST", "/admin/students/import"),
         ("GET", "/admin/students/{user_id}/history"), ("GET", "/admin/students/{user_id}/history/pdf"),
         ("GET", "/admin/students/{user_id}"), ("PUT", "/admin/students/{user_id}"),
         ("DELETE", "/admin/students/{user_id}"),

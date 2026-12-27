@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../students/student_detail_screen.dart' show openStudent;
 import '../../data/admin_models.dart';
 import '../../data/attendance_models.dart';
+import '../../data/models.dart' show leftText;
 import '../admin/admin_common.dart';
 import '../profile/person_avatar.dart';
 import 'attendance_providers.dart';
@@ -120,7 +121,7 @@ class _SummaryTile extends StatelessWidget {
       title: Row(
         children: [
           Flexible(child: Text(row.fullName, overflow: TextOverflow.ellipsis)),
-          if (!row.enrolled) const Tag('Left class'),
+          if (!row.enrolled) Tag(leftText(row.status)),
         ],
       ),
       subtitle: Text(

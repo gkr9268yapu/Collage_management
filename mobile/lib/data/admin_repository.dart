@@ -185,14 +185,15 @@ class AdminRepository {
     String? search,
     int? programId,
     int? sectionId,
-    bool includeInactive = false,
+    bool includeInactive = false, // teachers
+    String show = 'studying', // students: also dropped_out, passed_out, login_off, all
     int offset = 0,
   }) => _call(
     () async => (await _list(_path(role), {
       if (search != null && search.isNotEmpty) 'search': search,
       'program_id': ?programId,
       'section_id': ?sectionId,
-      'include_inactive': includeInactive,
+      if (role == Role.student) 'show': show else 'include_inactive': includeInactive,
       'limit': pageSize,
       'offset': offset,
     })).map((j) => Person.fromJson(j, role)).toList(),
@@ -220,6 +221,25 @@ class AdminRepository {
 
   Future<Person> updatePerson(Role role, int id, Map<String, Object?> fields) =>
       _call(() async => Person.fromJson(await _send('PUT', '${_path(role)}/$id', fields), role));
+
+  /// Marks a student as dropped out or passed out. The answer: the classes they leave.
+  Future<List<String>> markStudent(int id, String status, String day, String reason, {bool preview = false}) =>
+      _call(() async {
+        final r = await _api.dio.post<List<dynamic>>(
+          '/admin/students/status',
+          queryParameters: {'preview': preview},
+          data: {
+            'student_ids': [id],
+            'status': status,
+            'on_date': day,
+            'reason': reason.isEmpty ? null : reason,
+          },
+        );
+        return [for (final s in r.data!) ...((s as Map<String, dynamic>)['classes'] as List).cast<String>()];
+      });
+
+  Future<void> bringBack(int id, int sectionId, String reason) =>
+      _call(() => _send('POST', '/admin/students/$id/bring-back', {'section_id': sectionId, 'reason': reason}));
 
   /// "deleted", or "deactivated" when the person already has records.
   Future<String> deletePerson(Role role, int id) =>

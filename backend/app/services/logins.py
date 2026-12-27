@@ -274,7 +274,7 @@ def _open(db: Session, ticket: str, purpose: str) -> tuple[LoginCode, User]:
     row = db.scalar(select(LoginCode).where(LoginCode.ticket_hash == hash_token(ticket), LoginCode.purpose == purpose)
                     .with_for_update())
     user = db.get(User, row.user_id) if row is not None else None
-    if (row is None or row.done_at is not None or row.all_tries >= ALL_TRIES or user is None or not user.is_active
+    if (row is None or row.done_at is not None or row.all_tries >= ALL_TRIES or user is None or not user.may_log_in
             or row.created_at < utcnow() - timedelta(minutes=TICKET_MINUTES)):
         raise _error(status.HTTP_410_GONE, START_AGAIN)
     return row, user

@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Literal
 
-from app.schemas.common import OutModel
+from app.schemas.common import OutModel, StudyStatus
 from app.schemas.grades import StudentBrief
 
 
@@ -14,7 +14,8 @@ class HistoryCourse(OutModel):
     letter: str | None  # None until the grades are published
     points: float | None
     # enrolled = the session is running · waiting = it ended, grades not published yet
-    status: Literal["enrolled", "waiting", "completed"]
+    # dropped_out / not_finished = it was running when the student dropped out / passed out: no grade
+    status: Literal["enrolled", "waiting", "completed", "dropped_out", "not_finished"]
 
 
 class HistorySession(OutModel):
@@ -34,7 +35,9 @@ class HistoryProgram(OutModel):
     name: str
     total_credits: float | None  # needed to finish
     started: date | None  # first day of the student's first session
-    active: bool
+    active: bool  # still studying (for older versions of the app)
+    status: StudyStatus
+    status_on: date | None  # when the student dropped out or passed out
 
 
 class HistoryOut(OutModel):

@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import EmailStr, Field, model_validator
 
-from app.schemas.common import InModel, OutModel, ProgramBrief, SectionBrief
+from app.schemas.common import InModel, OutModel, ProgramBrief, SectionBrief, StudyStatus
 
 PASSWORD_MIN = 8
 PASSWORD_MAX = 128
@@ -55,6 +55,7 @@ class StudentInfo(OutModel):
     program: ProgramBrief
     section: SectionBrief | None
     batch_year: int | None
+    study_status: StudyStatus = "studying"  # passed_out = this login only reads
     date_of_birth: date | None
     guardian_name: str | None
     guardian_phone: str | None

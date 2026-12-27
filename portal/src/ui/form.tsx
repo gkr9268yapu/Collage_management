@@ -12,7 +12,7 @@ export interface FieldSpec {
   hint?: ReactNode
   required?: boolean
   min?: number
-  max?: number
+  max?: number | string // a date: 2026-12-31
   step?: number | 'any'
   maxLength?: number
   half?: boolean // two of these share a row

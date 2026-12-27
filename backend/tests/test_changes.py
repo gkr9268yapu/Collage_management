@@ -115,7 +115,7 @@ ACTIONS = {
     "change a student": ("people", "Changed the details of student S001 (S001)", _put("students/{w.student1.id}", {
         "phone": "9800000001", "address": "Biratnagar"})),
     "delete a student": ("people", "Deleted the student student S003 (S003)", _delete("students/{w.student3.id}")),
-    "delete a student with classes": ("people", "Turned off the login of student S001 (S001)", _delete("students/{w.student1.id}")),
+    "delete a teacher with classes": ("people", "Turned off the login of teacher T001 (T001)", _delete("teachers/{w.teacher1.id}")),
     "turn off a login": ("people", "Turned off the login of teacher T001 (T001)", lambda c, w, h: ok(
         c.patch(f"{ADMIN}/users/{w.teacher1.id}/active", headers=h, json={"is_active": False}))),
     "add a teacher": ("people", "Added the teacher Ram Rai (T900)", _post("teachers", lambda w: {
@@ -268,14 +268,14 @@ def test_1_12_heads_teachers_and_students_see_no_work_of_the_office(client, db, 
     ok(give(client, boss, world.teacher2, ["head"], head={"program_id": world.bit.id, "may": ["teachers"]}))
     t2 = auth(client, "T002", "teacher")
     ok(client.post(f"{API}/offerings/{world.it_n.id}/teachers", headers=t2, json={"teacher_id": world.teacher2.id}))
-    ok(client.put(f"{API}/me/contact", headers=auth(client, "S001", "student"), json={"phone": "9800000009"}))
+    ok(client.put(f"{API}/me/contact", headers=auth(client, "T001", "teacher"), json={"phone": "9800000009"}))
     assert ok(client.get(f"{API}/changes", headers=t2)).json() == []
-    student, head = client.get(f"{API}/changes", headers=boss).json()[:2]
-    assert (head["level"], student["level"]) == ("Head of program", "Student")
-    for change in (head, student):
+    own, head = client.get(f"{API}/changes", headers=boss).json()[:2]
+    assert (head["level"], own["level"]) == ("Head of program", "Teacher")
+    for change in (head, own):
         ok(revert(client, boss, change["id"]))
     db.rollback()
-    assert db.scalar(select(User.phone).where(User.id == world.student1.id)) is None
+    assert db.scalar(select(User.phone).where(User.id == world.teacher1.id)) is None
 
 
 # ---------- 1.14: what is kept ----------

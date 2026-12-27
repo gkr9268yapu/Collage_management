@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.database import utcnow
 from app.core.levels import HEAD_TICKS, LEVELS, RIGHTS, head_of, needs_code, rights_of, why_not_handle
 from app.core.security import generate_temporary_password, hash_password
-from app.core.student_fields import DETAILS, IN_USERS
+from app.core.student_fields import DETAILS, DROPPED_OUT, IN_USERS, STUDYING
 from app.models import Program, Section, StudentProfile, TeacherProfile, User
 from app.schemas.auth import HeadInfo, MeOut, StudentInfo, TeacherInfo
 from app.schemas.common import ProgramBrief, SectionBrief
@@ -57,7 +57,7 @@ def student_out(user: User) -> StudentOut:
         email=user.email, phone=user.phone, program=ProgramBrief.model_validate(p.program),
         section=SectionBrief.model_validate(p.section) if p.section else None,
         batch_year=p.batch_year, date_of_birth=p.date_of_birth, guardian_name=p.guardian_name,
-        guardian_phone=p.guardian_phone, address=p.address,
+        guardian_phone=p.guardian_phone, address=p.address, study_status=p.study_status,
         is_active=user.is_active, must_change_password=user.must_change_password, photo_id=user.photo_id,
     )
 
@@ -138,8 +138,10 @@ def waiting_users(db: Session, actor: User, role: str, program_id: int | None, s
             .order_by(User.login_id).options(selectinload(User.level_rows)))
     if program_id is not None:
         stmt = stmt.where(profile.program_id == program_id)
-    if section_id is not None and role == "student":
-        stmt = stmt.where(StudentProfile.section_id == section_id)
+    if role == "student":
+        stmt = stmt.where(StudentProfile.study_status != DROPPED_OUT)
+        if section_id is not None:
+            stmt = stmt.where(StudentProfile.section_id == section_id)
     return [u for u in db.scalars(stmt) if why_not_handle(actor, u) is None]
 
 
@@ -156,9 +158,15 @@ def give_temp_password(db: Session, user: User) -> str:
     return temp
 
 
+def _refuse_dropped_out(target: User) -> None:
+    if target.student_profile is not None and target.student_profile.study_status == DROPPED_OUT:
+        raise _http(status.HTTP_409_CONFLICT, "This student dropped out, so the login is closed. Bring the student back first")
+
+
 def reset_password(db: Session, actor: User, target: User) -> TemporaryPasswordOut:
     if why := why_not_handle(actor, target):
         raise _http(status.HTTP_403_FORBIDDEN, why)
+    _refuse_dropped_out(target)
     temp = give_temp_password(db, target)
     note(db, "people", f"Gave {target.full_name} ({target.login_id}) a new first password")
     db.commit()
@@ -193,6 +201,7 @@ def set_active(db: Session, actor: User, target: User, on: bool) -> None:
         raise _http(status.HTTP_422_UNPROCESSABLE_CONTENT, "You cannot deactivate your own account")
     if why := why_not_handle(actor, target):
         raise _http(status.HTTP_403_FORBIDDEN, why)
+    _refuse_dropped_out(target)
     target.is_active = on
     if not on:
         revoke_all_refresh_tokens(db, target.id)
@@ -207,6 +216,7 @@ def new_passwords(db: Session, actor: User, user_ids: list[int]) -> list[Importe
     users = list(db.scalars(
         select(User).where(User.id.in_(ids), User.role.in_(("teacher", "student")), User.is_active.is_(True),
                            User.must_change_password.is_(True)).order_by(User.login_id).with_for_update()))
+    users = [u for u in users if u.may_log_in]
     if why := next((w for u in users if (w := why_not_handle(actor, u))), None):
         raise _http(status.HTTP_403_FORBIDDEN, why)
     if len(users) != len(ids):
@@ -327,9 +337,11 @@ def update_student(db: Session, user: User, changes: dict) -> User:
 
 # ---------- delete ----------
 def delete_or_deactivate_user(db: Session, user: User) -> str:
-    """Delete the user. If they already have records (enrollments, attendance...),
-    the database refuses, and we deactivate them instead so no history is lost."""
-    user_id = user.id
+    """Delete the user. If they already have records (enrollments, attendance...), the database refuses. Then a
+    teacher is deactivated instead, and for a student the admin decides: login off, or dropped out."""
+    user_id, student = user.id, user.role == "student"
+    advice = "Mark the student as dropped out instead" if student and user.student_profile.study_status == STUDYING else \
+        "The record stays for good"
     if user.levels:  # deleting would also delete the access, and that can't come back
         raise _http(status.HTTP_409_CONFLICT,
                     "This person has an access level. The founder takes it away first, or turn the account off")
@@ -337,6 +349,9 @@ def delete_or_deactivate_user(db: Session, user: User) -> str:
         with db.begin_nested():
             db.delete(user)
     except IntegrityError:
+        if student:
+            db.rollback()
+            raise _http(status.HTTP_409_CONFLICT, f"This student already has records, so the account can't be deleted. {advice}") from None
         db.get(User, user_id).is_active = False
         revoke_all_refresh_tokens(db, user_id)
         db.commit()

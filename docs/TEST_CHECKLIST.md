@@ -16,6 +16,10 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Course: create a session (dates, class weekdays, a holiday), see the class-day count.
 - [ ] Course: add a subject, a section, a class; set the class's attendance marks (e.g. 50).
 - [ ] Teachers / Students: add one, reset a password, deactivate and reactivate.
+- [ ] Students: mark one as dropped out (last day, reason) → the login page says "Your account is closed", the student is gone
+      from the sheet of today, and the history says "Dropped out". Bring back → the login works again.
+- [ ] Students (website): mark two as passed out together → they can log in, but not hand in, reply or vote. Revert it in the
+      change history → they are back in their classes.
 - [ ] Import (menu → Import): choose an Excel (.xlsx) file, and once paste rows copied from Excel.
       The preview shows the columns read (e.g. "Roll No → student_no") and who will be added; Cancel
       saves nothing, Import adds them and offers the passwords file.
@@ -62,7 +66,7 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
       Profile, posting an answer, chat, forms and taking attendance have no bottom bar.
 - [ ] Search (bottom bar): student finds own subjects/assignments/DQs only; teacher also finds own students; admin finds students, teachers, subjects, classes. Each result opens its page. One letter shows nothing.
 - [ ] Student → Teachers tile: the teachers of this session's subjects with designation and email (no phone); tap → the class chat; ✉ opens the mail app.
-- [ ] ☰ → Edit profile: change email and phone → saved, still there after closing the app. Someone else's email → "already used".
+- [ ] ☰ → Edit profile (teacher; a student only changes the photo): change email and phone → saved, still there after closing the app. Someone else's email → "already used".
 - [ ] Add a photo (also a sideways phone photo and a PNG) → it shows upright and square in the header, menu, profile, chat (beside your messages for others), lists. Remove it → initials again.
 - [ ] A student in another class can't see the photo (initials only). Admin → the student's page → Remove photo works.
 - [ ] ☰ → Notification settings: student sees 3 switches, teacher 1, admin none. Turn "Class messages" off → no pop-up for a new message, but it is still in the bell.

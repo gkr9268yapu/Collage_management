@@ -7,15 +7,19 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import get_db
 from app.core.deps import require_admin
+from app.core.student_fields import DROPPED_OUT, PASSED_OUT, STUDYING
 from app.models import StudentProfile, TeacherProfile, User
 from app.schemas.people import (
     ActiveIn,
+    BringBackIn,
     CreatedStudentOut,
     CreatedTeacherOut,
     DeleteResult,
     ImportedUser,
     ImportResult,
     NewPasswordsIn,
+    StatusCheck,
+    StatusIn,
     StudentCreate,
     StudentFullOut,
     StudentOut,
@@ -28,7 +32,7 @@ from app.schemas.people import (
 )
 from app.schemas.students import DetailGroup
 from app.services import people as svc
-from app.services import student_details
+from app.services import student_details, student_status
 from app.services.table_import import MAX_IMPORT_BYTES
 
 router = APIRouter()
@@ -117,19 +121,26 @@ def delete_teacher(user_id: int, db: Session = Depends(get_db)):
 
 
 # ---------- students ----------
+# studying: also with the login off. login_off: whoever could log in if the login was on
+Show = Literal["studying", "dropped_out", "passed_out", "login_off", "all"]
+
+
 @router.get("/students", response_model=list[StudentOut], tags=["admin: students"])
 def list_students(
     response: Response,
     search: str | None = Query(None, max_length=100),
     program_id: int | None = None,
     section_id: int | None = None,
-    include_inactive: bool = False,
-    accounts: Accounts = "active",
+    show: Show = "studying",
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ):
-    stmt = _search_stmt("student", StudentProfile, search, program_id, "all" if include_inactive else accounts)
+    stmt = _search_stmt("student", StudentProfile, search, program_id, "all")
+    if show in (STUDYING, DROPPED_OUT, PASSED_OUT):
+        stmt = stmt.where(StudentProfile.study_status == show)
+    elif show == "login_off":
+        stmt = stmt.where(User.is_active.is_(False), StudentProfile.study_status != DROPPED_OUT)
     if section_id is not None:
         stmt = stmt.where(StudentProfile.section_id == section_id)
     return [svc.student_out(u) for u in _page(db, response, stmt, limit, offset)]
@@ -151,6 +162,22 @@ def import_students(file: UploadFile = File(...), preview: bool = Query(False), 
     return ImportResult(created=created, preview=preview, columns=columns)
 
 
+@router.post("/students/status", response_model=list[StatusCheck], tags=["admin: students"])
+def mark_students(body: StatusIn, preview: bool = Query(False), admin: User = Depends(require_admin),
+                  db: Session = Depends(get_db)):
+    """Dropped out (one student) or passed out (one or many). preview=true saves nothing and says which running
+    classes they would leave."""
+    return student_status.mark(db, admin, body, preview)
+
+
+@router.post("/students/{user_id}/bring-back", response_model=StudentFullOut, tags=["admin: students"])
+def bring_student_back(user_id: int, body: BringBackIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Studying again after dropping out or passing out, with the same ID and record. The login opens."""
+    user = _get_user(db, user_id, "student")
+    student_status.bring_back(db, admin, user, body.section_id, body.reason)
+    return svc.student_full(user)
+
+
 @router.get("/student-details", response_model=list[DetailGroup], tags=["admin: students"])
 def empty_student_details():
     """All details that can be filled in, without values: for the form of a new student."""
@@ -170,7 +197,7 @@ def update_student(user_id: int, body: StudentUpdate, db: Session = Depends(get_
 
 @router.delete("/students/{user_id}", response_model=DeleteResult, tags=["admin: students"])
 def delete_student(user_id: int, db: Session = Depends(get_db)):
-    """Deletes the student, or deactivates them if they are already enrolled or have records."""
+    """Only a student without any record. Everybody else can be marked as dropped out (409 says so)."""
     return DeleteResult(result=svc.delete_or_deactivate_user(db, _get_user(db, user_id, "student")))
 
 

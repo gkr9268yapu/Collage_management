@@ -2,19 +2,27 @@
 
 Use in a route like:  user: User = Depends(require_admin)
 """
+import re
+
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.levels import ADMIN, FOUNDER, MANAGEMENT, is_admin, is_founder, may_manage_access
 from app.core.security import decode_access_token
+from app.core.student_fields import PASSED_OUT
 from app.models import User
 from app.services import logins
 from app.services.change_log import acting
 
 _bearer = HTTPBearer(auto_error=False)
+
+# A student who passed out only reads (3.6). This is all they may still change: their photo, password, devices and
+# notifications, and that a chat was read. A new endpoint is closed for them until it is added here.
+_PASSED_OUT_MAY = re.compile(r"/api/v1/(me/(photo|password|devices|logins/\d+|notification-settings|notifications/.+)"
+                             r"|auth/web/password|offerings/\d+/messages/read)")
 
 
 def _unauthorized(detail: str = "Not logged in or session expired") -> HTTPException:
@@ -24,6 +32,7 @@ def _unauthorized(detail: str = "Not logged in or session expired") -> HTTPExcep
 
 
 def get_current_user_allow_temp_password(
+    request: Request,
     creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: Session = Depends(get_db),
 ) -> User:
@@ -38,11 +47,14 @@ def get_current_user_allow_temp_password(
         raise _unauthorized() from None
     user = db.get(User, user_id)
     # Checked on every request, so deactivating a user takes effect immediately.
-    if user is None or not user.is_active or user.role != payload.get("role"):
+    if user is None or not user.may_log_in or user.role != payload.get("role"):
         raise _unauthorized()
     device = logins.device_of(db, user, payload.get("did"))
     if device is None:  # logged out from another device, or a level was given that needs a code
         raise _unauthorized()
+    if (user.student_profile is not None and user.student_profile.study_status == PASSED_OUT
+            and request.method not in ("GET", "HEAD") and not _PASSED_OUT_MAY.fullmatch(request.url.path)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You have passed out, so you can only read here")
     db.info["device_id"] = device.id
     acting(db, user)  # what this person saves goes into the change history
     return user

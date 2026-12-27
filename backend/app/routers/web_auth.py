@@ -90,7 +90,7 @@ def web_refresh(request: Request, portal_session: str | None = Cookie(None), db:
     """A new short access token for a browser that is still logged in."""
     row = _row(db, portal_session)
     user = db.get(User, row.user_id) if row is not None else None
-    if row is None or row.revoked_at is not None or row.expires_at <= utcnow() or user is None or not user.is_active:
+    if row is None or row.revoked_at is not None or row.expires_at <= utcnow() or user is None or not user.may_log_in:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired, please log in again")
     device = logins.refreshed(db, user, row, request.client.host if request.client else None)
     if device is None:  # taken out of the list, or this person needs a code now

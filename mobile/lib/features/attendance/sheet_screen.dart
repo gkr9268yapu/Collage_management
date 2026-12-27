@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../students/student_detail_screen.dart' show openStudent;
 import '../../data/attendance_models.dart';
+import '../../data/models.dart' show studyText;
 import '../admin/admin_common.dart';
 import '../home/home_providers.dart';
 import 'attendance_providers.dart';
@@ -73,7 +74,14 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
   }
 
   void _tap(DayStudent s) {
-    if (!s.enrolled) return showMessage(context, '${s.fullName} is no longer in this class.');
+    if (!s.enrolled) {
+      return showMessage(
+        context,
+        s.status == 'studying'
+            ? '${s.fullName} is no longer in this class.'
+            : '${s.fullName}: ${studyText(s.status).toLowerCase()}.',
+      );
+    }
     if (!_canEdit) return showMessage(context, _day?.reason ?? 'This day cannot be changed.');
     if (s.locked) return showMessage(context, s.correction!.text);
     _set(s, _marks[s.studentId]!.next);

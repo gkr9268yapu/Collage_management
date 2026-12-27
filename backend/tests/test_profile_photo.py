@@ -34,7 +34,7 @@ def photo(client, headers, user_id):
 
 # ---------- phone and email ----------
 def test_change_my_phone_and_email(client, db, world):
-    s1 = auth(client, "S001", "student")
+    s1 = auth(client, "T001", "teacher")  # a student can't: test_study_status.py
     r = client.put(f"{API}/me/contact", json={"email": "Sita@Example.com", "phone": "+977 980-1234567"}, headers=s1)
     assert r.status_code == 200, r.text
     assert (r.json()["email"], r.json()["phone"]) == ("Sita@example.com", "+977 980-1234567")
@@ -47,7 +47,7 @@ def test_change_my_phone_and_email(client, db, world):
 def test_email_must_be_unique_and_valid(client, db, world):
     world.teacher1.email = "anita@college.edu"
     db.commit()
-    s1 = auth(client, "S001", "student")
+    s1 = auth(client, "T002", "teacher")
     r = client.put(f"{API}/me/contact", json={"email": "ANITA@college.edu"}, headers=s1)
     assert r.status_code == 409 and "already used" in r.json()["detail"]
     for bad in ({"email": "not-an-email"}, {"phone": "call me"}, {"phone": "1" * 31}, {"full_name": "New name"},

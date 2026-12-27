@@ -61,6 +61,7 @@ class DayStudent {
     required this.fullName,
     this.mark,
     this.enrolled = true,
+    this.status = 'studying',
     this.correction,
   });
   final int studentId;
@@ -68,6 +69,7 @@ class DayStudent {
   final String fullName;
   final Mark? mark; // null = not marked yet
   final bool enrolled; // false = left the class, old mark only
+  final String status; // studying / dropped_out / passed_out
   final Correction? correction;
 
   factory DayStudent.fromJson(Map<String, dynamic> j) => DayStudent(
@@ -76,6 +78,7 @@ class DayStudent {
     fullName: j['full_name'] as String,
     mark: Mark.tryParse(j['status']),
     enrolled: j['enrolled'] as bool,
+    status: j['study_status'] as String? ?? 'studying',
     correction: Correction.read(j['correction']),
   );
 
@@ -145,6 +148,7 @@ class AttendanceDay {
           fullName: s.fullName,
           mark: marks[s.studentId] ?? s.mark,
           enrolled: s.enrolled,
+          status: s.status,
         ),
     ],
   );
@@ -220,7 +224,16 @@ class Score {
 }
 
 class SummaryRow {
-  const SummaryRow(this.studentId, this.studentNo, this.fullName, this.enrolled, this.score, {this.photoId});
+  const SummaryRow(
+    this.studentId,
+    this.studentNo,
+    this.fullName,
+    this.enrolled,
+    this.score, {
+    this.photoId,
+    this.status = 'studying',
+  });
+  final String status;
   final int studentId;
   final String studentNo;
   final String fullName;
@@ -234,6 +247,7 @@ class SummaryRow {
     j['enrolled'] as bool,
     Score.fromJson(j),
     photoId: j['photo_id'] as int?,
+    status: j['study_status'] as String? ?? 'studying',
   );
 }
 

@@ -21,6 +21,8 @@ A mobile app for a college with three separate roles: Student, Teacher and Admin
 
 **More access levels (Stage 11a, added 2026-12-25, website only):** founder, management, admin, head of program, level 1 (numbers), level 2 (student records), inquiry, admission, enrollment, reception and HR. One person can have several. The founder gives them; the pages for each level come with the later parts of Stage 11 and after.
 
+**Status of a student (Stage 12a, added 2026-12-27):** studying, dropped out or passed out; only the admin changes it. Dropped out closes the login, passed out can only read. Only the office changes the phone and email of a student.
+
 Access is enforced on the server, not just hidden in the UI. A teacher must never be able to fetch data for a subject they are not assigned to.
 
 ## Login and session
