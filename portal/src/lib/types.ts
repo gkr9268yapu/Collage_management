@@ -1095,6 +1095,7 @@ export interface SendOnIn {
 export interface SessionCounts {
   id: number
   name: string
+  studying: number
   added: number
   dropped_out: number
   passed_out: number

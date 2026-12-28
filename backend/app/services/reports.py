@@ -4,11 +4,14 @@
 - Added: in the first session in which the student is in a class. So it stays right when old students are imported later.
 - Dropped out, passed out: in the session of the day that the admin wrote. A day between two sessions belongs to the one
   before. Who comes back still counts there; a mistake that was reverted is gone, because its row is gone.
+- Studying in a session: who had a class until then and was studying on its last day (the day before the next session
+  starts, so the numbers always fit to added, dropped out and passed out). For the newest session: today.
 - Program and section are the ones the student has today.
 - Where from: the permanent address of who studies now.
 """
 from bisect import bisect_right
 from collections import Counter, defaultdict
+from datetime import timedelta
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -55,6 +58,27 @@ def _left(db: Session, sessions: list[AcademicSession]) -> set[tuple[int, str, i
     return out
 
 
+def _studying_at_end(db: Session, sessions: list[AcademicSession], shown: list[AcademicSession], rows: dict, first: dict[int, int]) -> dict[int, int]:
+    """session -> how many studied on its last day."""
+    place = {s.id: i for i, s in enumerate(sessions)}
+    history = defaultdict(list)
+    for student, what, day in db.execute(select(StudentStatus.student_id, StudentStatus.status, StudentStatus.on_date).order_by(StudentStatus.id)):
+        history[student].append((what, day))
+    out = {}
+    for s in shown:
+        i = place[s.id]
+        last = sessions[i + 1].start_date - timedelta(days=1) if i + 1 < len(sessions) else None
+        n = 0
+        for u, r in rows.items():
+            if u not in first or place[first[u]] > i:
+                continue
+            # the last change until that day; without one the student was studying
+            was = r.study_status if last is None else next((w for w, day in reversed(history[u]) if day <= last), STUDYING)
+            n += was == STUDYING
+        out[s.id] = n
+    return out
+
+
 def _provinces(rows) -> list[Province]:
     found: dict[tuple[str, str], Counter] = defaultdict(Counter, {("nepal", p): Counter() for p in nepal.PROVINCES})
     for r in rows:
@@ -93,13 +117,15 @@ def report(db: Session, session_id: int | None, program_id: int | None) -> Repor
 
     genders = Counter(_GENDER.get(r.gender, "unknown") for r in now)
     at = next((i for i, s in enumerate(sessions) if s.id == session_id), -1) + 1
+    shown = sessions[max(0, at - BARS):at]
+    ends = _studying_at_end(db, sessions, shown, rows, first)
     return ReportOut(
         sessions=[SessionName(id=s.id, name=s.name, running=s.status == "current") for s in reversed(sessions)],
         programs=[ProgramName(id=x.id, code=x.code, name=x.name) for x in programs], session_id=session_id, program_id=program_id,
         studying=Studying(total=len(now), women=genders["women"], men=genders["men"], other=genders["other"], unknown=genders["unknown"],
                           on_break=sum(r.study_status == ON_BREAK for r in rows.values()), no_class=sum(r.user_id not in first for r in now)),
-        by_session=[SessionCounts(id=s.id, name=s.name, added=totals["added", s.id], dropped_out=totals[DROPPED_OUT, s.id],
-                                  passed_out=totals[PASSED_OUT, s.id]) for s in sessions[max(0, at - BARS):at]],
+        by_session=[SessionCounts(id=s.id, name=s.name, studying=ends[s.id], added=totals["added", s.id], dropped_out=totals[DROPPED_OUT, s.id],
+                                  passed_out=totals[PASSED_OUT, s.id]) for s in shown],
         provinces=_provinces(now),
         by_program=_by_program(db, [x for x in programs if program_id in (None, x.id)], rows, now, {(u, w) for u, w, s in events if s == session_id}))
 

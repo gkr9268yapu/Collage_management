@@ -23,6 +23,7 @@ class Studying(OutModel):
 class SessionCounts(OutModel):
     id: int
     name: str
+    studying: int  # at the end of the session; for the newest one: now. Only students with a class until then
     added: int
     dropped_out: int
     passed_out: int

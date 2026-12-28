@@ -76,6 +76,29 @@ def test_dropped_out_and_passed_out(client, db, world, maya):
     assert table(numbers(client, maya))[("BIT", "M")] == (1, 1, 1, 0)
 
 
+def test_studying_at_the_end_of_each_session(client, db, world, maya):
+    w = world
+
+    def studying(**choose):
+        return {s["name"]: s["studying"] for s in numbers(client, maya, **choose)["by_session"]}
+
+    assert studying() == {"Nov-Dec 2026": 1, "Jan-Feb 2027": 2}  # two of the four have no class yet
+    leaves(db, w, w.student1, "dropped_out", date(2027, 1, 12))  # was still there at the end of the first one
+    assert studying() == {"Nov-Dec 2026": 1, "Jan-Feb 2027": 1}
+    leaves(db, w, w.student1, "studying", date(2027, 1, 20))  # came back
+    assert studying() == {"Nov-Dec 2026": 1, "Jan-Feb 2027": 2}
+    leaves(db, w, w.student2, "on_break", date(2027, 1, 20))
+    assert studying() == {"Nov-Dec 2026": 1, "Jan-Feb 2027": 1}
+    assert studying(session_id=w.completed.id) == {"Nov-Dec 2026": 1}  # an older session: its own last day, not today
+    assert studying(program_id=w.mba.id) == {"Nov-Dec 2026": 0, "Jan-Feb 2027": 0}
+
+
+def test_who_left_between_two_sessions_is_gone_at_the_end_of_the_first(client, db, world, maya):
+    leaves(db, world, world.student1, "passed_out", date(2026, 12, 28))
+    r = numbers(client, maya)["by_session"]
+    assert [(s["added"], s["passed_out"], s["studying"]) for s in r] == [(1, 1, 0), (1, 0, 1)]
+
+
 def test_women_and_men_always_add_up(client, db, world, maya):
     w = world
     for s, g in ((w.student1, "Female"), (w.student2, "Male"), (w.student3, "Other")):

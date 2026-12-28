@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DetailField, DetailGroup, ReportOut } from '../lib/types'
-import { sheets } from '../pages/admin/Reports'
+import { scale, sheets } from '../pages/admin/Reports'
 import { base, open, person, serve } from './server'
 
 const find = (role: string, name: string | RegExp) => screen.findByRole(role, { name }, { timeout: 5000 })
@@ -11,7 +11,7 @@ const n = (name: string | null, studying: number, added = 0, dropped_out = 0, pa
 const REPORT: ReportOut = {
   sessions: [{ id: 5, name: 'Nov-Dec 2026', running: true }, { id: 4, name: 'Sep-Oct 2026', running: false }], programs: [{ id: 1, code: 'BIT', name: 'Bachelor of IT' }, { id: 2, code: 'MBA', name: 'Master of Business' }],
   session_id: 5, program_id: null, studying: { total: 10, women: 6, men: 3, other: 0, unknown: 1, on_break: 2, no_class: 1 },
-  by_session: [{ id: 4, name: 'Sep-Oct 2026', added: 8, dropped_out: 0, passed_out: 1 }, { id: 5, name: 'Nov-Dec 2026', added: 4, dropped_out: 2, passed_out: 0 }],
+  by_session: [{ id: 4, name: 'Sep-Oct 2026', studying: 7, added: 8, dropped_out: 0, passed_out: 1 }, { id: 5, name: 'Nov-Dec 2026', studying: 9, added: 4, dropped_out: 2, passed_out: 0 }],
   provinces: [
     { kind: 'nepal', name: 'Koshi', count: 6, places: [{ name: 'Morang', count: 4 }, { name: 'Not filled in', count: 2 }] }, { kind: 'nepal', name: 'Bagmati', count: 1, places: [{ name: 'Kathmandu', count: 1 }] },
     { kind: 'abroad', name: 'Another country', count: 1, places: [{ name: 'India', count: 1 }] }, { kind: 'unknown', name: 'Not filled in', count: 2, places: [{ name: 'Not filled in', count: 2 }] },
@@ -28,21 +28,27 @@ describe('Reports', () => {
     await userEvent.click(await find('link', 'Open Reports'))
     const now = within(await find('region', 'Studying now'))
     expect(now.getByText('10')).toBeVisible()
-    expect(now.getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Women660%', 'Men330%', 'Not filled in110%']) // "Other" is 0: not shown
-    expect(now.getByText('2 more on a study break.')).toBeVisible()
+    expect(now.getByText('2 more than the session before')).toBeVisible()
     const added = within(screen.getByRole('region', { name: 'Added' }))
-    expect(added.getAllByRole('listitem').map((x) => x.textContent)).toEqual(['8Sep-Oct 2026', '4Nov-Dec 2026'])
-    expect(added.getByText('in Nov-Dec 2026')).toBeVisible()
+    expect(added.getAllByRole('listitem').map((x) => x.textContent)).toEqual(['8 in Sep-Oct 2026', '4 in Nov-Dec 2026'])
+    expect(added.getByText('4 fewer than the session before')).toBeVisible()
+    const rows = (name: string) => within(screen.getByRole('region', { name })).getAllByRole('listitem').map((x) => x.textContent)
+    expect(rows('Women and men')).toEqual(['Women660%', 'Men330%', 'Not filled in110%']) // "Other" is 0: not shown
+    expect(screen.getByText('Who studies now. 2 more on a study break')).toBeVisible()
+    expect(rows('Address filled in')).toEqual(['Filled in880%', 'Not yet220%'])
+    expect(rows('Students over time')).toEqual(['7Sep-Oct 2026', '9Nov-Dec 2026'])
+    expect(screen.getByText('Studying at the end of each session (1 more not in a class yet)')).toBeVisible()
     expect(within(screen.getAllByRole('navigation')[0]!).getAllByRole('link').map((x) => x.textContent)).toEqual(['Home', 'Reports', 'Settings'])
   })
   it('a province shows its districts', async () => {
     serve({ ...base(level1), 'GET /reports': REPORT })
     open('/reports')
-    const list = (name: string) => within(screen.getByRole('region', { name })).queryAllByRole('listitem').map((x) => x.textContent)
-    await find('region', 'Koshi') // the largest one is open
+    const list = (name: string) => within(screen.getByRole('list', { name })).queryAllByRole('listitem').map((x) => x.textContent)
+    await userEvent.click(await find('button', /^Koshi/))
     expect(list('Koshi')).toEqual(['Morang4', 'Not filled in2'])
     await userEvent.click(screen.getByRole('button', { name: /^Another country/ }))
     expect(list('Another country')).toEqual(['India1'])
+    expect(screen.queryByRole('list', { name: 'Koshi' })).toBeNull() // one at a time
     await userEvent.click(screen.getByRole('button', { name: /^Not filled in/ }))
     expect(screen.getByText(/^2 students without a province/)).toBeVisible()
   })
@@ -50,11 +56,20 @@ describe('Reports', () => {
     serve({ ...base(level1), 'GET /reports': REPORT })
     open('/reports')
     const table = within(await screen.findByRole('table', {}, { timeout: 5000 }))
+    expect(cells(table.getAllByRole('row')[4]!)).toEqual(['No section yet', '', '1', '0', '0', '0']) // few sections: open at once
+    await userEvent.click(table.getByRole('button', { name: 'BIT' }))
+    await userEvent.click(table.getByRole('button', { name: 'MBA' }))
     expect(table.getAllByRole('row').slice(1).map(cells)).toEqual([['BITBachelor of IT', '2', '9', '3', '1', '0'], ['MBAMaster of Business', '1', '1', '1', '1', '0'], ['All programs', '3', '10', '4', '2', '0']])
-    await userEvent.click(table.getByRole('button', { name: 'BIT' }))
-    expect(cells(table.getAllByRole('row')[4]!)).toEqual(['No section yet', '', '1', '0', '0', '0'])
-    await userEvent.click(table.getByRole('button', { name: 'BIT' }))
+  })
+  it('many sections are closed until a click', async () => {
+    const many = Array.from({ length: 8 }, (_, i) => n(`S${i}`, 1))
+    serve({ ...base(level1), 'GET /reports': { ...REPORT, by_program: [{ ...REPORT.by_program[0]!, sections: many }, REPORT.by_program[1]!] } })
+    open('/reports')
+    const table = within(await screen.findByRole('table', {}, { timeout: 5000 }))
     expect(table.getAllByRole('row')).toHaveLength(4)
+    await userEvent.click(table.getByRole('button', { name: 'MBA' }))
+    expect(table.getByText('Section X')).toBeVisible()
+    expect(table.queryByText('Section S0')).toBeNull()
   })
   it('chooses a program and a session', async () => {
     const sent = serve({ ...base(level1), 'GET /reports': REPORT, 'GET /reports?session_id=4&program_id=2': { ...REPORT, session_id: 4, program_id: 2, by_program: [REPORT.by_program[1]!] } })
@@ -68,13 +83,25 @@ describe('Reports', () => {
   it('a new college without sessions and students', async () => {
     serve({ ...base(level1), 'GET /reports': { ...REPORT, sessions: [], session_id: null, by_session: [], programs: [], by_program: [], studying: { total: 0, women: 0, men: 0, other: 0, unknown: 0, on_break: 0, no_class: 0 } } })
     open('/reports')
-    expect(await screen.findAllByText('No session has started yet.', {}, { timeout: 5000 })).toHaveLength(3)
+    expect(await screen.findAllByText('No session has started yet', {}, { timeout: 5000 })).toHaveLength(4)
     expect(screen.getByText('Nobody studies here now.')).toBeVisible()
+  })
+  it('an older session: "Studying now" stays today, and says how many it was then', async () => {
+    serve({ ...base(level1), 'GET /reports': { ...REPORT, session_id: 4, by_session: REPORT.by_session.slice(0, 1) } })
+    open('/reports')
+    const now = within(await find('region', 'Studying now'))
+    expect(now.getByText('10')).toBeVisible()
+    expect(now.getByText('7 at the end of Sep-Oct 2026')).toBeVisible()
+    expect(within(screen.getByRole('region', { name: 'Added' })).getByText('The first session')).toBeVisible()
+    expect(screen.getByText('From the second session on, a line shows the change.')).toBeVisible()
+  })
+  it('the lines of the chart are on round numbers', () => {
+    expect([1, 4, 10, 126, 2000].map((n) => scale(n))).toEqual([[0, 1], [0, 1, 2, 3, 4], [0, 5, 10], [0, 50, 100, 150], [0, 500, 1000, 1500, 2000]])
   })
   it('the Excel file has the same numbers', () => {
     const [now, sessions, places, programs] = sheets(REPORT)
     expect(now!.rows).toContainEqual(['Total', 10])
-    expect(sessions!.rows.at(-1)).toEqual(['Nov-Dec 2026', 4, 2, 0])
+    expect(sessions!.rows.at(-1)).toEqual(['Nov-Dec 2026', 9, 4, 2, 0])
     expect(places!.rows).toContainEqual(['Koshi', 'Morang', 4])
     expect(programs!.rows.at(-1)).toEqual(['All', '', 10, 4, 2, 0])
   })

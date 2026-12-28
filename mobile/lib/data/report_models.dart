@@ -2,8 +2,9 @@
 library;
 
 class SessionCounts {
-  const SessionCounts(this.name, this.added, this.droppedOut, this.passedOut);
+  const SessionCounts(this.name, this.studying, this.added, this.droppedOut, this.passedOut);
   final String name;
+  final int studying; // at the end of the session, only who has had a class
   final int added;
   final int droppedOut;
   final int passedOut;
@@ -77,6 +78,9 @@ class Report {
   final List<Province> provinces;
   final List<ProgramCounts> byProgram;
 
+  /// Who studies now and has a province (or another country) in the permanent address.
+  int get withAddress => total - provinces.where((p) => p.kind == 'unknown').fold(0, (n, p) => n + p.count);
+
   factory Report.fromJson(Map<String, dynamic> j) {
     List<T> list<T>(Object? from, T Function(Map<String, dynamic> x) read) => [
       for (final x in from! as List) read(x as Map<String, dynamic>),
@@ -99,7 +103,13 @@ class Report {
       noClass: s['no_class'] as int,
       bySession: list(
         j['by_session'],
-        (x) => SessionCounts(x['name'] as String, x['added'] as int, x['dropped_out'] as int, x['passed_out'] as int),
+        (x) => SessionCounts(
+          x['name'] as String,
+          x['studying'] as int,
+          x['added'] as int,
+          x['dropped_out'] as int,
+          x['passed_out'] as int,
+        ),
       ),
       provinces: list(
         j['provinces'],

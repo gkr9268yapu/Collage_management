@@ -1048,10 +1048,19 @@ The page Reports (website and app) shows how many students study, came and left,
   break is a separate number.
 - **Added** counts in the first session in which the student is in a class. A planned session does not count. Who has no class yet is
   studying, but not added anywhere; the page says how many.
+- **Studying in a session** (the line "Students over time"): who had a class until then and was studying on its last day, that is the day
+  before the next session starts, so the numbers fit to added, dropped out, passed out and study breaks. For the newest session it is today. It is
+  read from `student_statuses`; nothing new is stored.
 - **Dropped out, passed out** count in the session of the day the admin wrote. A day between two sessions belongs to the one before.
   Somebody who came back still counts there. A mistake that was reverted is gone, because its row is gone.
 - **Program and section** are the ones the student has today, also for older sessions.
-- **Where from:** the permanent address of who studies now: province, then district. Another country shows its countries.
+- **Where from:** the permanent address of who studies now: province, then district. Another country shows its countries. "Address filled
+  in" is the part of them with a province (or another country).
+- **Compared in words**, "6 more than the session before", not in percent: from 1 to 2 students would be 100 percent.
+- **Not on this page:** recent activity (it is on Change history, which Level 1 may not open).
+- **Layout of the website** (`pages.css`, "Reports"): 12 columns of cards that together fill the height of the screen. From 2100 px
+  the whole page is drawn larger (`--grow`), so a big screen or a browser that is zoomed out has no empty half. Rings, line and bars
+  are plain SVG and CSS, without a chart library. Up to six sections in the college: all are open from the start.
 - **In the app** (`features/office/reports_screen.dart`): the founder, the admin, and management with the tick who already use an office
   page in the app (`AppUser.seesReports`). Level 1, and management that only looks at numbers, use the website. The soft cards, the gaps
   and the moving bars are in `features/office/soft.dart`; the dashboard on Home uses the same ones. While other numbers load, the old

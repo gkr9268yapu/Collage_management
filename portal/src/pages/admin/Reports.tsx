@@ -5,15 +5,16 @@ import { useSearchParams } from 'react-router-dom'
 import { query, saveBlob } from '../../lib/api'
 import { useGet } from '../../lib/data'
 import { many } from '../../lib/format'
-import type { ProgramCounts, Province, ReportOut, SectionCounts } from '../../lib/types'
+import type { ProgramCounts, Province, ReportOut, SectionCounts, SessionCounts } from '../../lib/types'
 import { book, type Cell, type Sheet } from '../../lib/xlsx'
 import { Button, Empty, Filter, Load, PageHead } from '../../ui/kit'
-import { Icon } from '../../ui/icons'
+import { Icon, type IconName } from '../../ui/icons'
 
 type What = 'added' | 'dropped_out' | 'passed_out'
-const WHAT: [What, string][] = [['added', 'Added'], ['dropped_out', 'Dropped out'], ['passed_out', 'Passed out']]
+const WHAT: [What, string, IconName][] = [['added', 'Added', 'plus'], ['dropped_out', 'Dropped out', 'logout'], ['passed_out', 'Passed out', 'approve']]
 const COUNTS: ('studying' | What)[] = ['studying', 'added', 'dropped_out', 'passed_out']
 const WHO = [['women', 'Women'], ['men', 'Men'], ['other', 'Other'], ['unknown', 'Not filled in']] as const
+const FEW = 6 // so few sections in the whole college are all open from the start
 const percent = (n: number, all: number) => (all ? `${Math.round((n / all) * 100)}%` : '0%')
 const sum = (rows: SectionCounts[]) => COUNTS.map((k) => rows.reduce((n, r) => n + r[k], 0))
 const sectionsOf = (p: ProgramCounts) => p.sections.filter((s) => s.name !== null).length
@@ -25,7 +26,7 @@ export default function ReportsPage() {
   const go = (key: string, v: string) => setParams((old) => { if (v) old.set(key, v); else old.delete(key); return old }, { replace: true })
   const r = q.data
   return (
-    <>
+    <div className="report">
       <PageHead title="Reports" sub="Only numbers. No names, phone numbers or marks.">
         {r && r.programs.length > 0 && (
           <Filter label="Program" value={program} onChange={(e) => go('program', e.target.value)}>
@@ -41,48 +42,123 @@ export default function ReportsPage() {
         <Button icon="save" disabled={!r} onClick={() => saveBlob(book(sheets(r!)), 'reports.xlsx')}>Download Excel</Button>
       </PageHead>
       <Load q={q} lines={8}>{(d) => (
-        <>
-          <div className="tiles">
-            <StudyingNow r={d} />
-            {WHAT.map(([what, name]) => <Bars key={what} r={d} what={what} name={name} />)}
-          </div>
-          <Places key={program} all={d.provinces} total={d.studying.total} />
+        <div className="report-grid">
+          <Cards r={d} />
+          <Who r={d} />
+          <Trend r={d} />
+          <Addresses r={d} />
           <Programs r={d} />
-        </>
+          <Places key={program} all={d.provinces} total={d.studying.total} />
+        </div>
       )}</Load>
-    </>
+    </div>
   )
 }
 
-function StudyingNow({ r: { studying: s } }: { r: ReportOut }) {
-  const shown = WHO.filter(([k]) => s[k] > 0 || k === 'women' || k === 'men')
+/** "6 more than the session before". In words, not in percent: from 1 to 2 students would be 100%. */
+function compared(list: SessionCounts[], what: 'studying' | What): string {
+  if (list.length < 2) return 'The first session'
+  const d = list.at(-1)![what] - list.at(-2)![what]
+  return d === 0 ? 'Same as the session before' : `${Math.abs(d)} ${d > 0 ? 'more' : 'fewer'} than the session before`
+}
+
+/** The four numbers on top, each with small bars of up to five sessions. */
+function Cards({ r }: { r: ReportOut }) {
+  const list = r.by_session, now = list.at(-1)
+  const newest = r.sessions[0]?.id === r.session_id // an older session is chosen: "Studying now" is still today
+  const card = (what: 'studying' | What, name: string, icon: IconName, value: number, line: string) => {
+    const most = Math.max(1, ...list.map((s) => s[what]))
+    return (
+      <section key={what} className={`rcard number ${what}`} aria-label={name}>
+        <h2><span className="round"><Icon name={icon} size={20} /></span>{name}</h2>
+        <p className="value">{value}</p>
+        {list.length > 1 && <ol className="mini">{list.map((s) => (
+          <li key={s.id} className={s === now ? 'on' : ''} title={`${s.name}: ${s[what]}`}><b>{s[what]}</b><i style={{ height: `${Math.max(3, (s[what] / most) * 100)}%` }} /><span className="unseen"> in {s.name}</span></li>
+        ))}</ol>}
+        <p className="mute">{line}</p>
+      </section>
+    )
+  }
   return (
-    <section className="tile" aria-label="Studying now">
-      <h2>Studying now</h2>
-      <p className="big">{s.total}</p>
-      <div className="split-bar" aria-hidden="true">{shown.filter(([k]) => s[k] > 0).map(([k, name]) => <i key={k} className={k} style={{ flexGrow: s[k] }} title={`${name}: ${s[k]}, ${percent(s[k], s.total)}`} />)}</div>
-      <ul className="legend">{shown.map(([k, name]) => <li key={k}><i className={k} />{name}<b>{s[k]}</b><span className="mute">{percent(s[k], s.total)}</span></li>)}</ul>
-      {s.on_break > 0 && <p className="mute">{s.on_break} more on a study break.</p>}
-      {s.no_class > 0 && <p className="mute">{s.no_class === 1 ? '1 is not in a class yet, and is not counted as added.' : `${s.no_class} are not in a class yet, and are not counted as added.`}</p>}
+    <div className="four">
+      {card('studying', 'Studying now', 'cap', r.studying.total, !now ? 'No session has started yet' : newest ? compared(list, 'studying') : `${now.studying} at the end of ${now.name}`)}
+      {WHAT.map(([what, name, icon]) => card(what, name, icon, now?.[what] ?? 0, now ? compared(list, what) : 'No session has started yet'))}
+    </div>
+  )
+}
+
+type Part = { key: string; name: string; n: number }
+/** A ring with a number in the middle; the list next to it has the same numbers in words. */
+function Ring({ parts, big, small }: { parts: Part[]; big: string; small: string }) {
+  const some = parts.filter((p) => p.n > 0), all = some.reduce((n, p) => n + p.n, 0), gap = some.length > 1 ? 1 : 0
+  let from = 0
+  return (
+    <div className="with-ring">
+      <svg className="ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="50" className="none" />
+        {some.map((p) => {
+          const size = (p.n / all) * 100, at = from
+          from += size
+          return <circle key={p.key} cx="60" cy="60" r="50" className={p.key} pathLength={100} strokeDasharray={gap ? `${Math.max(size - gap, 0.5)} 100` : undefined} strokeDashoffset={-at} transform="rotate(-90 60 60)"><title>{`${p.name}: ${p.n}`}</title></circle>
+        })}
+        <text x="60" y="64" className="t1">{big}</text><text x="60" y="79" className="t2">{small}</text>
+      </svg>
+      <ul className="legend">{parts.map((p) => <li key={p.key}><i className={p.key} />{p.name}<b>{p.n}</b><span className="mute">{percent(p.n, all)}</span></li>)}</ul>
+    </div>
+  )
+}
+
+function Who({ r: { studying: s } }: { r: ReportOut }) {
+  const parts = WHO.filter(([k]) => s[k] > 0 || k === 'women' || k === 'men').map(([key, name]) => ({ key, name, n: s[key] }))
+  return (
+    <section className="rcard who-now" aria-label="Women and men">
+      <h2>Women and men</h2>
+      <p className="mute">Who studies now{s.on_break > 0 && `. ${s.on_break} more on a study break`}</p>
+      <Ring parts={parts} big={`${s.total}`} small={s.total === 1 ? 'student' : 'students'} />
     </section>
   )
 }
 
-/** The number of the chosen session (the last bar), and the sessions before it. */
-function Bars({ r, what, name }: { r: ReportOut; what: What; name: string }) {
-  const list = r.by_session, now = list.at(-1), most = Math.max(1, ...list.map((s) => s[what]))
+function Addresses({ r }: { r: ReportOut }) {
+  const all = r.studying.total, none = r.provinces.find((p) => p.kind === 'unknown')?.count ?? 0
   return (
-    <section className="tile" aria-label={name}>
-      <h2>{name}</h2>
-      {!now ? <p className="mute">No session has started yet.</p> : (
-        <>
-          <p className="chosen"><b>{now[what]}</b> <span className="mute">in {now.name}</span></p>
-          <ol className="bars">{list.map((s) => (
-            <li key={s.id} className={s === now ? 'on' : ''} title={`${s.name}: ${s[what]}`}>
-              <div><b>{s[what]}</b><i style={{ height: `calc((100% - 24px) * ${s[what] / most})` }} /></div><small>{s.name}</small>
+    <section className="rcard filled" aria-label="Address filled in">
+      <h2>Address filled in</h2>
+      <p className="mute">{none > 0 ? 'The admin can fill in the rest on the page of the student' : 'The province of the permanent address'}</p>
+      <Ring parts={[{ key: 'yes', name: 'Filled in', n: all - none }, { key: 'unknown', name: 'Not yet', n: none }]} big={percent(all - none, all)} small="filled in" />
+    </section>
+  )
+}
+
+/** Lines on the scale of the chart: at most five, on round numbers. */
+export function scale(most: number): number[] {
+  const step = [1, 2, 5].flatMap((x) => [0, 1, 2, 3, 4].map((e) => x * 10 ** e)).sort((a, b) => a - b).find((x) => most / x <= 4) ?? most
+  return Array.from({ length: Math.max(1, Math.ceil(most / step)) + 1 }, (_, i) => i * step)
+}
+
+/** Drawn in percent of the card, so that it fills any screen without stretching the letters. */
+function Trend({ r }: { r: ReportOut }) {
+  const list = r.by_session, lines = scale(Math.max(1, ...list.map((s) => s.studying))), top = lines.at(-1)!
+  const x = (i: number) => (list.length === 1 ? 50 : 8 + (i * 84) / (list.length - 1)), y = (n: number) => 100 - (n / top) * 100
+  const points = list.map((s, i) => `${x(i)},${y(s.studying)}`).join(' ')
+  const none = r.studying.no_class
+  return (
+    <section className="rcard trend" aria-label="Students over time">
+      <h2>Students over time</h2>
+      <p className="mute">Studying at the end of each session{none > 0 && ` (${none} more not in a class yet)`}</p>
+      {!list.length ? <Empty>No session has started yet.</Empty> : (
+        <div className="plot">
+          <div className="field-of" aria-hidden="true">
+            {lines.map((n) => <span key={n} className="line" style={{ top: `${y(n)}%` }}><small>{n}</small></span>)}
+            {list.length > 1 && <svg viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points={`${x(0)},100 ${points} ${x(list.length - 1)},100`} /><polyline points={points} /></svg>}
+          </div>
+          <ol>{list.map((s, i) => (
+            <li key={s.id} style={{ left: `${x(i)}%` }} className={i === list.length - 1 ? 'on' : ''} title={`${s.name}: ${s.studying}`}>
+              <b style={{ top: `${y(s.studying)}%` }}>{s.studying}</b><i style={{ top: `${y(s.studying)}%` }} /><small>{s.name}</small>
             </li>
           ))}</ol>
-        </>
+          {list.length === 1 && <p className="mute hint">From the second session on, a line shows the change.</p>}
+        </div>
       )}
     </section>
   )
@@ -90,65 +166,69 @@ function Bars({ r, what, name }: { r: ReportOut; what: What; name: string }) {
 
 function Places({ all, total }: { all: Province[]; total: number }) {
   const [name, setName] = useState<string | null>(null)
-  const open = all.find((p) => p.name === name) ?? all.find((p) => p.count > 0)
-  const most = Math.max(1, ...all.map((p) => p.count)), mostHere = Math.max(1, ...(open?.places ?? []).map((p) => p.count))
-  if (!total || !open) return <section className="block"><h2>Where students come from</h2><Empty>Nobody studies here now.</Empty></section>
+  const most = Math.max(1, ...all.map((p) => p.count))
   return (
-    <div className="places">
-      <section className="block">
-        <h2>Where students come from</h2>
-        <p className="mute">The permanent address of the students who study now. Click a province to see its districts.</p>
-        <ul className="hbars">{all.map((p) => (
-          <li key={p.name}>
-            <button type="button" aria-pressed={p === open} title={`${p.name}: ${p.count}, ${percent(p.count, total)}`} onClick={() => setName(p.name)}>
-              <span>{p.name}</span><span className="track"><i style={{ width: `${(p.count / most) * 100}%` }} /></span><b>{p.count}</b>
-            </button>
-          </li>
-        ))}</ul>
-      </section>
-      <section className="block" aria-label={open.name} aria-live="polite">
-        <h2>{open.kind === 'unknown' ? 'Address not filled in' : open.name}</h2>
-        {open.kind === 'unknown' ? <p className="mute">{many(open.count, 'student')} without a province in the permanent address. The admin can fill it in on the page of the student.</p> : (
-          <>
-            <p className="mute">{many(open.count, 'student')}{open.count > 0 && (open.kind === 'abroad' ? ', by country' : ', by district')}</p>
-            <ul className="hbars here">{open.places.map((p) => (
-              <li key={p.name} title={`${p.name}: ${p.count}, ${percent(p.count, open.count)}`}><span>{p.name}</span><span className="track"><i style={{ width: `${(p.count / mostHere) * 100}%` }} /></span><b>{p.count}</b></li>
-            ))}</ul>
-          </>
-        )}
-      </section>
-    </div>
+    <section className="rcard where" aria-label="Where students come from">
+      <h2>Where students come from</h2>
+      {!total ? <Empty>Nobody studies here now.</Empty> : (
+        <>
+          <p className="mute">The permanent address. Click a province to see its districts.</p>
+          <ul className="hbars">{all.map((p) => {
+            const open = p.name === name, places = p.places.filter((x) => x.count > 0), mostHere = Math.max(1, ...places.map((x) => x.count))
+            return (
+              <li key={p.name} className={p.kind}>
+                <button type="button" aria-expanded={open} disabled={!p.count} title={`${p.name}: ${p.count}, ${percent(p.count, total)}`} onClick={() => setName(open ? null : p.name)}>
+                  <span>{p.name}</span><span className="track"><i style={{ width: `${(p.count / most) * 100}%` }} /></span><b>{p.count}</b><Icon name={open ? 'down' : 'right'} size={16} />
+                </button>
+                {open && (p.kind === 'unknown' ? <p className="mute inside">{many(p.count, 'student')} without a province in the permanent address. The admin can fill it in on the page of the student.</p> : (
+                  <ul className="inside" aria-label={p.name}>{places.map((x) => (
+                    <li key={x.name} title={`${x.name}: ${x.count}, ${percent(x.count, p.count)}`}><span>{x.name}</span><span className="track"><i style={{ width: `${(x.count / mostHere) * 100}%` }} /></span><b>{x.count}</b></li>
+                  ))}</ul>
+                ))}
+              </li>
+            )
+          })}</ul>
+        </>
+      )}
+    </section>
   )
 }
 
 function Programs({ r }: { r: ReportOut }) {
-  const [opened, setOpened] = useState<number[]>([])
+  const [turned, setTurned] = useState<number[]>([]) // opened or closed by hand
   const only = r.by_program.length === 1
+  const few = r.by_program.reduce((n, p) => n + p.sections.length, 0) <= FEW
   const session = r.sessions.find((s) => s.id === r.session_id)?.name
-  if (!r.by_program.length) return <section className="block"><h2>Programs and sections</h2><Empty>No programs yet.</Empty></section>
-  const Numbers = ({ rows }: { rows: SectionCounts[] }) => <>{sum(rows).map((n, i) => <td key={i} className="n">{n}</td>)}</>
+  const most = Math.max(1, ...r.by_program.map((p) => sum(p.sections)[0]!))
+  const Numbers = ({ rows, bar }: { rows: SectionCounts[]; bar?: boolean }) => <>{sum(rows).map((n, i) => (
+    <td key={i} className="n">{bar && i === 0 ? <span className="with-bar"><span className="track"><i style={{ width: `${(n / most) * 100}%` }} /></span>{n}</span> : n}</td>
+  ))}</>
   return (
-    <section className="block">
+    <section className="rcard by-program" aria-label="Programs and sections">
       <h2>Programs and sections</h2>
-      <p className="mute">Studying is today{session && `; added, dropped out and passed out are in ${session}`}. {!only && 'Click a program to see its sections.'}</p>
-      <div className="scroll">
-        <table className="table programs">
-          <thead><tr><th>Program</th><th className="n">Sections</th><th className="n">Studying</th><th className="n">Added</th><th className="n">Dropped out</th><th className="n">Passed out</th></tr></thead>
-          <tbody>{r.by_program.map((p) => {
-            const open = only || opened.includes(p.id)
-            return (
-              <Fragment key={p.id}>
-                <tr>
-                  <td>{only ? <b>{p.code}</b> : <button type="button" className="name" aria-expanded={open} onClick={() => setOpened((old) => (open ? old.filter((x) => x !== p.id) : [...old, p.id]))}><Icon name={open ? 'down' : 'right'} size={18} />{p.code}</button>}<small>{p.name}</small></td>
-                  <td className="n">{sectionsOf(p)}</td><Numbers rows={p.sections} />
-                </tr>
-                {open && p.sections.map((s) => <tr key={s.name ?? ''} className="sub"><td>{s.name === null ? 'No section yet' : `Section ${s.name}`}</td><td /><Numbers rows={[s]} /></tr>)}
-              </Fragment>
-            )
-          })}</tbody>
-          {!only && <tfoot><tr><td>All programs</td><td className="n">{r.by_program.reduce((n, p) => n + sectionsOf(p), 0)}</td><Numbers rows={r.by_program.flatMap((p) => p.sections)} /></tr></tfoot>}
-        </table>
-      </div>
+      {!r.by_program.length ? <Empty>No programs yet.</Empty> : (
+        <>
+          <p className="mute">Studying is today{session && `; the others are in ${session}`}. {!only && `Click a program to ${few ? 'close' : 'see'} its sections.`}</p>
+          <div className="scroll">
+            <table className="table programs">
+              <thead><tr><th>Program</th><th className="n">Sections</th><th className="n">Studying</th><th className="n">Added</th><th className="n">Dropped out</th><th className="n">Passed out</th></tr></thead>
+              <tbody>{r.by_program.map((p) => {
+                const open = only || few !== turned.includes(p.id)
+                return (
+                  <Fragment key={p.id}>
+                    <tr>
+                      <td>{only ? <b>{p.code}</b> : <button type="button" className="name" aria-expanded={open} onClick={() => setTurned((old) => (old.includes(p.id) ? old.filter((x) => x !== p.id) : [...old, p.id]))}><Icon name={open ? 'down' : 'right'} size={18} />{p.code}</button>}<small>{p.name}</small></td>
+                      <td className="n">{sectionsOf(p)}</td><Numbers rows={p.sections} bar />
+                    </tr>
+                    {open && p.sections.map((s) => <tr key={s.name ?? ''} className="sub"><td>{s.name === null ? 'No section yet' : `Section ${s.name}`}</td><td /><Numbers rows={[s]} /></tr>)}
+                  </Fragment>
+                )
+              })}</tbody>
+              {!only && <tfoot><tr><td>All programs</td><td className="n">{r.by_program.reduce((n, p) => n + sectionsOf(p), 0)}</td><Numbers rows={r.by_program.flatMap((p) => p.sections)} /></tr></tfoot>}
+            </table>
+          </div>
+        </>
+      )}
     </section>
   )
 }
@@ -160,7 +240,7 @@ export function sheets(r: ReportOut): Sheet[] {
   const rows = (p: ProgramCounts): Cell[][] => p.sections.map((x) => [p.code, x.name ?? 'No section yet', ...COUNTS.map((k) => x[k])])
   return [
     { name: 'Studying now', widths: [28, 16], rows: [['Studying now', program], ['Total', s.total], ...WHO.map(([k, name]): Cell[] => [name, s[k]]), ['On a study break (not in the total)', s.on_break], ['Not in a class yet', s.no_class]] },
-    { name: 'Sessions', widths: [24, 12, 14, 14], rows: [['Session', ...WHAT.map(([, name]) => name)], ...r.by_session.map((x): Cell[] => [x.name, ...WHAT.map(([k]) => x[k])])] },
+    { name: 'Sessions', widths: [24, 22, 12, 14, 14], rows: [['Session', 'Studying at the end', ...WHAT.map(([, name]) => name)], ...r.by_session.map((x): Cell[] => [x.name, ...COUNTS.map((k) => x[k])])] },
     { name: 'Places', widths: [22, 24, 12], rows: [['Province', 'District or country', 'Students'], ...r.provinces.flatMap((p): Cell[][] => (p.places.length ? p.places.map((d) => [p.name, d.name, d.count]) : [[p.name, '', 0]]))] },
     { name: 'Programs', widths: [16, 18, 14, 24, 24, 24], rows: [['Program', 'Section', 'Studying now', ...WHAT.map(([, name]) => `${name}, ${session}`)], ...r.by_program.flatMap(rows), ['All', '', ...sum(r.by_program.flatMap((p) => p.sections))]] },
   ]

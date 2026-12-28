@@ -68,6 +68,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                       children: [
                         _Studying(r),
                         const SizedBox(height: softGap),
+                        _OverTime(r),
+                        const SizedBox(height: softGap),
                         _Sessions(r),
                         const SizedBox(height: softGap),
                         _Places(r, key: ValueKey('places_${r.programId}')),
@@ -309,6 +311,147 @@ class _Studying extends StatelessWidget {
   }
 }
 
+/// How many studied at the end of each session: a line.
+class _OverTime extends StatelessWidget {
+  const _OverTime(this.r);
+  final Report r;
+
+  @override
+  Widget build(BuildContext context) {
+    final list = r.bySession;
+    const title = 'Students over time';
+    if (list.isEmpty) return const SoftCard(title: title, sub: 'No session has started yet.', children: []);
+    final s = Soft.of(context);
+    final n = [for (final x in list) x.studying];
+    final d = n.last - (n.length > 1 ? n[n.length - 2] : n.last);
+    return SoftCard(
+      key: const Key('over_time'),
+      title: title,
+      sub: 'Studying at the end of each session${r.noClass > 0 ? ' (${r.noClass} more not in a class yet)' : ''}',
+      children: [
+        const SizedBox(height: 16),
+        Semantics(
+          container: true,
+          label: [for (final x in list) '${x.name}: ${x.studying}'].join(', '),
+          excludeSemantics: true,
+          child: Column(
+            children: [
+              SizedBox(
+                height: 150,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: s.move,
+                  curve: Curves.easeOutCubic,
+                  builder: (context, v, _) => CustomPaint(
+                    size: Size.infinite,
+                    painter: _LinePainter(n, v, s, DefaultTextStyle.of(context).style),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (i, x) in list.indexed) Expanded(child: _SessionName(x.name, last: i == list.length - 1)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          n.length == 1
+              ? 'From the second session on, a line shows the change.'
+              : d == 0
+              ? 'Same as the session before.'
+              : '${d.abs()} ${d > 0 ? 'more' : 'fewer'} than the session before.',
+          style: s.small,
+        ),
+      ],
+    );
+  }
+}
+
+/// The line rises from the bottom while [part] goes from 0 to 1.
+class _LinePainter extends CustomPainter {
+  const _LinePainter(this.numbers, this.part, this.s, this.style);
+  final List<int> numbers;
+  final double part;
+  final Soft s;
+  final TextStyle style;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const top = 28.0; // room for the highest number
+    final most = numbers.fold(1, (a, b) => a > b ? a : b);
+    final wide = size.width / numbers.length; // the same columns as the names below
+    final points = [
+      for (final (i, n) in numbers.indexed)
+        Offset(wide * (i + 0.5), size.height - (size.height - top) * n / most * part - 1),
+    ];
+    final thin = Paint()..color = s.line;
+    for (final y in [top, (size.height + top) / 2, size.height - 1]) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), thin);
+    }
+    final line = Path()..addPolygon(points, false);
+    final under = Path.from(line)
+      ..lineTo(points.last.dx, size.height - 1)
+      ..lineTo(points.first.dx, size.height - 1)
+      ..close();
+    canvas.drawPath(under, Paint()..color = s.blue.withValues(alpha: 0.13));
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = s.blue
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..strokeJoin = StrokeJoin.round,
+    );
+    for (final (i, p) in points.indexed) {
+      canvas.drawCircle(p, 7, Paint()..color = s.card);
+      canvas.drawCircle(p, 4.5, Paint()..color = s.blue);
+      final last = i == points.length - 1;
+      final text = TextPainter(
+        text: TextSpan(
+          text: '${numbers[i]}',
+          style: style.merge(
+            TextStyle(color: s.ink, fontSize: 13, height: 1.2, fontWeight: last ? FontWeight.w700 : FontWeight.w500),
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      text.paint(canvas, Offset(p.dx - text.width / 2, p.dy - 10 - text.height));
+      text.dispose();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LinePainter old) => old.part != part || old.numbers != numbers || old.s.dark != s.dark;
+}
+
+class _SessionName extends StatelessWidget {
+  const _SessionName(this.name, {required this.last});
+  final String name;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Soft.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Text(
+        name,
+        textAlign: TextAlign.center,
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        style: s.small
+            .copyWith(fontSize: 11.5, height: 1.25)
+            .merge(last ? TextStyle(color: s.ink, fontWeight: FontWeight.w700) : null),
+      ),
+    );
+  }
+}
+
 /// Added, dropped out and passed out: three numbers of the chosen session. A touch shows the sessions before it.
 class _Sessions extends StatefulWidget {
   const _Sessions(this.r);
@@ -435,16 +578,7 @@ class _SessionsState extends State<_Sessions> {
           ),
           Container(height: 1, color: s.line),
           const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: Text(
-              name,
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: s.small.copyWith(fontSize: 11.5, height: 1.25).merge(last ? strong : null),
-            ),
-          ),
+          _SessionName(name, last: last),
         ],
       ),
     );
@@ -483,6 +617,8 @@ class _PlacesState extends State<_Places> {
       title: title,
       sub: 'The permanent address of who studies now. Touch a province to see its districts.',
       children: [
+        const SizedBox(height: 14),
+        _filledIn(s, r),
         const SizedBox(height: 8),
         for (final p in some)
           SoftFold(
@@ -532,6 +668,28 @@ class _PlacesState extends State<_Places> {
       ],
     );
   }
+
+  /// How much of the addresses the office has written down.
+  Widget _filledIn(Soft s, Report r) => Container(
+    key: const Key('address_filled'),
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+    decoration: BoxDecoration(color: s.track.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(16)),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('Address filled in', style: s.text)),
+            Text(_percent(r.withAddress, r.total), style: s.heading),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SoftBar(r.withAddress / r.total, color: s.blue),
+        const SizedBox(height: 8),
+        Text('${r.withAddress} of ${_students(r.total)}', style: s.small),
+      ],
+    ),
+  );
 
   Widget _line(Soft s, String name, int n, {bool bold = false}) => Row(
     children: [
