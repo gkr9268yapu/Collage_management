@@ -9,6 +9,7 @@ import { ApiError } from './lib/api'
 import { BrandContext, loadBrand } from './lib/brand'
 import { watchPointer } from './lib/pointer'
 import { AuthProvider } from './lib/session'
+import { reloadWhenUpdated } from './lib/version'
 import './styles.css'
 import './pages.css'
 import { FeedbackProvider } from './ui/feedback'
@@ -23,6 +24,7 @@ const cache = new QueryClient({
 })
 
 watchPointer()
+reloadWhenUpdated()
 void loadBrand().then((brand) =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

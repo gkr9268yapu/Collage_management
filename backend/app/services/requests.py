@@ -1,4 +1,5 @@
-"""Requests of students (Stage 12b). Part 1: leave. The numbers are the rules of the college paper.
+"""Requests of students (Stage 12b): the lists, the leave, and telling. Section change and study break need two people:
+services/office_requests.py. The numbers are the rules of the college paper.
 
 - The student asks (9.1), sees the answer, and can take the request back while it waits.
 - The admin approves or refuses (9.2). A refusal needs a reason. The student gets a notification.
@@ -16,14 +17,18 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import utcnow
-from app.models import ChangeLog, ChangeRow, ClassOffering, StudentProfile, StudentRequest, User
+from app.core.student_fields import ON_BREAK, STUDYING
+from app.models import ChangeRow, ClassOffering, Section, StudentProfile, StudentRequest, User
+from app.schemas.common import SectionBrief
 from app.schemas.requests import AdminRequestOut, DecisionIn, MyRequestsOut, RequestClass, RequestOut, RequestStudent
-from app.services import attendance, home, notify
+from app.services import attendance, home, notify, student_status
+from app.services import section_change
 from app.services.assignments import file_out, save_file
 from app.services.settings import get_int
 
-WAITING, APPROVED, REFUSED, TAKEN_BACK = "waiting", "approved", "refused", "taken_back"
-OPEN = (WAITING, "with_office", APPROVED)  # these take their days: no second leave for the same time
+WAITING, WITH_OFFICE, APPROVED, REFUSED, TAKEN_BACK = "waiting", "with_office", "approved", "refused", "taken_back"
+TWO_STEPS = ("section_change", "study_break")  # the admin checks, the founder or management answers (9.6)
+OPEN = (WAITING, WITH_OFFICE, APPROVED)  # these take their days: no second leave for the same time
 FILES = {".pdf", ".jpg", ".jpeg", ".png", ".heic"}
 MAX_REASON, MAX_AHEAD = 1000, 365
 
@@ -52,7 +57,13 @@ def _fields(r: StudentRequest) -> dict:
         "file": file_out(r.file) if r.file else None,
         "classes": [RequestClass(offering_id=o.id, subject=o.subject.name, section=o.section.name)
                     for o in sorted(r.classes, key=lambda o: o.subject.name)],
+        "from_section": section_text(r, r.from_section), "to_section": section_text(r, r.to_section), "takes_effect": r.takes_effect,
+        "by_office": r.asked_by is not None, "advice": r.advice, "started": r.done_at is not None,
     }
+
+
+def section_text(r: StudentRequest, s: Section | None) -> str | None:
+    return section_change.name(s, r.student.student_profile.program.code) if s else None
 
 
 def _earliest(db: Session) -> date:
@@ -60,21 +71,40 @@ def _earliest(db: Session) -> date:
     return attendance.today() - timedelta(days=get_int(db, "past_edit_days", 7))
 
 
+def unfinished(r: StudentRequest) -> bool:
+    """No second request of this kind until then. A study break is finished when it has begun."""
+    return r.status in (WAITING, WITH_OFFICE) or (r.kind == "study_break" and r.status == APPROVED and r.done_at is None)
+
+
 def mine(db: Session, student: User) -> MyRequestsOut:
-    rows = db.scalars(select(StudentRequest).where(StudentRequest.student_id == student.id).order_by(StudentRequest.id.desc()))
-    return MyRequestsOut(requests=[RequestOut(**_fields(r)) for r in rows], today=attendance.today(), earliest=_earliest(db))
+    rows = db.scalars(select(StudentRequest).where(StudentRequest.student_id == student.id).order_by(StudentRequest.id.desc())).unique().all()
+    taken = {r.kind for r in rows if r.kind != "leave" and unfinished(r)}
+    p = student.student_profile
+    may = {STUDYING: ["leave", *(["section_change"] if p.section_id else []), "study_break"], ON_BREAK: ["come_back"]}
+    sections = db.scalars(select(Section).where(Section.program_id == p.program_id, Section.is_active.is_(True),
+                                                Section.id != p.section_id).order_by(Section.name, Section.batch_year)) if p.section_id else []
+    return MyRequestsOut(requests=[RequestOut(**_fields(r)) for r in rows], today=attendance.today(), earliest=_earliest(db),
+                         may_ask=[k for k in may.get(p.study_status, []) if k not in taken], sections=[SectionBrief.model_validate(s) for s in sections],
+                         max_break_days=get_int(db, "study_break_max_days", 0) or None)
 
 
-def for_admin(db: Session, rows: list[StudentRequest]) -> list[AdminRequestOut]:
-    keys = {str(r.id): r.id for r in rows if r.answered_at}
+def for_admin(db: Session, rows: list[StudentRequest], why_not=None) -> list[AdminRequestOut]:
+    """why_not: says for a request why the person who looks can't answer it."""
+    def name_of(user_id: int | None) -> str | None:
+        return db.get(User, user_id).full_name if user_id else None
+
+    keys = {str(r.id): r.id for r in rows if r.answered_at or r.checked_at}
     last = {keys[key]: change_id for key, change_id in db.execute(
         select(ChangeRow.row_key, func.max(ChangeRow.change_id)).where(
             ChangeRow.table_name == StudentRequest.__tablename__, ChangeRow.row_key.in_(keys)).group_by(ChangeRow.row_key))}
     out = []
     for r in rows:
-        p, who = r.student.student_profile, db.get(User, r.answered_by) if r.answered_by else None
+        p = r.student.student_profile
         out.append(AdminRequestOut(
-            **_fields(r), answered_by=who.full_name if who else None, change_id=last.get(r.id),
+            **_fields(r), answered_by=name_of(r.answered_by), change_id=last.get(r.id), asked_by=name_of(r.asked_by),
+            checked_by=name_of(r.checked_by), checked_at=r.checked_at, to_section_id=r.to_section_id, marks_rule=r.marks_rule,
+            breaks=student_status.breaks_of(db, r.student_id) if r.kind == "study_break" else None,
+            why_not=why_not(r) if why_not else None,
             student=RequestStudent(id=r.student.id, login_id=r.student.login_id, full_name=r.student.full_name,
                                    photo_id=r.student.photo_id, program=p.program.code,
                                    section=p.section.name if p.section else None, study_status=p.study_status)))
@@ -147,7 +177,9 @@ def _locked(db: Session, request_id: int, *where) -> StudentRequest:
 
 def take_back(db: Session, student: User, request_id: int) -> None:
     r = _locked(db, request_id, StudentRequest.student_id == student.id)
-    if r.status != WAITING:
+    if r.asked_by:
+        raise _error(status.HTTP_409_CONFLICT, "The college asked for this. Please go to the college office")
+    if r.status not in (WAITING, WITH_OFFICE):
         raise _error(status.HTTP_409_CONFLICT, "You have taken this request back already" if r.status == TAKEN_BACK
                      else "The college has answered this request already, so it can’t be taken back")
     r.status = TAKEN_BACK
@@ -155,9 +187,10 @@ def take_back(db: Session, student: User, request_id: int) -> None:
 
 
 # ---------- the admin ----------
-def find(db: Session, answered: bool, search: str | None, limit: int, offset: int) -> tuple[list[StudentRequest], int]:
-    """Waiting: the earliest day first, because it is needed first. Answered: the last answer first."""
-    where = [StudentRequest.status.in_((APPROVED, REFUSED)) if answered else StudentRequest.status == WAITING]
+def find(db: Session, state: str, search: str | None, limit: int, offset: int, *more) -> tuple[list[StudentRequest], int]:
+    """Waiting, or with the office: the earliest day first, because it is needed first. Answered: the last answer first."""
+    answered = state == "answered"
+    where = [StudentRequest.status.in_((APPROVED, REFUSED)) if answered else StudentRequest.status == state, *more]
     if search:
         where.append(StudentRequest.student_id.in_(select(User.id).where(or_(
             User.full_name.contains(search, autoescape=True), User.login_id.contains(search, autoescape=True)))))
@@ -173,18 +206,40 @@ def get(db: Session, request_id: int) -> StudentRequest:
     return r
 
 
-def decide(db: Session, actor: User, request_id: int, body: DecisionIn) -> StudentRequest:
+def for_answer(db: Session, request_id: int, wanted: str) -> StudentRequest:
+    """The request, locked, if it still waits for this step."""
     r = _locked(db, request_id)
     if r.status == TAKEN_BACK:
         raise _error(status.HTTP_409_CONFLICT, "The student has taken this request back")
-    if r.status != WAITING:  # one answer is enough (1.7)
+    if r.status in (APPROVED, REFUSED):  # one answer is enough (1.7)
         who = db.get(User, r.answered_by)
         raise _error(status.HTTP_409_CONFLICT, f"{who.full_name if who else 'Somebody'} has {r.status} this request already")
+    if r.status != wanted:
+        raise _error(status.HTTP_409_CONFLICT, f"{db.get(User, r.checked_by).full_name} has sent this request on already"
+                     if r.status == WITH_OFFICE else "This request waits for the admin again")
+    return r
+
+
+def answer(actor: User, r: StudentRequest, body: DecisionIn) -> None:
+    """The caller saves."""
     if not body.approve and not body.answer:
         raise _bad("Write to the student why it is refused")
     r.status = APPROVED if body.approve else REFUSED
     r.answer, r.answered_by, r.answered_at = body.answer or None, actor.id, utcnow().replace(microsecond=0)
-    db.commit()
+
+
+def decide(db: Session, actor: User, request_id: int, body: DecisionIn) -> StudentRequest:
+    """The admin: leave, coming back, and refusing what never goes to the founder or management."""
+    r = for_answer(db, request_id, WAITING)
+    if body.approve and r.kind in TWO_STEPS:
+        raise _error(status.HTTP_409_CONFLICT, "The founder or management must agree to this. Send it on")
+    if body.approve and r.kind == "come_back":
+        if body.section_id is None:
+            raise _bad("Choose the section the student comes back to")
+        student_status.bring_back(db, actor, r.student, body.section_id, r.reason[:500], body.answer or None)
+    else:
+        answer(actor, r, body)
+        db.commit()
     db.refresh(r)
     return r
 
@@ -193,26 +248,38 @@ def still_right(db: Session, request_ids: list[int]) -> str | None:
     """After a revert: why a request can't have its old status any more. None = it can."""
     db.flush()
     for r in db.scalars(select(StudentRequest).where(StudentRequest.id.in_(request_ids))).unique():
-        if r.status in OPEN and (other := _overlap(db, r)):
+        if r.kind == "leave" and r.status in OPEN and (other := _overlap(db, r)):
             return (f"{r.student.full_name} ({r.student.login_id}) has another leave request by now, for "
                     f"{days_text(other.first_day, other.last_day)}. Refuse that one first")
     return None
 
 
 # ---------- telling ----------
-_TITLE = {WAITING: "Your leave request waits again", APPROVED: "Leave approved", REFUSED: "Leave refused"}
+_NAME = {"leave": "Leave", "section_change": "Section change", "study_break": "Study break", "come_back": "Coming back"}
+
+
+def about(r: StudentRequest) -> str:
+    if r.kind == "section_change":
+        return " to ".join(x for x in (section_text(r, r.from_section), section_text(r, r.to_section)) if x)
+    return f"on {_day(r.first_day)}" if r.kind == "come_back" else days_text(r.first_day, r.last_day)
 
 
 def tell_admins(db: Session, r: StudentRequest) -> None:
     """In the bell only: the page Requests shows what waits. The reason stays on the page."""
     notify.record(db, notify.admins(db), notify.Push(
-        title=notify._short(f"Leave request: {r.student.full_name}", 120),
-        body=days_text(r.first_day, r.last_day) + (" · sent late" if r.sent_late else ""),
+        title=notify._short(f"{_NAME[r.kind]} request: {r.student.full_name}", 120),
+        body=about(r) + (" · sent late" if r.sent_late else ""),
         data={"type": "request", "request_id": str(r.id)}))
 
 
 def tell_student(background: BackgroundTasks, db: Session, r: StudentRequest) -> None:
+    if r.status == TAKEN_BACK:
+        return
+    name = _NAME[r.kind]
+    title = {WAITING: f"Your {name.lower()} request waits again", WITH_OFFICE: f"{name}: the college office looks at it",
+             APPROVED: f"{name} approved", REFUSED: f"{name} refused"}[r.status]
+    more = {WAITING: " · the college looks at it again", WITH_OFFICE: " · open it to read what to do" if r.advice else ""}.get(
+        r.status, " · open it to read the answer" if r.answer else "")
     notify.queue(background, db, [r.student_id], notify.Push(
-        title=_TITLE[r.status], body=days_text(r.first_day, r.last_day)
-        + (" · the college looks at it again" if r.status == WAITING else " · open it to read the answer" if r.answer else ""),
+        title=title, body=about(r) + more,
         data={"type": "my_request", "request_id": str(r.id)}, group=f"request-{r.id}"))

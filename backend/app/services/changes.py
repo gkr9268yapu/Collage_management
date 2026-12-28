@@ -42,7 +42,7 @@ from app.models import (
     UserLevel,
 )
 from app.schemas.changes import ChangeDetail, ChangeField, ChangeItem, ChangeLink, ChangeOut
-from app.services import access, attendance, change_log, files, grades, people, requests, sessions, student_status
+from app.services import access, attendance, change_log, files, grades, office_requests, people, requests, sessions, student_status
 from app.services.change_log import BY_NAME, PUBLISHED, QUIET, TRACKED, WITH_IT, Row, key_of, read, typed
 from app.services.change_text import FIELDS, WHAT, Names, fields_of, when_text
 from app.services.notify import forget_all_devices, on_marked
@@ -63,7 +63,7 @@ def seen_levels(actor: User) -> set[str] | None:
     """None = everything. Everybody else sees only what their own level did (the user's decision of 2026-12-26)."""
     if lv.is_founder(actor):
         return None
-    return ({lv.MANAGEMENT} if lv.may_manage_access(actor) else set()) | ({lv.ADMIN} if lv.is_admin(actor) else set())
+    return ({lv.MANAGEMENT} if lv.may_manage_access(actor) or lv.may_decide_section(actor) else set()) | ({lv.ADMIN} if lv.is_admin(actor) else set())
 
 
 def _visible(actor: User):
@@ -72,10 +72,13 @@ def _visible(actor: User):
     levels, in_class = seen_levels(actor), ChangeLog.class_offering_id
     if levels is None:
         return ChangeLog.id.is_not(None)
+    office = ChangeLog.level.in_(levels)
+    if lv.MANAGEMENT in levels and not lv.may_manage_access(actor):  # who only answers requests sees only the answers
+        office = or_(ChangeLog.level.in_(levels - {lv.MANAGEMENT}), (ChangeLog.level == lv.MANAGEMENT) & (ChangeLog.kind == "requests"))
     if lv.is_admin(actor):
-        return or_(in_class.is_not(None), ChangeLog.level.in_(levels))
+        return or_(in_class.is_not(None), office)
     return or_(in_class.in_(classes.visible_offerings_stmt(actor, classes.CORRECT).with_only_columns(ClassOffering.id)),
-               in_class.is_(None) & ChangeLog.level.in_(levels))
+               in_class.is_(None) & office)
 
 
 def _why_not(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> str | None:
@@ -88,6 +91,8 @@ def _why_not(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> st
         return "The old password is not kept anywhere. Give a new first password again"
     if change.class_offering_id is not None:
         return _why_not_in_class(db, actor, change, rows)
+    if change.level == lv.MANAGEMENT and change.kind == "requests" and not lv.may_decide_section(actor):  # 1.13
+        return "Only who may answer section changes and study breaks can revert this"
     for r in rows:
         email = r.table == "users" and r.op == "changed" and "email" in r.new
         if r.table not in ACCESS_TABLES and not (r.table == "users" and (r.op != "changed" or "is_active" in r.new or email)):
@@ -305,7 +310,8 @@ def tell_students(background, db: Session, change_id: int) -> None:
     """A revert that gives a student another mark, or another answer to a request: tell the student (1.17)."""
     for r in _rows(db, db.get(ChangeLog, change_id)):
         if r.table == "student_requests":
-            requests.tell_student(background, db, db.get(StudentRequest, int(r.key)))
+            if (asked := db.get(StudentRequest, int(r.key))) is not None:  # None: the admin had asked for it by mistake
+                requests.tell_student(background, db, asked)
             continue
         sub = db.get(Submission, int(r.key)) if r.table == "submissions" else None
         if sub is not None and sub.marks is not None:
@@ -386,6 +392,9 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
     _same_version(db, change, by.get(Submission, ()), names)
     if GradeScale in by:
         _whole_scale(db, by[GradeScale])
+    if change.reverts_id and any(r.table == "student_requests" and (names.find(r.table, r.key) or r.all)["kind"] in requests.TWO_STEPS
+                                 for r in rows):  # the classes and marks may be different by now
+        raise Blocked("This can’t be done again from here. The request waits: answer it again on its page")
 
     def delete(model) -> int:
         n = 0
@@ -398,13 +407,18 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
                 raise Blocked(f"{label} has an access level. Take it away first, on the page People and access")
             if work and (stays := work.stays(label, now[model][key])):
                 raise Blocked(stays)
+            if model is StudentRequest and obj.status != requests.WITH_OFFICE:
+                raise Blocked(f"{label}: this request was answered by now. Revert the answer first")
             if model is Assignment and _answers(db, obj.id):
                 raise Blocked(f"Students have answered “{label}” by now, so it can’t be deleted")
             if model is AttendanceRecord:
                 db.execute(delete_rows(AttendanceAudit).where(AttendanceAudit.record_id == obj.id))
             if model is AttendanceSheet:
                 db.expire(obj)
-                if others := len(obj.records):
+                others = len(obj.records)
+                if others and not work:  # made by a section change; the teacher marked the other students on it later
+                    continue
+                if others:
                     raise Blocked(f"Later {others} more student{'s were' if others > 1 else ' was'} marked on this day. "
                                   "Revert that change first")
             if any(now[model][key].get(c) != v for c, v in r.new.items() if c not in change_log.NOISE | QUIET):
@@ -436,7 +450,7 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
         raise Blocked(work.kept[0])
     if not did:
         raise Blocked("There is nothing to revert: everything is already as it was before")
-    _still_right(db, actor, rows, had_founder, names, warnings)
+    _still_right(db, actor, change, rows, had_founder, names, warnings)
     if work:
         _right_class(db, work, rows, names)
     files.note_use(db, [v.get(FILE_COLUMNS[r.table]) for r in rows if r.table in FILE_COLUMNS for v in (r.old, r.new) if v])
@@ -494,6 +508,10 @@ def _old_values(db: Session, actor: User, change: ChangeLog, model, r: Row, now:
         return 0
     if model is StudentRequest and now["status"] == requests.TAKEN_BACK:
         raise Blocked(f"{label}: the student has taken this request back")
+    if model is StudentRequest and "status" in r.new and now["status"] != r.new["status"]:
+        raise Blocked(f"{label}: this request was answered again later. Revert that change first")
+    if model is StudentProfile and change.kind == "requests" and "section_id" in todo and now["section_id"] != r.new["section_id"]:
+        raise Blocked(f"The section of {label} was changed again later. Revert that change first")
     if work and (stays := work.stays(label, now)):
         work.kept.append(stays)
         return 0
@@ -530,7 +548,7 @@ def _founder_there(db: Session) -> bool:
         UserLevel.level == lv.FOUNDER, User.is_active.is_(True)).limit(1).with_for_update()) is not None
 
 
-def _still_right(db: Session, actor: User, rows: list[Row], had_founder: bool, names: Names, warnings: list[str]) -> None:
+def _still_right(db: Session, actor: User, change: ChangeLog, rows: list[Row], had_founder: bool, names: Names, warnings: list[str]) -> None:
     tables = {r.table for r in rows}
     try:
         if tables & (ACCESS_TABLES | {"users"}):
@@ -545,6 +563,8 @@ def _still_right(db: Session, actor: User, rows: list[Row], had_founder: bool, n
                     people.check_section_in_program(db, p.section_id, p.program_id)
         if tables & {"student_profiles", "student_statuses", "enrollments"}:
             student_status.still_fits(db, *_students_in(db, rows))
+        if "student_requests" in tables and (why := office_requests.still_right(db, rows, change)):
+            raise Blocked(why)
         if "student_requests" in tables and (why := requests.still_right(db, [int(r.key) for r in rows if r.table == "student_requests"])):
             raise Blocked(why)
         if tables & {"academic_sessions", "session_holidays"}:

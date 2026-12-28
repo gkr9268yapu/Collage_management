@@ -15,6 +15,7 @@ import '../../data/student_details.dart';
 import '../students/detail_cards.dart';
 import 'admin_common.dart';
 import 'detail_boxes.dart';
+import '../requests/send_on_screen.dart';
 import 'status_screens.dart';
 import '../profile/person_avatar.dart';
 
@@ -31,7 +32,16 @@ const _shows = {...studyWords, 'login_off': 'Login off', 'all': 'All'};
 /// Beside a name: dropped out, passed out, or a login that is off. null = the usual.
 Tag? _accountTag(BuildContext context, Person p) {
   final error = Theme.of(context).colorScheme.error;
-  if (!p.studies) return Tag(studyText(p.status), color: p.status == 'dropped_out' ? error : Colors.green.shade700);
+  if (!p.studies) {
+    return Tag(
+      studyText(p.status),
+      color: switch (p.status) {
+        'dropped_out' => error,
+        'on_break' => const Color(0xFFC77700),
+        _ => Colors.green.shade700,
+      },
+    );
+  }
   if (p.isActive) return null;
   return Tag(p.role == Role.student ? 'Login off' : 'Deactivated', color: error);
 }
@@ -526,19 +536,36 @@ class PersonDetailScreen extends ConsumerWidget {
                   onTap: () => context.push('/admin/students/${p.id}/history'),
                 ),
               if (role == Role.student && p.studies) ...[
+                if (p.section != null)
+                  ListTile(
+                    key: const Key('ask_section_change'),
+                    leading: const Icon(Icons.swap_horiz),
+                    title: const Text('Ask for a section change'),
+                    subtitle: const Text('The founder or management must agree'),
+                    onTap: () => open(SendOnScreen(studentId: p.id, name: p.fullName, kind: 'section_change')),
+                  ),
+                ListTile(
+                  key: const Key('ask_study_break'),
+                  leading: const Icon(Icons.pause_circle_outline),
+                  title: const Text('Ask for a study break'),
+                  subtitle: const Text('The founder or management must agree'),
+                  onTap: () => open(SendOnScreen(studentId: p.id, name: p.fullName, kind: 'study_break')),
+                ),
+              ],
+              if (role == Role.student && (p.studies || p.status == 'on_break'))
                 ListTile(
                   key: const Key('mark_dropped_out'),
                   leading: const Icon(Icons.logout),
                   title: const Text('Mark as dropped out'),
                   onTap: () => open(LeaveScreen(student: p, dropped: true)),
                 ),
+              if (role == Role.student && p.studies)
                 ListTile(
                   key: const Key('mark_passed_out'),
                   leading: const Icon(Icons.school_outlined),
                   title: const Text('Mark as passed out'),
                   onTap: () => open(LeaveScreen(student: p, dropped: false)),
                 ),
-              ],
               if (!p.studies)
                 ListTile(
                   key: const Key('bring_back'),
@@ -607,6 +634,8 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
   };
   int? _programId;
   int? _sectionId;
+  Brief? _section; // as saved
+  int? _program;
   List<DetailGroup> _details = const []; // of a student
   final _boxes = GlobalKey<DetailBoxesState>();
   bool _loaded = false;
@@ -650,6 +679,8 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
       _c['designation']!.text = p.designation ?? '';
       _programId = p.program?.id;
       _sectionId = p.section?.id;
+      _section = p.section;
+      _program = p.program?.id;
       _details = p.details;
       _loaded = true;
     });
@@ -770,7 +801,7 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
                             noneLabel: role == Role.teacher ? 'No program' : null, // a teacher may have none
                             onChanged: (v) => setState(() {
                               _programId = v;
-                              _sectionId = null; // sections belong to a program
+                              _sectionId = v == _program ? _section?.id : null; // sections belong to a program
                               state.didChange(v);
                             }),
                           ),
@@ -789,11 +820,23 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
                   if (role == Role.student) ...[
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: SectionDropdown(
-                        programId: _programId,
-                        value: _sectionId,
-                        onChanged: (v) => setState(() => _sectionId = v),
-                      ),
+                      // a section that is set changes only with a request (3.1)
+                      child: _section != null && _programId == _program
+                          ? InputDecorator(
+                              key: const Key('section_locked'),
+                              decoration: const InputDecoration(
+                                labelText: 'Section',
+                                helperText:
+                                    'Changes only with a request: “Ask for a section change” on the page before',
+                                helperMaxLines: 2,
+                              ),
+                              child: Text(_section!.name),
+                            )
+                          : SectionDropdown(
+                              programId: _programId,
+                              value: _sectionId,
+                              onChanged: (v) => setState(() => _sectionId = v),
+                            ),
                     ),
                     _field(
                       'batch',

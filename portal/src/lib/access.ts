@@ -5,9 +5,11 @@ export const isAdmin = (me: MeOut) => me.levels.includes('admin')
 export const isTeacher = (me: MeOut) => me.role === 'teacher'
 /** The page People and access: the founder, or management with this tick. */
 export const givesAccess = (me: MeOut) => me.rights.includes('decide_access')
+/** The page Approvals: section changes and study breaks. The founder, or management with this tick. */
+export const answersRequests = (me: MeOut) => me.rights.includes('decide_section')
 /** The page Change history: each of these levels sees its own changes, the founder all. A teacher finds the
  * changes of a class on the page of that class. */
-export const seesChanges = (me: MeOut) => isAdmin(me) || givesAccess(me)
+export const seesChanges = (me: MeOut) => isAdmin(me) || givesAccess(me) || answersRequests(me)
 /** A teacher who may open more classes than the ones they teach. */
 export const seesMore = (me: MeOut) => isTeacher(me) && (isAdmin(me) || !!me.head?.may.length)
 /** Added to a list's address: show also the classes of my other levels, not only the ones I teach. */
@@ -33,11 +35,12 @@ export function roleName(me: MeOut): string {
 }
 
 type Shape = Pick<MeOut, 'role' | 'levels' | 'rights'>
-export type Page = 'home' | 'students' | 'teachers' | 'courses' | 'attendance' | 'work' | 'grades' | 'chats' | 'requests' | 'access' | 'changes'
+export type Page = 'home' | 'students' | 'teachers' | 'courses' | 'attendance' | 'work' | 'grades' | 'chats' | 'requests' | 'approvals' | 'access' | 'changes'
 /** The pages in the side menu. More come with the next stages; a page that isn't built is not promised here. */
 export function pagesOf({ role, levels, rights }: Shape): Page[] {
   const classes: Page[] = levels.includes('admin') ? ['students', 'teachers', 'courses', 'attendance', 'work', 'grades', 'chats', 'requests']
     : role === 'teacher' ? ['attendance', 'work', 'courses', 'grades', 'chats'] : []
-  const access = levels.includes('founder') || (levels.includes('management') && rights.includes('decide_access'))
-  return ['home', ...classes, ...(access ? ['access' as Page] : []), ...(access || levels.includes('admin') ? ['changes' as Page] : [])]
+  const may = (right: string) => levels.includes('founder') || (levels.includes('management') && rights.includes(right))
+  const access = may('decide_access'), answers = may('decide_section')
+  return ['home', ...classes, ...(answers ? ['approvals' as Page] : []), ...(access ? ['access' as Page] : []), ...(access || answers || levels.includes('admin') ? ['changes' as Page] : [])]
 }

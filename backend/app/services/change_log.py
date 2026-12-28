@@ -69,11 +69,11 @@ WITH_IT = {
 # never written: passwords and logins are secret
 SECRET = {"users": {"password_hash", "must_change_password", "temp_password_expires_at", "last_login_at", "email_confirmed_at",
                     "failed_logins", "locked_until"}}
-NOISE = {"created_at", "updated_at", "given_at", "client_marked_at", "client_uuid", "version"}  # change by themselves;
+NOISE = {"created_at", "updated_at", "given_at", "client_marked_at", "client_uuid", "version", "reminded_at"}  # change by themselves;
 # kept only to bring a deleted row back
 # go together with a mark: saved and put back with it, but alone they are not a change
 QUIET = {"taken_by", "marked_by", "entered_by", "graded_by", "graded_at", "waived_by", "corrected_by", "returned_by", "deleted_by",
-         "answered_by", "answered_at"}
+         "answered_by", "answered_at", "checked_by", "checked_at"}
 PUBLISHED = {"grades_published_at", "grades_published_by"}
 _CHUNK = 500
 

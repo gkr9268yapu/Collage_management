@@ -114,6 +114,8 @@ String? routeForPush(Map<String, dynamic> data, Role role) {
     'marked' when assignment != null => '/assignments/$assignment', // students: my work was marked
     'grades' when offering != null => role == Role.student ? '/grades/my/$offering' : '/grades/class/$offering',
     'request' when data['request_id'] != null => '/office/requests/${data['request_id']}', // admins: a student asks
+    'approval' when data['request_id'] != null => '/office/approvals/${data['request_id']}', // founder, management
+    'break_ends' when data['student_id'] != null => '/students/${data['student_id']}', // admins
     'my_request' => '/requests', // students: the college answered
     _ => null,
   };

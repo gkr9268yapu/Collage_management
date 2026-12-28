@@ -134,7 +134,7 @@ def checked_rights(wanted: set[str], levels: set[str]) -> set[str]:
         wanted = wanted | {"see_salaries"}
     if "decide_section" in wanted and lv.ADMIN in levels:
         raise _error(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                     "A person with the level Admin can’t decide section shifts, because the admin asks for them")
+                     "A person with the level Admin can’t decide section changes and study breaks, because the admin asks for them")
     return wanted
 
 

@@ -62,10 +62,15 @@ def may_manage_access(user: User) -> bool:
     return "decide_access" in rights_of(user)
 
 
+def may_decide_section(user: User) -> bool:
+    """Answers section changes and study breaks: the founder, or management with this tick (3.1, 9.6)."""
+    return "decide_section" in rights_of(user)
+
+
 def may_use_app(user: User) -> bool:
     """The phone app is for students, teachers, admins, and office people whose pages change or approve
     something. Who only looks at things works on the website. (HR joins with its pages, in Stage 16.)"""
-    return user.role != "staff" or may_manage_access(user)
+    return user.role != "staff" or may_manage_access(user) or may_decide_section(user)
 
 
 def acting_level(user: User) -> str:

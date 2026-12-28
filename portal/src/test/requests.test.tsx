@@ -1,20 +1,29 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AdminRequestOut, DayOut, MyRequestsOut, RequestOut, StudentOut } from '../lib/types'
+import type { AdminRequestOut, DayOut, MyRequestsOut, RequestOut, SectionMoves, StudentOut } from '../lib/types'
 import { base, CLASS, fail, open, person, serve, SESSION } from './server'
 
 const find = (role: string, name: string | RegExp) => screen.findByRole(role, { name }, { timeout: 5000 })
 const leave = (more: Partial<RequestOut> = {}): RequestOut => ({
   id: 12, kind: 'leave', status: 'waiting', reason: 'Family wedding', first_day: '2027-01-04', last_day: '2027-01-06', whole_days: true, classes: [],
-  sent_at: '2026-12-28T04:00:00', sent_late: false, file: null, answer: null, answered_at: null, ...more,
+  sent_at: '2026-12-28T04:00:00', sent_late: false, file: null, answer: null, answered_at: null, from_section: null, to_section: null, takes_effect: null, by_office: false, advice: null, started: false, ...more,
 })
 const waiting = (more: Partial<AdminRequestOut> = {}): AdminRequestOut => ({
-  ...leave(), answered_by: null, change_id: null,
+  ...leave(), answered_by: null, change_id: null, asked_by: null, checked_by: null, checked_at: null, to_section_id: null, marks_rule: null, breaks: null, why_not: null,
   student: { id: 1, login_id: '115472', full_name: 'Asha Rai', photo_id: null, program: 'BIT', section: 'N', study_status: 'studying' }, ...more,
 })
 const student = (study_status: StudentOut['study_status']) => person('student', { student: { id: 1, study_status } as unknown as StudentOut })
-const mine = (requests: RequestOut[]): MyRequestsOut => ({ requests, today: '2026-12-28', earliest: '2026-12-21' })
+const mine = (requests: RequestOut[], more: Partial<MyRequestsOut> = {}): MyRequestsOut => ({ requests, today: '2026-12-28', earliest: '2026-12-21', may_ask: ['leave', 'section_change', 'study_break'], sections: [{ id: 4, name: 'M', batch_year: null }], max_break_days: null, ...more })
+const MOVES: SectionMoves = {
+  to_section: 'BIT-M', also: ['Maths, Jan-Feb 2027'],
+  classes: [
+    { subject: 'Database', session: 'Nov-Dec 2026', planned: false, from_section: 'BIT-N', moves: true, attendance_days: 12, marks: [{ what: 'Week 1', old: 15, old_max: 20, new: 7.5, new_max: 10 }], left: ['Week 3: handed in, but not marked yet'], to_type: ['Week 2'] },
+    { subject: 'Web Design', session: 'Nov-Dec 2026', planned: false, from_section: 'BIT-N', moves: false, attendance_days: 0, marks: [], left: [], to_type: [] },
+    { subject: 'Python', session: 'Jan-Feb 2027', planned: true, from_section: 'BIT-N', moves: true, attendance_days: 0, marks: [], left: [], to_type: [] },
+  ],
+}
+const change = (more: Partial<AdminRequestOut> = {}) => waiting({ kind: 'section_change', reason: 'The bus comes too late', from_section: 'BIT-N', to_section: 'BIT-M', to_section_id: 4, ...more })
 beforeEach(() => vi.unstubAllGlobals())
 
 describe('Requests of a student', () => {
@@ -52,10 +61,105 @@ describe('Requests of a student', () => {
     await waitFor(() => expect(sent.some((s) => s.path === '/me/requests/12/take-back')).toBe(true))
   })
   it('who has passed out only reads', async () => {
-    serve({ ...base(student('passed_out')), 'GET /me/requests': mine([]) })
+    serve({ ...base(student('passed_out')), 'GET /me/requests': mine([], { may_ask: [] }) })
     open('/requests')
     expect(await screen.findByText('You have not asked for anything yet.', {}, { timeout: 5000 })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Ask for leave' })).toBeNull()
+  })
+})
+
+describe('Section change and study break of a student', () => {
+  it('asks for another section, or leaves it to the college', async () => {
+    const sent = serve({ ...base(student('studying')), 'GET /me/requests': mine([]), 'POST /me/requests/section-change': mine([]) })
+    open('/requests')
+    await userEvent.click(await find('button', 'Section change'))
+    const box = within(await find('dialog', 'Ask for a section change'))
+    expect(box.getByLabelText('New section')).toHaveDisplayValue('The college chooses')
+    await userEvent.selectOptions(box.getByLabelText('New section'), 'Section M')
+    await userEvent.type(box.getByLabelText('Reason'), 'Bus')
+    await userEvent.click(box.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(sent.find((s) => s.path === '/me/requests/section-change')?.body).toEqual({ section_id: 4, reason: 'Bus' }))
+  })
+  it('asks for a study break, and the server’s reason is shown', async () => {
+    const sent = serve({ ...base(student('studying')), 'GET /me/requests': mine([], { max_break_days: 180 }), 'POST /me/requests/study-break': fail(422, 'A study break can be at most 180 days') })
+    open('/requests')
+    await userEvent.click(await find('button', 'Study break'))
+    const box = within(await find('dialog', 'Ask for a study break'))
+    expect(box.getByText('At most 180 days')).toBeVisible()
+    fireEvent.change(box.getByLabelText('Day you want to come back'), { target: { value: '2027-12-01' } })
+    await userEvent.type(box.getByLabelText('Reason'), 'Work')
+    await userEvent.click(box.getByRole('button', { name: 'Send' }))
+    expect(await box.findByRole('alert')).toHaveTextContent('at most 180 days')
+    expect(sent.find((s) => s.method === 'POST' && s.path.endsWith('study-break'))!.body).toEqual({ first_day: '2026-12-28', back_on: '2027-12-01', reason: 'Work' })
+  })
+  it('reads what to do while the office looks at it; what the college asked for can’t be taken back', async () => {
+    const r = leave({ kind: 'study_break', status: 'with_office', last_day: '2027-06-01', advice: 'Bring your ID card' })
+    serve({ ...base(student('studying')), 'GET /me/requests': mine([r, leave({ id: 13, kind: 'section_change', from_section: 'BIT-N', to_section: 'BIT-M', status: 'with_office', by_office: true })]) })
+    open('/requests')
+    expect(await find('heading', 'Study break, 4 Jan 2027 to 1 Jun 2027')).toBeVisible()
+    expect(screen.getByText('Bring your ID card')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Section change, BIT-N to BIT-M' })).toBeVisible()
+    expect(screen.getAllByRole('button', { name: 'Take back' })).toHaveLength(1)
+  })
+  it('during a break only asks to come back', async () => {
+    const sent = serve({ ...base(student('on_break')), 'GET /me/requests': mine([], { may_ask: ['come_back'], sections: [] }), 'POST /me/requests/come-back': mine([]) })
+    open('/requests')
+    await userEvent.click(await find('button', 'Ask to come back'))
+    expect(screen.queryByRole('button', { name: 'Ask for leave' })).toBeNull()
+    await userEvent.type(screen.getByLabelText('Reason'), 'Ready')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(sent.find((s) => s.path === '/me/requests/come-back')?.body).toEqual({ back_on: '2026-12-28', reason: 'Ready' }))
+  })
+})
+
+describe('Checking and answering', () => {
+  const ROUTES = { 'GET /admin/students/1': { id: 1, full_name: 'Asha Rai', program: { id: 1, code: 'BIT', name: 'BIT' }, section: { id: 3, name: 'N', batch_year: null } }, 'GET /admin/programs/1/sections': [{ id: 3, name: 'N', batch_year: null, is_active: true }, { id: 4, name: 'M', batch_year: null, is_active: true }], 'GET /admin/students/1/section-moves': MOVES }
+  it('the admin sees every class before sending on, and can’t agree alone', async () => {
+    const sent = serve({ ...base(person('admin')), ...ROUTES, 'GET /admin/requests': [change()], 'GET /admin/requests/12': change(), 'POST /admin/requests/12/send-on': change({ status: 'with_office' }) })
+    open('/requests?open=12')
+    await userEvent.click(await find('button', 'Check and send on'))
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+    const box = within(await find('dialog', 'Send on the section change of Asha Rai'))
+    expect(await box.findByText('Stays in BIT-N until the session ends.')).toBeVisible() // the normal way
+    expect(box.getByLabelText('New section')).toHaveDisplayValue('BIT-M')
+    expect(box.queryByRole('option', { name: 'BIT-N' })).toBeNull()
+    await userEvent.click(box.getByRole('radio', { name: /^Now/ }))
+    expect(box.getByText('Goes to BIT-M, with 12 days of attendance and 1 mark.')).toBeVisible()
+    expect(box.getByText('7.5 / 10')).toBeVisible()
+    expect(box.getByText('Stays in BIT-N: BIT-M does not have this subject.')).toBeVisible()
+    expect(box.getByText('The new teacher types: Week 2.')).toBeVisible()
+    await userEvent.click(box.getByRole('radio', { name: /^Only the attendance/ }))
+    expect(box.getByText('The new teacher types: Week 1, Week 2.')).toBeVisible()
+    await userEvent.click(box.getByRole('button', { name: 'Send on' }))
+    await waitFor(() => expect(sent.find((s) => s.path.endsWith('/send-on'))?.body).toEqual({ advice: null, section_id: 4, takes_effect: 'now', marks_rule: 'attendance_only' }))
+  })
+  it('the admin chooses the section of a student who comes back', async () => {
+    const r = waiting({ kind: 'come_back', student: { ...waiting().student, study_status: 'on_break' } })
+    const sent = serve({ ...base(person('admin')), ...ROUTES, 'GET /admin/requests': [r], 'GET /admin/requests/12': r, 'POST /admin/requests/12/decision': waiting({ status: 'approved' }) })
+    open('/requests?open=12')
+    await userEvent.click(await find('button', 'Approve'))
+    await userEvent.selectOptions(await screen.findByLabelText('Section'), 'BIT-M')
+    await userEvent.click(within(await find('dialog', 'Approve this request?')).getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(sent.find((s) => s.path.endsWith('/decision'))?.body).toEqual({ approve: true, answer: null, section_id: 4 }))
+  })
+  it('management answers on the page Approvals, and has no other page of the admin', async () => {
+    const r = change({ status: 'with_office', checked_by: 'Sita', checked_at: '2026-12-28T05:00:00', takes_effect: 'now', marks_rule: 'by_week' })
+    const sent = serve({ ...base(person('staff', { levels: ['management'], rights: ['decide_section'] })), 'GET /approvals': [r], 'GET /approvals/12': r, 'GET /approvals/12/section-moves': MOVES, 'POST /approvals/12/decision': change({ status: 'approved' }) })
+    open('/approvals?open=12')
+    const panel = within(await find('complementary', 'One request'))
+    expect(await panel.findByText('Goes to BIT-M, with 12 days of attendance and 1 mark.')).toBeVisible()
+    expect(within(screen.getByRole('navigation', { name: 'Main menu' })).getAllByRole('link').map((x) => x.textContent)).toEqual(['Home', 'Approvals1', 'Change history', 'Settings'])
+    await userEvent.click(panel.getByRole('button', { name: 'Agree' }))
+    await userEvent.click(within(await find('dialog', 'Agree to this request?')).getByRole('button', { name: 'Agree' }))
+    await waitFor(() => expect(sent.find((s) => s.path.endsWith('/decision'))?.body).toEqual({ approve: true, answer: null }))
+  })
+  it('says why somebody can’t answer, and shows the earlier study breaks', async () => {
+    const r = waiting({ kind: 'study_break', last_day: '2027-06-01', status: 'with_office', checked_by: 'Made Up', checked_at: '2026-12-28T05:00:00', why_not: 'You checked this request yourself, so somebody else must answer it', breaks: { days: 20, breaks: [{ first_day: '2026-01-01', back_on: null, ended_on: '2026-01-21', came_back: true, days: 20 }] } })
+    serve({ ...base(person('staff', { levels: ['founder'], rights: ['decide_section', 'decide_access'] })), 'GET /approvals': [r], 'GET /approvals/12': r })
+    open('/approvals?open=12')
+    expect(await screen.findByText(/You checked this request yourself/, {}, { timeout: 5000 })).toBeVisible()
+    expect(screen.getByText('1 study break, 20 days in all')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Agree' })).toBeNull()
   })
 })
 

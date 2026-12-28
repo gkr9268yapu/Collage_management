@@ -103,12 +103,13 @@ class HistoryCourse {
   final double? credits;
   final String? letter;
   final double? points;
-  final String status; // enrolled / waiting (for the grade) / completed / dropped_out / not_finished
+  final String status; // enrolled / waiting (for the grade) / completed / dropped_out / not_finished / study_break
 
   /// The student left before the end, so there is no grade. null = the usual.
   String? get left => switch (status) {
     'dropped_out' => 'Dropped out',
     'not_finished' => 'Not finished',
+    'study_break' => 'Study break',
     _ => null,
   };
 

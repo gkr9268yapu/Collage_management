@@ -2,7 +2,7 @@ import { fullDate, num, STUDY } from '../../lib/format'
 import type { HistoryOut } from '../../lib/types'
 import { Bar, Empty, Note, Tag } from '../../ui/kit'
 
-const STATE = { enrolled: 'Studying now', waiting: 'Waiting for grade', completed: 'Completed', dropped_out: 'Dropped out', not_finished: 'Not finished' }
+const STATE = { enrolled: 'Studying now', waiting: 'Waiting for grade', completed: 'Completed', dropped_out: 'Dropped out', not_finished: 'Not finished', study_break: 'Study break' }
 
 /** GPA, credits and every session. */
 export function History({ h }: { h: HistoryOut }) {

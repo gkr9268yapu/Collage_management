@@ -10,7 +10,12 @@ DateTime parseUtc(String value) {
 }
 
 /// Does a student still study here? (Stage 12a)
-const studyWords = {'studying': 'Studying', 'dropped_out': 'Dropped out', 'passed_out': 'Passed out'};
+const studyWords = {
+  'studying': 'Studying',
+  'dropped_out': 'Dropped out',
+  'passed_out': 'Passed out',
+  'on_break': 'Study break',
+};
 String studyText(String status) => studyWords[status] ?? status;
 
 /// Why somebody on an old sheet is not in the class any more.
@@ -165,8 +170,11 @@ class AppUser {
   /// The page People and access: the founder, or management with this tick.
   bool get givesAccess => isFounder || (levels.contains('management') && rights.contains('decide_access'));
 
+  /// The page Approvals (section change, study break): the founder, or management with this tick.
+  bool get answersRequests => isFounder || (levels.contains('management') && rights.contains('decide_section'));
+
   /// The page Change history. These are also the people who prove who they are when they open the app.
-  bool get seesChanges => isAdmin || givesAccess;
+  bool get seesChanges => isAdmin || givesAccess || answersRequests;
 
   /// "Founder, Admin", or just the role.
   String get roleName {

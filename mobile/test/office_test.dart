@@ -155,6 +155,12 @@ void main() {
       expect(saved(Role.teacher, levels: ['admin']).user.seesChanges, isTrue);
       expect(saved(Role.teacher, levels: ['head']).user.seesChanges, isFalse);
       expect(saved(Role.student).user.seesChanges, isFalse);
+      final decides = saved(Role.staff, levels: ['management'], rights: ['decide_section']).user;
+      expect(decides.answersRequests && decides.seesChanges, isTrue);
+      expect(decides.givesAccess, isFalse);
+      expect(founder.user.answersRequests, isTrue);
+      expect(admin.answersRequests, isFalse);
+      expect(saved(Role.staff, levels: ['hr'], rights: ['decide_section']).user.answersRequests, isFalse);
     });
 
     test('a login saved by an older app still opens', () {
@@ -187,6 +193,20 @@ void main() {
           expect(go(s, page), '/');
         }
       }
+      for (final page in ['/office/approvals', '/office/approvals/3']) {
+        expect(go(founder, page), isNull);
+        expect(go(saved(Role.staff, levels: ['management'], rights: ['decide_section']), page), isNull);
+        for (final s in [
+          admin,
+          saved(Role.staff, levels: ['management']),
+          saved(Role.teacher),
+          saved(Role.student),
+        ]) {
+          expect(go(s, page), '/');
+        }
+      }
+      expect(go(saved(Role.student), '/requests/new/study_break'), isNull);
+      expect(go(admin, '/requests/new/study_break'), '/');
       expect(go(saved(Role.student), '/requests/new'), isNull);
       for (final s in [founder, admin, saved(Role.teacher)]) {
         expect(go(s, '/requests'), '/');
@@ -210,10 +230,10 @@ void main() {
       }
     });
 
-    testWidgets('the founder: two rows, no classes card and no search', (tester) async {
+    testWidgets('the founder: three rows, no classes card and no search', (tester) async {
       final server = serverFor(founder);
       await pumpApp(tester, saved: founder, server: server);
-      expect(tileKeys(tester), ['access', 'changes']);
+      expect(tileKeys(tester), ['approvals', 'access', 'changes']);
       expect(find.byKey(const Key('upcoming_card')), findsNothing);
       expect(find.byKey(const Key('nav_search')), findsNothing);
       expect(server.calls('GET', '/home'), isEmpty);
@@ -240,8 +260,12 @@ void main() {
     testWidgets('an admin who is also the founder has both', (tester) async {
       final s = saved(Role.admin, levels: ['founder', 'admin'], rights: ['decide_access']);
       await pumpApp(tester, saved: s, server: serverFor(s));
-      expect(tileKeys(tester), hasLength(10));
-      expect(tileKeys(tester).sublist(6), ['teachers', 'requests', 'access', 'changes']);
+      expect(tileKeys(tester).sublist(6), ['teachers', 'requests', 'approvals', 'access']);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('tile_changes')),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
     });
 
     testWidgets('when the tick goes, the pages go', (tester) async {

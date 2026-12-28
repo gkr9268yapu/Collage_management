@@ -216,7 +216,7 @@ class _CourseRow extends StatelessWidget {
     final (label, color) = switch (c.status) {
       'completed' => ('Completed', theme.colorScheme.onSurfaceVariant),
       'waiting' => ('Waiting for grade', Colors.orange.shade800),
-      'dropped_out' || 'not_finished' => (c.left!, theme.colorScheme.onSurfaceVariant),
+      'dropped_out' || 'not_finished' || 'study_break' => (c.left!, theme.colorScheme.onSurfaceVariant),
       _ => ('Enrolled', Colors.green.shade700),
     };
     final credits = c.credits == null ? 'credits not set' : '${num2(c.credits!)} credits';

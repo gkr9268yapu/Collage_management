@@ -14,6 +14,8 @@ function linkOf(d: Record<string, string>): string {
   if (d.type === 'grades') return `/classes/${d.offering_id}/grades`
   if (d.type === 'resource') return `/classes/${d.offering_id}/resources`
   if (d.type === 'request') return `/requests?open=${d.request_id}`
+  if (d.type === 'approval') return `/approvals?open=${d.request_id}`
+  if (d.type === 'break_ends') return `/students/${d.student_id}`
   if (d.type === 'my_request') return '/requests'
   return d.assignment_id ? `/work/${d.assignment_id}` : '/'
 }

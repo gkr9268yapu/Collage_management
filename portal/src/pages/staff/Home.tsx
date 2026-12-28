@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { givesAccess, roleName } from '../../lib/access'
+import { answersRequests, givesAccess, roleName } from '../../lib/access'
 import { useGet } from '../../lib/data'
 import { ago, isoDay, kindName, longDay, many, when } from '../../lib/format'
 import { useMe } from '../../lib/session'
@@ -70,14 +70,21 @@ export function OfficeHomePage() {
   return (
     <>
       <PageHead title={longDay(isoDay(new Date()))} sub={`Welcome, ${me.full_name}`} />
+      {answersRequests(me) && (
+        <section className="block">
+          <h2>Approvals</h2>
+          <p>Students ask for a section change or a study break. An admin checks it, and you agree or refuse.</p>
+          <p className="office-link"><LinkButton kind="main" icon="approve" to="/approvals">Open Approvals</LinkButton></p>
+        </section>
+      )}
       {givesAccess(me) ? (
         <section className="block">
           <h2>People and access</h2>
           <p>Add the people who work at the college, and choose what each of them may see and change.</p>
           <p className="office-link"><LinkButton kind="main" icon="key" to="/access">Open People and access</LinkButton></p>
-          <p className="mute">Reports, requests and the other pages for your work come with the next stages.</p>
+          <p className="mute">Reports and the other pages for your work come with the next stages.</p>
         </section>
-      ) : me.levels.length ? <Empty>Your login works. The pages for {roleName(me)} come with the next stages.</Empty>
+      ) : answersRequests(me) ? null : me.levels.length ? <Empty>Your login works. The pages for {roleName(me)} come with the next stages.</Empty>
         : <Empty>Your login works, but you have no access yet. Ask the founder to choose what you may do.</Empty>}
     </>
   )

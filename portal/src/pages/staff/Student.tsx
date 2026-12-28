@@ -13,6 +13,7 @@ import { Icon } from '../../ui/icons'
 import { Avatar, Back, Bar, Empty, Filter, Load, Mark, Note, Status, Tag } from '../../ui/kit'
 import { goodness, lateNote, PartsTable } from '../shared/parts'
 import { DetailGroups, Facts } from '../shared/Profile'
+import { Breaks } from '../shared/requests'
 
 const StudentTools = lazy(() => import('../admin/StudentTools'))
 
@@ -51,7 +52,7 @@ function Student({ id }: { id: number }) {
                 <Avatar person={s} size={76} />
                 <div>
                   <h1>{s.full_name}</h1>
-                  <p className="mute">{s.student_no}, {s.program.code}{s.section && ` section ${s.section.name}`}{s.batch_year && `, batch ${s.batch_year}`} {s.study_status !== 'studying' && <Tag kind={s.study_status === 'dropped_out' ? 'bad' : 'good'}>{STUDY[s.study_status]}{s.status_on && ` on ${fullDate(s.status_on)}`}</Tag>} {!s.is_active && s.study_status !== 'dropped_out' && <Tag kind="bad">Login is off</Tag>}</p>
+                  <p className="mute">{s.student_no}, {s.program.code}{s.section && ` section ${s.section.name}`}{s.batch_year && `, batch ${s.batch_year}`} {s.study_status !== 'studying' && <Tag kind={s.study_status === 'dropped_out' ? 'bad' : s.study_status === 'on_break' ? 'warn' : 'good'}>{STUDY[s.study_status]}{s.status_on && ` ${s.study_status === 'on_break' ? 'since' : 'on'} ${fullDate(s.status_on)}`}</Tag>} {!s.is_active && s.study_status !== 'dropped_out' && <Tag kind="bad">Login is off</Tag>}</p>
                 </div>
                 {admin && <Suspense fallback={null}><StudentTools id={id} /></Suspense>}
               </header>
@@ -89,6 +90,7 @@ function Student({ id }: { id: number }) {
                   <h2>Studies</h2>
                   <Facts rows={[['Program', s.program.name], ['Section', s.section?.name], ['Batch', s.batch_year], ...(h?.program.started ? [['Started', fullDate(h.program.started)] as [string, string]] : []), ['Status', STUDY[s.study_status]]]} />
                   {s.private && s.private.statuses.length > 0 && <StatusChanges list={s.private.statuses} />}
+                  {!!s.private?.breaks?.breaks.length && <><h2>Study breaks</h2><Breaks b={s.private.breaks} /></>}
                 </aside>
               </div>
               {s.private && <section id="details" className="part"><h2>Details</h2><DetailGroups groups={s.private.details} /></section>}
@@ -100,7 +102,7 @@ function Student({ id }: { id: number }) {
   )
 }
 
-/** Dropped out, passed out, came back: the newest first. Only for the admin. */
+/** Dropped out, passed out, study break, came back: the newest first. Only for the admin. */
 const StatusChanges = ({ list }: { list: StudentStatusOut[] }) => (
   <>
     <h2>Changes of the status</h2>
@@ -319,8 +321,8 @@ function Timeline({ h }: { h: HistoryOut }) {
   )
 }
 
-const LEFT = { dropped_out: 'Dropped out', not_finished: 'Not finished' }
-const leftHow = (c: HistorySession['courses'][number]) => (c.status === 'dropped_out' || c.status === 'not_finished' ? LEFT[c.status] : null)
+const LEFT = { dropped_out: 'Dropped out', not_finished: 'Not finished', study_break: 'Study break' }
+const leftHow = (c: HistorySession['courses'][number]) => (c.status in LEFT ? LEFT[c.status as keyof typeof LEFT] : null)
 
 function TimelineSession({ s }: { s: HistorySession }) {
   const left = s.courses.every(leftHow) ? leftHow(s.courses[0]!) : null

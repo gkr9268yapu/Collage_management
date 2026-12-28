@@ -107,7 +107,7 @@ def test_3_4_one_at_a_time_and_only_students_who_study(client, db, w, admin_head
     ok(mark(client, admin_headers, w.student1))
     for again in (mark, passed):
         r = again(client, admin_headers, w.student1)
-        assert r.status_code == 422 and r.json()["detail"] == "student S001 (S001) has already dropped out"
+        assert r.status_code == 422 and r.json()["detail"] == "student S001 (S001) has dropped out already"
 
 
 def test_a_preview_saves_nothing(client, db, w, admin_headers):
@@ -220,7 +220,7 @@ def test_nobody_who_left_gets_into_a_class(client, db, w, admin_headers):
     ok(passed(client, admin_headers, w.student3))
     url = f"{ADMIN}/offerings/{w.it_n.id}/enrollments"
     r = client.post(url, headers=admin_headers, json={"student_ids": [w.student1.id, w.student3.id]})
-    assert r.status_code == 422 and r.json()["detail"]["errors"] == ["student S001 (S001) dropped out", "student S003 (S003) passed out"]
+    assert r.status_code == 422 and r.json()["detail"]["errors"] == ["student S001 (S001) has dropped out", "student S003 (S003) has passed out"]
     assert ok(client.post(f"{url}/whole-section", headers=admin_headers)).json() == {"enrolled": 0, "already_enrolled": 0}
     csv = "session,subject_code,section_name\nMar-Apr 2027,PY101,N\n"
     r = ok(client.post(f"{ADMIN}/timetable/import", headers=admin_headers, files={"file": ("x.csv", csv.encode(), "text/csv")}))
@@ -241,7 +241,7 @@ def test_3_6_all_or_nobody(client, db, w, admin_headers):
     before = picture(db)
     r = passed(client, admin_headers, w.student1, w.student3, on="2027-01-20")
     assert r.status_code == 422 and r.json()["detail"] == {
-        "message": "Nobody was changed", "errors": ["student S001 (S001) has already dropped out"]}
+        "message": "Nobody was changed", "errors": ["student S001 (S001) has dropped out already"]}
     assert picture(db) == before
 
 
@@ -337,7 +337,7 @@ def test_a_revert_never_puts_somebody_who_left_into_a_running_class(client, db, 
     taken_out = last(client, admin_headers)["id"]
     ok(mark(client, admin_headers, w.student3))
     d = detail(client, admin_headers, taken_out)
-    assert not d["can_revert"] and d["why_not"].startswith("student S003 (S003) dropped out, so this student can't be in a class")
+    assert not d["can_revert"] and d["why_not"].startswith("student S003 (S003) has dropped out, so this student can't be in a class")
     # brought back and in a class: "brought back" is not reverted under that class
     ok(back(client, admin_headers, w.student3, w.sec_n))
     came_back = last(client, admin_headers)["id"]

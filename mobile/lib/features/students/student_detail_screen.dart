@@ -13,6 +13,7 @@ import '../assignments/class_assignments_screen.dart' show roleOf;
 import '../auth/auth_controller.dart';
 import '../grades/grade_providers.dart';
 import '../profile/person_avatar.dart';
+import '../requests/request_widgets.dart';
 import 'detail_cards.dart';
 import 'student_tabs.dart';
 
@@ -158,6 +159,8 @@ class _StudentDetailScreenState extends ConsumerState<StudentDetailScreen> with 
         ('Status', studyText(p.status), 'student_study_status'),
       ]),
       if (p.changes.isNotEmpty) _StatusChanges(p.changes),
+      if (p.breaks case final b? when b.list.isNotEmpty)
+        listCard(context, Padding(padding: const EdgeInsets.all(16), child: BreaksBox(b))),
       ...detailCards(p.private ?? const []),
       if (_admin && p.photoId != null) // take away an unsuitable photo
         Align(
@@ -234,7 +237,11 @@ class _Head extends StatelessWidget {
                 Tag(
                   [studyText(p.status), if (p.statusOn != null) niceDate(p.statusOn!)].join(', '),
                   key: const Key('student_status'),
-                  color: p.status == 'dropped_out' ? theme.colorScheme.error : Colors.green.shade700,
+                  color: switch (p.status) {
+                    'dropped_out' => theme.colorScheme.error,
+                    'on_break' => const Color(0xFFC77700),
+                    _ => Colors.green.shade700,
+                  },
                 ),
               if (!p.isActive && p.status != 'dropped_out') Tag('Login is off', color: theme.colorScheme.error),
             ],

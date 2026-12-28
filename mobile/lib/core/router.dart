@@ -44,6 +44,7 @@ import '../features/search/search_screen.dart';
 import '../features/office/access_screens.dart';
 import '../features/office/changes_screens.dart';
 import '../features/requests/admin_requests_screens.dart';
+import '../features/requests/ask_other_screen.dart';
 import '../features/requests/my_requests_screens.dart';
 import '../features/profile/logins_screen.dart';
 import '../features/profile/profile_screen.dart';
@@ -67,6 +68,7 @@ Object redirectInputs(AuthState? auth) => switch (auth) {
     user.role,
     user.mustChangePassword,
     user.givesAccess,
+    user.answersRequests,
     user.seesChanges,
     user.isAdmin,
   ),
@@ -93,6 +95,7 @@ String? redirectFor(AuthState auth, String location) {
       if (location.startsWith('/office/access') && !user.givesAccess) return '/';
       if (location.startsWith('/office/changes') && !user.seesChanges) return '/';
       if (location.startsWith('/office/requests') && !user.isAdmin) return '/';
+      if (location.startsWith('/office/approvals') && !user.answersRequests) return '/';
       if (location.startsWith('/requests') && user.role != Role.student) return '/';
       if (user.role == Role.staff && location != '/' && !_officePages.any(location.startsWith)) return '/';
       if (location.startsWith('/admin') && user.role != Role.admin) return '/';
@@ -125,6 +128,7 @@ const tileRoutes = {
   'access': '/office/access',
   'changes': '/office/changes',
   'requests': '/office/requests',
+  'approvals': '/office/approvals',
   'attendances': '/attendance',
   'assignments': '/assignments',
   'grade': '/grades',
@@ -168,6 +172,7 @@ final _noBar = {
   '/admin/attendance-settings',
   '/office/access/:id',
   '/requests/new',
+  '/requests/new/:kind',
 };
 
 List<GoRoute> _withBars(List<GoRoute> routes) {
@@ -393,8 +398,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/office/requests/:id',
         builder: (_, s) => AdminRequestScreen(id: _id(s)),
       ),
+      GoRoute(path: '/office/approvals', builder: (_, _) => const AdminRequestsScreen(approvals: true)),
+      GoRoute(
+        path: '/office/approvals/:id',
+        builder: (_, s) => AdminRequestScreen(id: _id(s), approvals: true),
+      ),
       GoRoute(path: '/requests', builder: (_, _) => const MyRequestsScreen()),
       GoRoute(path: '/requests/new', builder: (_, _) => const AskLeaveScreen()),
+      GoRoute(
+        path: '/requests/new/:kind',
+        builder: (_, s) => AskOtherScreen(kind: s.pathParameters['kind']!),
+      ),
       GoRoute(path: '/admin/course', builder: (_, _) => const CourseAdminScreen()),
       GoRoute(
         path: '/admin/programs/:id',

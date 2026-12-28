@@ -29,18 +29,36 @@ class DetailGroup(OutModel):
 
 
 class StudentStatusOut(OutModel):
-    """One change of the status: dropped out, passed out, or studying again."""
+    """One change of the status: dropped out, passed out, study break, or studying again."""
 
     status: StudyStatus
     on_date: date
+    back_on: date | None  # study break: the day the student wants to come back
     reason: str | None
     session: str | None  # the session of that day
     made_by: str
     made_at: datetime
 
 
+class BreakOut(OutModel):
+    first_day: date
+    back_on: date | None  # what was planned
+    ended_on: date | None  # None = the break goes on
+    came_back: bool  # False with ended_on: the student left the college instead
+    days: int  # until the end, or until today
+
+
+class BreaksOut(OutModel):
+    """The record of the study breaks (3.5)."""
+
+    breaks: list[BreakOut]  # the newest first
+    days: int  # of all together
+
+
 class StudentPrivate(OutModel):
     """Admin only: never sent to teachers."""
+
+    breaks: BreaksOut
 
     statuses: list[StudentStatusOut]  # the newest first; empty = always studying
     details: list[DetailGroup]  # everything; the four below are for older versions of the app

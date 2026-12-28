@@ -1,9 +1,12 @@
-"""Studying, dropped out, passed out (Stage 12a, rules 3.3 to 3.6). Only the admin changes it.
+"""Studying, dropped out, passed out, study break (Stage 12a and 12b, rules 3.3 to 3.6). The admin changes it. Only a
+study break needs a request that the founder or management agreed to (services/office_requests.py).
 
 Dropped out  The student left. The login closes at once. They leave the classes that are still running: these stay in
              the academic history as "Dropped out", without a grade. Classes that have not started are just taken away.
 Passed out   The student finished. The login stays, but only to read (app/core/deps.py). A class that was still
              running stays in the history as "Not finished".
+Study break  The login stays, only to read, and the student can ask to come back. The classes that are still running
+             stay in the history as "Study break". Nobody comes back by themselves: the admin brings the student back.
 Brought back Studying again, with a section. The admin adds the student to classes as usual.
 
 "Turn login off" is something else: a short stop. That student still studies and stays on the attendance sheet.
@@ -12,16 +15,18 @@ A wrong change is reverted on the page Change history: then the login and the cl
 from datetime import date
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.student_fields import DROPPED_OUT, PASSED_OUT, STUDY_STATUS, STUDYING
-from app.models import AcademicSession, ClassOffering, Enrollment, StudentProfile, StudentStatus, User
+from app.core.database import utcnow
+from app.core.student_fields import DROPPED_OUT, ON_BREAK, PASSED_OUT, STUDY_WORDS, STUDYING
+from app.models import AcademicSession, ClassOffering, Enrollment, StudentProfile, StudentRequest, StudentStatus, User
 from app.schemas.people import StatusCheck, StatusIn
+from app.schemas.students import BreakOut, BreaksOut
 from app.services import attendance, people
 from app.services.notify import forget_all_devices
 
-LEFT_AS = {DROPPED_OUT: "dropped", PASSED_OUT: "passed_out"}  # enrollments.status
+LEFT_AS = {DROPPED_OUT: "dropped", PASSED_OUT: "passed_out", ON_BREAK: "on_break"}  # enrollments.status
 
 
 def _bad(detail) -> HTTPException:
@@ -60,10 +65,47 @@ def _session_on(db: Session, day: date) -> int | None:
         .order_by(AcademicSession.start_date.desc()).limit(1))
 
 
-def _add(db: Session, actor: User, student: User, new: str, day: date, reason: str | None) -> None:
+def _add(db: Session, actor: User, student: User, new: str, day: date, reason: str | None, back_on: date | None = None) -> None:
     student.student_profile.study_status = new
-    db.add(StudentStatus(student_id=student.id, status=new, on_date=day, reason=reason,
+    db.add(StudentStatus(student_id=student.id, status=new, on_date=day, back_on=back_on, reason=reason,
                          academic_session_id=_session_on(db, day), made_by=actor.id))
+
+
+def _leave_classes(db: Session, new: str, running: list[tuple[Enrollment, ClassOffering]]) -> None:
+    for e, o in running:
+        if o.academic_session.status == "planned":
+            db.delete(e)
+        else:
+            e.status = LEFT_AS[new]
+
+
+def _close_requests(db: Session, actor: User, student_ids: list[int], answer: str) -> None:
+    """What these students asked for has no use any more, also a study break that has not begun. A leave keeps waiting:
+    it can be about the days before."""
+    for r in db.scalars(select(StudentRequest).where(
+            StudentRequest.student_id.in_(student_ids), StudentRequest.kind != "leave", or_(
+                StudentRequest.status.in_(("waiting", "with_office")),
+                (StudentRequest.kind == "study_break") & (StudentRequest.status == "approved") & StudentRequest.done_at.is_(None)))).unique():
+        r.status, r.answer, r.answered_by, r.answered_at = "refused", answer, actor.id, utcnow().replace(microsecond=0)
+
+
+def start_break(db: Session, actor: User, student: User, first: date, back_on: date, reason: str) -> None:
+    """The caller saves."""
+    _leave_classes(db, ON_BREAK, running_classes(db, [student.id]).get(student.id, []))
+    _add(db, actor, student, ON_BREAK, first, reason[:500], back_on)
+
+
+def breaks_of(db: Session, student_id: int) -> BreaksOut:
+    """The record: every study break, how long it was, and all days together. A break that still goes on counts until today."""
+    rows, out = rows_of(db, student_id)[::-1], []
+    for i, s in enumerate(rows):
+        if s.status != ON_BREAK:
+            continue
+        after = rows[i + 1] if i + 1 < len(rows) else None
+        until = after.on_date if after else attendance.today()
+        out.append(BreakOut(first_day=s.on_date, back_on=s.back_on, ended_on=after.on_date if after else None,
+                            came_back=after is not None and after.status == STUDYING, days=max(0, (until - s.on_date).days)))
+    return BreaksOut(breaks=out[::-1], days=sum(b.days for b in out))
 
 
 def mark(db: Session, actor: User, body: StatusIn, preview: bool = False) -> list[StatusCheck]:
@@ -85,10 +127,13 @@ def mark(db: Session, actor: User, body: StatusIn, preview: bool = False) -> lis
         u = students.get(i)
         if u is None:
             wrong.append(f"{i}: not a student")
-        elif (now := u.student_profile.study_status) != STUDYING:
-            wrong.append(f"{u.full_name} ({u.login_id}) has already {STUDY_STATUS[now].lower()}")
+        elif (now := u.student_profile.study_status) == ON_BREAK and body.status == PASSED_OUT:
+            wrong.append(f"{u.full_name} ({u.login_id}) is on a study break. Bring the student back first")
+        elif now not in (STUDYING, ON_BREAK):
+            wrong.append(f"{u.full_name} ({u.login_id}) {STUDY_WORDS[now]} already")
         elif i in last and body.on_date < last[i] and not preview:
-            wrong.append(f"{u.full_name} ({u.login_id}) came back on {_day(last[i])}. The date can't be before that")
+            what = "began the study break" if now == ON_BREAK else "came back"
+            wrong.append(f"{u.full_name} ({u.login_id}) {what} on {_day(last[i])}. The date can't be before that")
     if wrong:
         raise _bad(wrong[0] if len(ids) == 1 else {"message": "Nobody was changed", "errors": wrong})
 
@@ -100,21 +145,19 @@ def mark(db: Session, actor: User, body: StatusIn, preview: bool = False) -> lis
         db.rollback()
         return out
     for u in students.values():
-        for e, o in running.get(u.id, ()):
-            if o.academic_session.status == "planned":
-                db.delete(e)
-            else:
-                e.status = LEFT_AS[body.status]
+        _leave_classes(db, body.status, running.get(u.id, []))
         _add(db, actor, u, body.status, body.on_date, body.reason or None)
         if body.status == DROPPED_OUT:
             people.revoke_all_refresh_tokens(db, u.id)
             forget_all_devices(db, u.id)
+    _close_requests(db, actor, ids, "You dropped out" if body.status == DROPPED_OUT else "You passed out")
     db.commit()
     return out
 
 
-def bring_back(db: Session, actor: User, student: User, section_id: int, reason: str) -> None:
-    """The same ID and the same record. The classes that were left stay left; new ones are added as usual."""
+def bring_back(db: Session, actor: User, student: User, section_id: int, reason: str, answer: str | None = None) -> StudentRequest | None:
+    """The same ID and the same record. The classes that were left stay left; new ones are added as usual. If the
+    student asked to come back (9.7), this is the answer; that request is returned."""
     db.refresh(student, with_for_update=True)
     profile = student.student_profile
     db.refresh(profile)
@@ -124,8 +167,14 @@ def bring_back(db: Session, actor: User, student: User, section_id: int, reason:
     profile.section_id = section_id
     student.is_active = True
     _add(db, actor, student, STUDYING, attendance.today(), reason)
+    asked = db.scalar(select(StudentRequest).where(StudentRequest.student_id == student.id, StudentRequest.kind == "come_back",
+                                                   StudentRequest.status == "waiting"))
+    if asked is not None:
+        asked.status, asked.answer = "approved", answer
+        asked.answered_by, asked.answered_at = actor.id, utcnow().replace(microsecond=0)
     db.commit()
     db.refresh(profile)
+    return asked
 
 
 def still_fits(db: Session, student_ids: set[int], status_rows: dict[int, int]) -> None:
@@ -140,5 +189,5 @@ def still_fits(db: Session, student_ids: set[int], status_rows: dict[int, int]) 
         StudentProfile.user_id.in_(student_ids), StudentProfile.study_status != STUDYING)).all()) if student_ids else {}
     for student_id, classes in (running_classes(db, list(left)) if left else {}).items():
         u = db.get(User, student_id)
-        raise _bad(f"{u.full_name} ({u.login_id}) {STUDY_STATUS[left[student_id]].lower()}, so this student can't be in "
+        raise _bad(f"{u.full_name} ({u.login_id}) {STUDY_WORDS[left[student_id]]}, so this student can't be in "
                    f"a class that is still running: {class_name(classes[0][1])}")

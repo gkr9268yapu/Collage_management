@@ -97,7 +97,15 @@ const requestsTile = HomeTile(
   'Requests',
   Icons.mail_rounded,
   stage: '12b', // built: /office/requests, and /requests for students
-  about: 'Leave of students: ask, approve or refuse.',
+  about: 'Leave, section change and study break of students.',
+  wide: true,
+);
+const _approvals = HomeTile(
+  'approvals',
+  'Approvals',
+  Icons.fact_check_rounded,
+  stage: '12b', // built: /office/approvals
+  about: 'Section changes and study breaks that an admin has checked: agree or refuse.',
   wide: true,
 );
 const _changes = HomeTile(
@@ -113,6 +121,7 @@ const _changes = HomeTile(
 List<HomeTile> tilesOf(AppUser user) => [
   ...tilesFor(user.role),
   if (user.isAdmin) requestsTile,
+  if (user.answersRequests) _approvals,
   if (user.givesAccess) _access,
   if (user.seesChanges) _changes,
 ];

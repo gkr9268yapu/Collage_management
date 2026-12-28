@@ -92,17 +92,19 @@ for _d in DETAILS.values():
 
 
 class StudentStatus(Base):
-    """One change of studying / dropped out / passed out. Rules: app/services/student_status.py."""
+    """One change of studying / dropped out / passed out / study break. Rules: app/services/student_status.py."""
 
     __tablename__ = "student_statuses"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     student_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     status: Mapped[str] = mapped_column(String(15))
-    on_date: Mapped[date]  # the last day, the day of passing out, or the day of coming back
+    on_date: Mapped[date]  # the last day, the day of passing out, the first day of the break, or the day of coming back
+    back_on: Mapped[date | None]  # study break: the day the student wants to come back
     reason: Mapped[str | None] = mapped_column(String(500))  # only for the office
     academic_session_id: Mapped[int | None] = mapped_column(ForeignKey("academic_sessions.id"))  # the one of that day
     made_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    reminded_at: Mapped[datetime | None]  # the admins were told that the break ends soon
     created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
 
 

@@ -38,6 +38,7 @@ const PATHS = {
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   photo: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.500 9.500v.01',
   reply: 'M10 6 4 12l6 6M4 12h10a6 6 0 0 1 6 6',
+  approve: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.500l2.800 2.800L16 9.500',
 } as const
 
 export type IconName = keyof typeof PATHS

@@ -103,6 +103,18 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Student: the attendance page shows the missed day as leave, and the marks count it as absent
 - [ ] Admin: revert an answer in Change history; the request waits again and the student is told
 
+## Section change and study break (website and app)
+- [ ] Student: ask for a section change and for a study break; the same kind can't be asked for twice while it is open
+- [ ] Admin: "Check and send on" shows what happens with every class; the student reads what to do; the admin has no "Agree" button
+- [ ] Founder and management with this right: "Approvals" shows the number; agree to one, refuse one with a reason
+- [ ] Somebody who sent a request on sees why they can't answer it; management without this right has no such page
+- [ ] Section change from the next session: this session stays in the old section, planned classes change
+- [ ] Section change now, matched by week: attendance and marks are in the new class (7.5 of 10 becomes 15 of 20)
+- [ ] The section in the student's form is locked; an import with another section says so
+- [ ] Study break: running classes show "Study break" without a grade, the GPA is the same, the login only reads
+- [ ] The student asks to come back; the admin approves with a section; the student's page shows the break and its days
+- [ ] Revert an approved section change: section, classes, attendance and marks are as before, and the request waits again
+
 ## Files inside the app
 - [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.

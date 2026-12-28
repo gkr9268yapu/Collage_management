@@ -1,4 +1,4 @@
-/** Dropped out, passed out and bringing back (Stage 12a). The server checks everything again. */
+/** Dropped out, passed out, and bringing back from both or from a study break (Stage 12a, 12b). The server checks everything again. */
 import { useQuery } from '@tanstack/react-query'
 import { api, type ApiError } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
@@ -8,7 +8,7 @@ import { FormDialog, orNull } from '../../ui/form'
 import { Dialog, Load, Note } from '../../ui/kit'
 
 export type Leaving = 'dropped_out' | 'passed_out'
-const again = ['/students', '/admin/students', '/admin/offerings', '/offerings']
+const again = ['/students', '/admin/students', '/admin/requests', '/admin/offerings', '/offerings']
 
 /** Every class with the number of these students in it. */
 function countedClasses(list: StatusCheck[]) {
@@ -35,7 +35,7 @@ export function LeaveDialog({ status, ids, onClose, onDone }: { status: Leaving;
   return (
     <FormDialog title={`Mark ${who} as ${word}`} save={`Mark as ${word}`} onClose={onClose}
       intro={dropped
-        ? 'The login closes at once. Attendance, marks and work stay in the record. Is it only a short stop? Then turn the login off instead.'
+        ? 'The login closes at once. Attendance, marks and work stay in the record. Is it only a stop for some time? Then ask for a study break instead.'
         : `${one ? 'The login stays, but it' : 'The logins stay, but they'} can only read: old classes, marks, messages and the academic history.`}
       before={classes.length > 0 && (
         <Note kind="warn">

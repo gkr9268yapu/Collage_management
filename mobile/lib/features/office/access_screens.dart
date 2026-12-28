@@ -38,7 +38,7 @@ const _see = {
 };
 const _decide = {
   'decide_leave': 'Leave, after HR checked it',
-  'decide_section': 'Section shifts',
+  'decide_section': 'Section change and study break',
   'decide_salaries': 'Salaries',
   'decide_access': 'Access and new logins',
 };
@@ -225,7 +225,7 @@ class _PersonRow extends StatelessWidget {
   }
 }
 
-/// Who answers the requests (leave, section shifts ...): the founder and management, or only management.
+/// Who answers the requests (section change, study break ...): the founder and management, or only management.
 class _Answers extends ConsumerStatefulWidget {
   const _Answers(this.a);
   final AccessPage a;
@@ -288,7 +288,9 @@ class _AnswersState extends ConsumerState<_Answers> {
           ),
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Text('The first requests come with a later stage. Your choice is saved for them.'),
+          child: Text(
+            'Section changes and study breaks are on the page Approvals. The others come with a later stage.',
+          ),
         ),
       ],
     );
@@ -525,7 +527,7 @@ class _OnePersonState extends ConsumerState<_OnePerson> {
     Widget right(MapEntry<String, String> r) {
       final why = switch (r.key) {
         'decide_salaries' when _levels.contains('hr') => 'Not with HR, because HR makes the list',
-        'decide_section' when _levels.contains('admin') => 'Not with Admin, because the admin asks for them',
+        'decide_section' when _levels.contains('admin') => 'Not with Admin, because the admin checks them first',
         _ => null,
       };
       final free = !_locked && founder && why == null;
@@ -540,7 +542,7 @@ class _OnePersonState extends ConsumerState<_OnePerson> {
         p.isTeacher ||
         _levels.contains('admin') ||
         _levels.contains('founder') ||
-        (_levels.contains('management') && _rights.contains('decide_access'));
+        (_levels.contains('management') && (_rights.contains('decide_access') || _rights.contains('decide_section')));
 
     return PopScope(
       canPop: !_dirty,

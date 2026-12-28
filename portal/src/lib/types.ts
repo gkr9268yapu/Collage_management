@@ -50,7 +50,7 @@ export interface ActiveIn {
 }
 export interface AdminRequestOut {
   id: number
-  kind: 'leave' | 'section_change' | 'study_break'
+  kind: 'leave' | 'section_change' | 'study_break' | 'come_back'
   status: 'waiting' | 'with_office' | 'approved' | 'refused' | 'taken_back'
   reason: string
   first_day: string
@@ -62,7 +62,20 @@ export interface AdminRequestOut {
   file: FileOut | null
   answer: string | null
   answered_at: string | null
+  from_section: string | null
+  to_section: string | null
+  takes_effect: 'next_session' | 'now' | null
+  by_office: boolean
+  advice: string | null
+  started: boolean
   student: RequestStudent
+  asked_by: string | null
+  checked_by: string | null
+  checked_at: string | null
+  to_section_id: number | null
+  marks_rule: 'by_week' | 'attendance_only' | null
+  breaks: BreaksOut | null
+  why_not: string | null
   answered_by: string | null
   change_id: number | null
 }
@@ -85,6 +98,17 @@ export interface AppStepOut {
   wait_seconds: number
   minutes: number
   device_key: string
+}
+export interface AskForIn {
+  advice?: string | null
+  section_id?: number | null
+  takes_effect?: 'next_session' | 'now' | null
+  marks_rule?: 'by_week' | 'attendance_only' | null
+  student_id: number
+  kind: 'section_change' | 'study_break'
+  reason: string
+  first_day?: string | null
+  back_on?: string | null
 }
 export interface AssignmentIn {
   kind: 'assignment' | 'discussion'
@@ -128,6 +152,17 @@ export interface AssignmentUpdate {
 }
 export interface BackupCodesOut {
   codes: string[]
+}
+export interface BreakOut {
+  first_day: string
+  back_on: string | null
+  ended_on: string | null
+  came_back: boolean
+  days: number
+}
+export interface BreaksOut {
+  breaks: BreakOut[]
+  days: number
 }
 export interface BringBackIn {
   section_id: number
@@ -193,6 +228,10 @@ export interface ClassPartsIn {
 export interface CollegeOut {
   name: string | null
   short_name: string | null
+}
+export interface ComeBackIn {
+  back_on: string
+  reason: string
 }
 export interface ComponentIn {
   id?: number | null
@@ -264,13 +303,14 @@ export interface DayStudent {
   full_name: string
   status: 'P' | 'LP' | 'A' | null
   enrolled: boolean
-  study_status: 'studying' | 'dropped_out' | 'passed_out'
+  study_status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
   correction: Correction | null
   on_leave: boolean
 }
 export interface DecisionIn {
   approve: boolean
   answer?: string | null
+  section_id?: number | null
 }
 export interface DeleteResult {
   result: string
@@ -381,7 +421,7 @@ export interface HistoryCourse {
   earned: number
   letter: string | null
   points: number | null
-  status: 'enrolled' | 'waiting' | 'completed' | 'dropped_out' | 'not_finished'
+  status: 'enrolled' | 'waiting' | 'completed' | 'dropped_out' | 'not_finished' | 'study_break'
 }
 export interface HistoryDay {
   date: string
@@ -403,7 +443,7 @@ export interface HistoryProgram {
   total_credits: number | null
   started: string | null
   active: boolean
-  status: 'studying' | 'dropped_out' | 'passed_out'
+  status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
   status_on: string | null
 }
 export interface HistorySession {
@@ -557,6 +597,13 @@ export interface MessagesPage {
   can_poll: boolean
   read_only_reason: string | null
 }
+export interface MovedMark {
+  what: string
+  old: number
+  old_max: number
+  new: number
+  new_max: number
+}
 export interface MyClassAttendance {
   offering: OfferingOut
   score: ScoreOut
@@ -585,6 +632,9 @@ export interface MyGradeSummary {
 }
 export interface MyRequestsOut {
   requests: RequestOut[]
+  may_ask: ('leave' | 'section_change' | 'study_break' | 'come_back')[]
+  sections: SectionBrief[]
+  max_break_days: number | null
   today: string
   earliest: string
 }
@@ -770,7 +820,7 @@ export interface RequestClass {
 }
 export interface RequestOut {
   id: number
-  kind: 'leave' | 'section_change' | 'study_break'
+  kind: 'leave' | 'section_change' | 'study_break' | 'come_back'
   status: 'waiting' | 'with_office' | 'approved' | 'refused' | 'taken_back'
   reason: string
   first_day: string
@@ -782,6 +832,12 @@ export interface RequestOut {
   file: FileOut | null
   answer: string | null
   answered_at: string | null
+  from_section: string | null
+  to_section: string | null
+  takes_effect: 'next_session' | 'now' | null
+  by_office: boolean
+  advice: string | null
+  started: boolean
 }
 export interface RequestStudent {
   id: number
@@ -790,7 +846,7 @@ export interface RequestStudent {
   photo_id: number | null
   program: string
   section: string | null
-  study_status: 'studying' | 'dropped_out' | 'passed_out'
+  study_status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
 }
 export interface ResourceEdit {
   title: string
@@ -834,7 +890,7 @@ export interface RevertIn {
 export interface RosterRow {
   student: PersonOut
   enrolled: boolean
-  study_status: 'studying' | 'dropped_out' | 'passed_out'
+  study_status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
   submission_id: number | null
   result: Result
 }
@@ -893,10 +949,30 @@ export interface SectionBrief {
   name: string
   batch_year: number | null
 }
+export interface SectionChangeIn {
+  section_id?: number | null
+  reason: string
+}
 export interface SectionIn {
   program_id: number
   name: string
   batch_year?: number | null
+}
+export interface SectionMove {
+  subject: string
+  session: string
+  planned: boolean
+  from_section: string
+  moves: boolean
+  attendance_days: number
+  marks: MovedMark[]
+  left: string[]
+  to_type: string[]
+}
+export interface SectionMoves {
+  to_section: string
+  classes: SectionMove[]
+  also: string[]
 }
 export interface SectionOut {
   id: number
@@ -909,6 +985,12 @@ export interface SectionUpdate {
   name?: string | null
   batch_year?: number | null
   is_active?: boolean | null
+}
+export interface SendOnIn {
+  advice?: string | null
+  section_id?: number | null
+  takes_effect?: 'next_session' | 'now' | null
+  marks_rule?: 'by_week' | 'attendance_only' | null
 }
 export interface SessionImportResult {
   created: SessionImportRow[]
@@ -1019,7 +1101,7 @@ export interface StudentFullOut {
   guardian_name: string | null
   guardian_phone: string | null
   address: string | null
-  study_status: 'studying' | 'dropped_out' | 'passed_out'
+  study_status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
   is_active: boolean
   must_change_password: boolean
   photo_id: number | null
@@ -1042,7 +1124,7 @@ export interface StudentInfo {
   program: ProgramBrief
   section: SectionBrief | null
   batch_year: number | null
-  study_status: 'studying' | 'dropped_out' | 'passed_out'
+  study_status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
   date_of_birth: string | null
   guardian_name: string | null
   guardian_phone: string | null
@@ -1062,12 +1144,13 @@ export interface StudentOut {
   guardian_name: string | null
   guardian_phone: string | null
   address: string | null
-  study_status: 'studying' | 'dropped_out' | 'passed_out'
+  study_status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
   is_active: boolean
   must_change_password: boolean
   photo_id: number | null
 }
 export interface StudentPrivate {
+  breaks: BreaksOut
   statuses: StudentStatusOut[]
   details: DetailGroup[]
   date_of_birth: string | null
@@ -1085,15 +1168,16 @@ export interface StudentProfile {
   program: ProgramBrief
   section: SectionBrief | null
   batch_year: number | null
-  study_status: 'studying' | 'dropped_out' | 'passed_out'
+  study_status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
   status_on: string | null
   is_active: boolean
   private: StudentPrivate | null
   photo_id: number | null
 }
 export interface StudentStatusOut {
-  status: 'studying' | 'dropped_out' | 'passed_out'
+  status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
   on_date: string
+  back_on: string | null
   reason: string | null
   session: string | null
   made_by: string
@@ -1122,6 +1206,11 @@ export interface StudentWork {
   due_at: string
   submission_id: number | null
   result: Result
+}
+export interface StudyBreakIn {
+  first_day: string
+  back_on: string
+  reason: string
 }
 export interface SubjectBrief {
   id: number
@@ -1193,7 +1282,7 @@ export interface SummaryStudent {
   student_no: string
   full_name: string
   enrolled: boolean
-  study_status: 'studying' | 'dropped_out' | 'passed_out'
+  study_status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
   photo_id: number | null
   joined_on: string
 }

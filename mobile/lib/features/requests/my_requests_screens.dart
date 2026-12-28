@@ -1,4 +1,4 @@
-/// Requests of the student (Stage 12b): ask for leave, read the answer, take a waiting request back.
+/// Requests of the student (Stage 12b): ask for something, read the answer, take a waiting request back.
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,7 +13,7 @@ import '../../data/request_repository.dart';
 import '../admin/admin_common.dart';
 import '../assignments/assignment_providers.dart' show attachmentAccessProvider;
 import '../assignments/assignment_widgets.dart' show FileList;
-import '../auth/auth_controller.dart';
+import '../auth/auth_controller.dart' show apiClientProvider;
 import '../office/office_common.dart' show NoteBox;
 
 final requestRepositoryProvider = Provider<RequestRepository>((ref) => RequestRepository(ref.read(apiClientProvider)));
@@ -54,7 +54,7 @@ class MyRequestsScreen extends ConsumerWidget {
     final yes = await confirm(
       context,
       title: 'Take this request back?',
-      message: '${r.kindText}, ${r.daysText}. The college will not look at it any more. You can send a new one.',
+      message: '${r.kindText}, ${r.about}. The college will not look at it any more. You can send a new one.',
       yes: 'Take back',
     );
     if (!yes || !context.mounted) return;
@@ -68,18 +68,17 @@ class MyRequestsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final auth = ref.watch(authControllerProvider);
-    final studying = auth is LoggedIn && auth.user.student?.status == 'studying';
     final value = ref.watch(myRequestsProvider);
+    final kinds = value.value?.mayAsk ?? const <String>[];
     return Scaffold(
       appBar: AppBar(title: const Text('Requests')),
-      floatingActionButton: !studying || !value.hasValue
+      floatingActionButton: kinds.isEmpty
           ? null
           : FloatingActionButton.extended(
-              key: const Key('ask_leave'),
+              key: const Key('ask'),
               icon: const Icon(Icons.add),
-              label: const Text('Ask for leave'),
-              onPressed: () => context.push('/requests/new'),
+              label: Text(kinds.length == 1 ? askNames[kinds.single]! : 'Ask the college'),
+              onPressed: () => kinds.length == 1 ? _open(context, kinds.single) : _choose(context, kinds),
             ),
       body: AsyncView<MyRequests>(
         value: value,
@@ -93,7 +92,7 @@ class MyRequestsScreen extends ConsumerWidget {
             children: [
               if (d.requests.isEmpty)
                 const EmptyNote(
-                  'You have not asked for anything yet.\n\nHere you ask the college for leave, and read the answer.',
+                  'You have not asked for anything yet.\n\nHere you ask the college for something, and read the answer.',
                 ),
               for (final r in d.requests) _card(context, ref, r),
             ],
@@ -102,6 +101,47 @@ class MyRequestsScreen extends ConsumerWidget {
       ),
     );
   }
+
+  void _open(BuildContext context, String kind) =>
+      context.push(kind == 'leave' ? '/requests/new' : '/requests/new/$kind');
+
+  Future<void> _choose(BuildContext context, List<String> kinds) async {
+    const icons = {
+      'leave': Icons.event_busy_outlined,
+      'section_change': Icons.swap_horiz,
+      'study_break': Icons.pause_circle_outline,
+      'come_back': Icons.undo,
+    };
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final k in kinds)
+              ListTile(
+                key: Key('ask_$k'),
+                leading: Icon(icons[k]),
+                title: Text(askNames[k]!),
+                onTap: () => Navigator.pop(context, k),
+              ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+    if (kind != null && context.mounted) _open(context, kind);
+  }
+
+  /// What comes after an approval that did not change everything at once.
+  static String? _next(StudentRequest r) => switch (r.kind) {
+    _ when r.status != 'approved' => null,
+    'section_change' when r.takesEffect == 'now' => 'Your classes changed to ${r.toSection}.',
+    'section_change' => 'Until the end of the session you stay in the classes of ${r.fromSection}.',
+    'study_break' when !r.started => 'It starts on ${niceDate(r.firstDay)}. From then on you can only read here.',
+    _ => null,
+  };
 
   Widget _card(BuildContext context, WidgetRef ref, StudentRequest r) {
     final text = Theme.of(context).textTheme;
@@ -120,18 +160,27 @@ class MyRequestsScreen extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 4),
-            Text(r.daysText, style: const TextStyle(fontWeight: FontWeight.w600)),
-            Text('${r.classesText}\nSent: ${niceDateTime(r.sentAt)}', style: text.bodySmall),
+            Text(r.about, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+              '${r.kind == 'leave' ? '${r.classesText}\n' : ''}'
+              '${r.byOffice ? 'The college asked for this' : 'Sent'}: ${niceDateTime(r.sentAt)}',
+              style: text.bodySmall,
+            ),
             const SizedBox(height: 8),
             Text(r.reason),
             if (r.file != null) FileList([r.file!]),
+            if (r.advice != null) ...[
+              const SizedBox(height: 12),
+              NoteBox(['What you should do: ${r.advice}'], key: Key('advice_${r.id}')),
+            ],
             if (r.answeredAt != null) ...[
               const SizedBox(height: 12),
               NoteBox([
-                'Answer of the college: ${r.answer ?? (r.status == 'approved' ? 'your leave is approved.' : 'no text was written.')}',
+                'Answer of the college: ${r.answer ?? (r.status == 'approved' ? 'it is approved.' : 'no text was written.')}',
               ], warning: r.status == 'refused'),
             ],
-            if (r.waiting)
+            if (_next(r) case final next?) ...[const SizedBox(height: 8), Text(next)],
+            if ((r.waiting || r.withOffice) && !r.byOffice)
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(

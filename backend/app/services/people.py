@@ -316,6 +316,9 @@ def update_student(db: Session, user: User, changes: dict) -> User:
     if "program_id" in changes and "section_id" not in changes and program_id != profile.program_id:
         section_id = None  # old section belongs to the old program
         changes["section_id"] = None
+    if profile.section_id is not None and section_id != profile.section_id and program_id == profile.program_id:  # 3.1
+        raise _http(status.HTTP_409_CONFLICT, "The section can be changed only with a request that the founder or management "
+                    "agrees to. Ask for it on the page Requests")
     check_section_in_program(db, section_id, program_id)
     details = _checked_details(changes.pop("details", None) or {})
     typed_name = changes["full_name"] if changes.get("full_name") not in (None, user.full_name) else None

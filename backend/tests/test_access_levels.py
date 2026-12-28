@@ -453,7 +453,8 @@ def phone(client, login_id):
     (("management", "hr"), ("decide_access", "see_salaries"), True),
     # these only look, or their pages in the app are not built yet
     (("management",), ("see_reports", "see_students", "see_employees", "see_salaries", "see_ratings"), False),
-    (("management",), ("decide_leave", "decide_section", "decide_salaries", "see_salaries"), False),
+    (("management",), ("decide_leave", "decide_salaries", "see_salaries"), False),
+    (("management",), ("decide_section",), True),
     ((), (), False), (("numbers",), (), False), (("records",), (), False), (("reception",), (), False),
     (("inquiry",), (), False), (("admission",), (), False), (("enrollment",), (), False), (("hr",), (), False),
 ])
@@ -466,7 +467,7 @@ def test_the_app_is_for_who_changes_or_approves(client, db, world, levels, right
         body = r.json()
         assert body["user"]["role"] == "staff" and body["user"]["levels"] == sorted(levels, key=list(LEVELS).index)
         mine = {"Authorization": f"Bearer {body['access_token']}"}
-        assert client.get(f"{API}/access", headers=mine).status_code == 200
+        assert client.get(f"{API}/access", headers=mine).status_code == (403 if rights == ("decide_section",) else 200)
         assert client.get(f"{API}/changes", headers=mine).status_code == 200
         assert client.get(f"{API}/admin/students", headers=mine).status_code == 403  # the admin's pages stay closed
         assert client.get(f"{API}/me/notifications/unread", headers=mine).status_code == 200

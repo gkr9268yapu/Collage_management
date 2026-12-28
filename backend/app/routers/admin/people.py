@@ -1,13 +1,13 @@
 """Admin: teachers, students, and user accounts."""
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import get_db
 from app.core.deps import require_admin
-from app.core.student_fields import DROPPED_OUT, PASSED_OUT, STUDYING
+from app.core.student_fields import DROPPED_OUT, STUDY_STATUS
 from app.models import StudentProfile, TeacherProfile, User
 from app.schemas.people import (
     ActiveIn,
@@ -32,7 +32,7 @@ from app.schemas.people import (
 )
 from app.schemas.students import DetailGroup
 from app.services import people as svc
-from app.services import student_details, student_status
+from app.services import requests, student_details, student_status
 from app.services.table_import import MAX_IMPORT_BYTES
 
 router = APIRouter()
@@ -122,7 +122,7 @@ def delete_teacher(user_id: int, db: Session = Depends(get_db)):
 
 # ---------- students ----------
 # studying: also with the login off. login_off: whoever could log in if the login was on
-Show = Literal["studying", "dropped_out", "passed_out", "login_off", "all"]
+Show = Literal["studying", "on_break", "dropped_out", "passed_out", "login_off", "all"]
 
 
 @router.get("/students", response_model=list[StudentOut], tags=["admin: students"])
@@ -137,7 +137,7 @@ def list_students(
     db: Session = Depends(get_db),
 ):
     stmt = _search_stmt("student", StudentProfile, search, program_id, "all")
-    if show in (STUDYING, DROPPED_OUT, PASSED_OUT):
+    if show in STUDY_STATUS:
         stmt = stmt.where(StudentProfile.study_status == show)
     elif show == "login_off":
         stmt = stmt.where(User.is_active.is_(False), StudentProfile.study_status != DROPPED_OUT)
@@ -171,10 +171,12 @@ def mark_students(body: StatusIn, preview: bool = Query(False), admin: User = De
 
 
 @router.post("/students/{user_id}/bring-back", response_model=StudentFullOut, tags=["admin: students"])
-def bring_student_back(user_id: int, body: BringBackIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    """Studying again after dropping out or passing out, with the same ID and record. The login opens."""
+def bring_student_back(user_id: int, body: BringBackIn, background: BackgroundTasks, admin: User = Depends(require_admin),
+                       db: Session = Depends(get_db)):
+    """Studying again after a study break, dropping out or passing out, with the same ID and record. The login opens."""
     user = _get_user(db, user_id, "student")
-    student_status.bring_back(db, admin, user, body.section_id, body.reason)
+    if asked := student_status.bring_back(db, admin, user, body.section_id, body.reason):
+        requests.tell_student(background, db, asked)
     return svc.student_full(user)
 
 

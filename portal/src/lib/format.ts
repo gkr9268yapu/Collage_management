@@ -70,7 +70,7 @@ export const sectionName = (o: { program: { code: string }; section: { name: str
 export const className = (o: OfferingOut) => `${o.subject.name}, ${o.program.code} section ${o.section.name}`
 
 export const kindName = (kind: string) => (kind === 'discussion' ? 'DQ' : 'Assignment')
-export const STUDY = { studying: 'Studying', dropped_out: 'Dropped out', passed_out: 'Passed out' }
+export const STUDY = { studying: 'Studying', dropped_out: 'Dropped out', passed_out: 'Passed out', on_break: 'Study break' }
 /** Why somebody on an old sheet is not in the class any more. */
 export const leftText = (s: { study_status: keyof typeof STUDY }) => (s.study_status === 'studying' ? 'Left the class' : STUDY[s.study_status])
 export const STATUS: Record<string, string> = { missing: 'Not handed in', submitted: 'Handed in', late: 'Handed in late', graded: 'Marked' }

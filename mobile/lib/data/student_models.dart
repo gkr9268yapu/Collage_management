@@ -3,6 +3,7 @@ import 'assignment_models.dart';
 import 'attendance_models.dart';
 import 'grade_models.dart';
 import 'models.dart';
+import 'request_models.dart' show StudyBreaks;
 import 'student_details.dart';
 
 /// Dropped out, passed out or came back (Stage 12a). Only the admin gets these.
@@ -40,10 +41,12 @@ class StudentProfile {
     this.status = 'studying',
     this.statusOn,
     this.changes = const [],
+    this.breaks,
   });
   final String status; // studying / dropped_out / passed_out
   final DateTime? statusOn;
   final List<StatusChange> changes; // newest first
+  final StudyBreaks? breaks; // admin only
   final int id;
   final String loginId;
   final String studentNo;
@@ -78,6 +81,9 @@ class StudentProfile {
       for (final c in ((j['private'] as Map<String, dynamic>?)?['statuses'] as List? ?? const []))
         StatusChange.fromJson(c as Map<String, dynamic>),
     ],
+    breaks: (j['private'] as Map<String, dynamic>?)?['breaks'] == null
+        ? null
+        : StudyBreaks.fromJson((j['private'] as Map<String, dynamic>)['breaks'] as Map<String, dynamic>),
   );
 
   /// "BIT · Section N"

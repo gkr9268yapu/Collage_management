@@ -464,6 +464,8 @@ void main() {
       await openStudents(tester, server);
       await openAsha(tester);
       await tester.scrollUntilVisible(find.byKey(const Key('mark_passed_out')), 200);
+      await tester.ensureVisible(find.byKey(const Key('mark_passed_out')));
+      await tester.pumpAndSettle();
       await tap(tester, find.byKey(const Key('mark_passed_out')));
       expect(find.byKey(const Key('status_classes')), findsNothing);
       await tap(tester, find.byKey(const Key('save_status')));
@@ -491,6 +493,18 @@ void main() {
               'made_at': '2027-01-16T05:00:00',
             },
           ],
+          'breaks': {
+            'breaks': [
+              {
+                'first_day': '2026-03-01',
+                'back_on': '2026-04-01',
+                'ended_on': '2026-04-02',
+                'came_back': true,
+                'days': 32,
+              },
+            ],
+            'days': 32,
+          },
         },
       };
       final server = withAsha()
@@ -505,6 +519,11 @@ void main() {
       await tap(tester, find.byKey(const Key('student_tab_details')));
       await tester.scrollUntilVisible(find.text('Moved to Pokhara'), 200, scrollable: find.byType(Scrollable).first);
       expect(find.text('Jan-Feb 2027, by Gobinda Admin'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('1 study break, 32 days in all'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
 
       await tap(tester, find.byKey(const Key('student_edit')));
       await tester.scrollUntilVisible(find.byKey(const Key('bring_back')), 200);
@@ -561,6 +580,7 @@ void main() {
       await tap(tester, find.byKey(const Key('edit_person')));
       Finder f(String key) => find.byKey(Key(key));
 
+      expect(f('section_locked'), findsOneWidget); // it changes only with a request (rule 3.1)
       expect(find.descendant(of: f('group_identity'), matching: find.text('2 of 3 filled in')), findsOneWidget);
       expect(find.descendant(of: f('group_contact'), matching: find.text('1 of 2 filled in')), findsOneWidget);
       await tap(tester, f('group_contact'));

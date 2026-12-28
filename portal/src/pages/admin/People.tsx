@@ -26,10 +26,10 @@ function accountTag(p: PersonOut) {
 }
 /** The last filter of the list. The first choice is what you see at the start. */
 const SHOW = {
-  students: { label: 'Status', name: 'show', options: [['studying', 'Studying'], ['dropped_out', 'Dropped out'], ['passed_out', 'Passed out'], ['login_off', 'Login off'], ['all', 'All']] },
+  students: { label: 'Status', name: 'show', options: [['studying', 'Studying'], ['dropped_out', 'Dropped out'], ['passed_out', 'Passed out'], ['on_break', 'Study break'], ['login_off', 'Login off'], ['all', 'All']] },
   teachers: { label: 'Accounts', name: 'accounts', options: [['active', 'Active'], ['inactive', 'Inactive'], ['all', 'All']] },
 }
-const NONE: Record<string, string> = { inactive: 'No inactive teachers. Every account is on.', dropped_out: 'Nobody has dropped out.', passed_out: 'Nobody has passed out yet.', login_off: 'No student has the login off.' }
+const NONE: Record<string, string> = { inactive: 'No inactive teachers. Every account is on.', dropped_out: 'Nobody has dropped out.', passed_out: 'Nobody has passed out yet.', on_break: 'Nobody is on a study break.', login_off: 'No student has the login off.' }
 
 export function usePeople(kind: Kind, search: Record<string, string | number | boolean>) {
   const path = `/admin/${kind}${query(search)}`
@@ -246,10 +246,11 @@ function PersonBoxes({ kind, person, programs, program, section, details, onClos
   const student = kind === 'students'
   const [chosen, setChosen] = useState(String(person?.program?.id ?? program ?? ''))
   const { data: sections = [] } = useGet<SectionOut[]>(student && chosen ? `/admin/programs/${chosen}/sections` : null)
+  const locked = !!s?.section && chosen === String(s.program.id) // it changes only with a request (3.1)
   const usable = programs.filter((p) => p.is_active || p.id === person?.program?.id)
   const save = useSave((v: Values) => {
     const json = student
-      ? { student_no: v.no, full_name: v.name, program_id: Number(chosen), section_id: numOrNull(v.section), batch_year: numOrNull(v.batch), details: Object.fromEntries(details.flatMap((g) => g.fields).filter((f) => v[f.key] !== (f.value ?? '')).map((f) => [f.key, orNull(v[f.key])])) }
+      ? { student_no: v.no, full_name: v.name, program_id: Number(chosen), section_id: locked ? s!.section!.id : sections.some((x) => x.id === Number(v.section)) ? Number(v.section) : null, batch_year: numOrNull(v.batch), details: Object.fromEntries(details.flatMap((g) => g.fields).filter((f) => v[f.key] !== (f.value ?? '')).map((f) => [f.key, orNull(v[f.key])])) }
       : { employee_no: v.no, full_name: v.name, program_id: numOrNull(chosen), designation: orNull(v.position), email: orNull(v.email), phone: orNull(v.phone) }
     return api<Created>(person ? `/admin/${kind}/${person.id}` : `/admin/${kind}`, { method: person ? 'PUT' : 'POST', json })
   }, { again: [`/admin/${kind}`, '/students'], quiet: true, done: person ? 'Saved' : undefined })
@@ -257,7 +258,7 @@ function PersonBoxes({ kind, person, programs, program, section, details, onClos
     { name: 'no', label: student ? 'Student ID' : 'Staff ID', required: true, maxLength: 50, value: s?.student_no ?? t?.employee_no, half: true, hint: 'This is also the login ID' },
     { name: 'name', label: 'Full name', required: true, maxLength: 150, value: person?.full_name, half: true, hint: student && person ? 'Follows the first, middle and last name when you change those' : undefined },
     ...(student ? [
-      { name: 'section', label: 'Section', type: 'select', value: s?.section?.id ?? section, half: true, options: [['', chosen ? 'No section yet' : 'Choose the program first'], ...sections.filter((x) => x.is_active || x.id === s?.section?.id).map((x) => [x.id, `${x.name}${x.batch_year ? ` (${x.batch_year})` : ''}`])] },
+      { name: 'section', label: 'Section', type: 'select', value: s?.section?.id ?? section, half: true, disabled: locked, hint: locked ? 'Changes only with a request: More, Ask for a section change' : undefined, options: [['', chosen ? 'No section yet' : 'Choose the program first'], ...sections.filter((x) => x.is_active || x.id === s?.section?.id).map((x) => [x.id, `${x.name}${x.batch_year ? ` (${x.batch_year})` : ''}`])] },
       { name: 'batch', label: 'Batch year', type: 'number', value: s?.batch_year, half: true, step: 1, min: 1990, max: 2100 },
     ] as FieldSpec[] : [{ name: 'position', label: 'Position', value: t?.designation, maxLength: 100, half: true, hint: 'For example: Lecturer' } as FieldSpec]),
     ...(student ? [] : [ // a student's are in the group Contact

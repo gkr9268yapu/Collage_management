@@ -8,7 +8,9 @@
 
 Who:  public = no login · any = any logged-in user · admin · staff = admin or teacher ·
       student · access = the founder, or management with this right ·
-      changes = the admin, the founder, management with this right, and a teacher (only the work in their own classes)
+      approvals = the founder, or management with the right to decide section changes and study breaks ·
+      changes = the admin, the founder, management with one of these two rights, and a teacher (only the work in their
+      own classes)
 Scope (what the ids in the path belong to, for the "other person" test):
       class = class it_n · work = an assignment of it_n · sub = student1's DQ answer in it_n ·
       file = a file of that answer · reply = student1's reply · person = student1 ·
@@ -139,7 +141,17 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("GET", "/me/requests/classes"): ("student", None),
     ("POST", "/me/requests/leave"): ("student", None),
     ("POST", "/me/requests/{request_id}/take-back"): ("student", None),  # somebody else's: 404
+    ("POST", "/me/requests/section-change"): ("student", None),
+    ("POST", "/me/requests/study-break"): ("student", None),
+    ("POST", "/me/requests/come-back"): ("student", None),
     ("GET", "/admin/requests"): ("admin", None),
+    ("POST", "/admin/requests"): ("admin", None),
+    ("POST", "/admin/requests/{request_id}/send-on"): ("admin", None),
+    ("GET", "/admin/students/{user_id}/section-moves"): ("admin", None),
+    ("GET", "/approvals"): ("approvals", None),
+    ("GET", "/approvals/{request_id}"): ("approvals", None),
+    ("GET", "/approvals/{request_id}/section-moves"): ("approvals", None),
+    ("POST", "/approvals/{request_id}/decision"): ("approvals", None),
     ("GET", "/admin/requests/{request_id}"): ("admin", None),
     ("POST", "/admin/requests/{request_id}/decision"): ("admin", None),
     # ---- choosing the teachers of a class (head of program, admin) ----
@@ -207,6 +219,7 @@ ALLOWED_ROLES = {
     "student": {"student"},
     "teacher": {"teacher"},
     "access": set(),
+    "approvals": set(),
     "changes": {"admin", "teacher"},
 }
 ALL_IDS = ["offering_id", "assignment_id", "submission_id", "reply_id", "file_id", "student_id", "session_id",
@@ -392,7 +405,9 @@ def test_every_address_with_every_level(client, db, world, records, level):
         if who == "public" or path == "/me/password" or (method, path) == ("PUT", "/access/people/{user_id}/levels"):
             continue
         status = ask(client, headers, records, world, method, path).status_code
-        if (method, path) in FOR_EVERYBODY or (who in ("access", "changes") and level in ("founder", "access")):
+        opens = {"access": ("founder", "access"), "changes": ("founder", "access", "management"),
+                 "approvals": ("founder", "access", "management")}.get(who, ())
+        if (method, path) in FOR_EVERYBODY or level in opens:
             if status in (401, 403) and not (level == "access" and who == "access" and method != "GET"):
                 wrong.append((method, path, status, "should be open"))
         elif status not in (403, 404):

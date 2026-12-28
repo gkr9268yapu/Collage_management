@@ -16,6 +16,7 @@ export interface FieldSpec {
   step?: number | 'any'
   maxLength?: number
   half?: boolean // two of these share a row
+  disabled?: boolean
   show?: (v: Values) => boolean
 }
 /** Fields under a title that opens and closes, for a long form. */
@@ -62,7 +63,7 @@ export function FormDialog({ title, fields, save = 'Save', intro, onSave, onClos
     <div className="form-grid">
       {all.filter((f) => f.show?.(values) ?? true).map((f) => {
         const text = String(values[f.name] ?? '')
-        const common = { label: f.label, hint: f.hint, required: f.required, value: text }
+        const common = { label: f.label, hint: f.hint, required: f.required, disabled: f.disabled, value: text }
         return (
           <div key={f.name} className={f.half ? 'half' : undefined}>
             {f.type === 'check' ? (

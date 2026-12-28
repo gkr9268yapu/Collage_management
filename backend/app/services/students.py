@@ -44,14 +44,16 @@ def _student(db: Session, student_id: int) -> User:
 
 def _classes_of(db: Session, user: User, student: User) -> list[ClassOffering]:
     """Classes the student is (or was) in that `user` may see."""
-    theirs = select(Enrollment.class_offering_id).where(Enrollment.student_id == student.id)
-    stmt = visible_offerings_stmt(user, SEE).where(ClassOffering.id.in_(theirs))
-    return list(db.scalars(stmt).unique())
+    theirs = dict(db.execute(select(Enrollment.class_offering_id, Enrollment.status).where(Enrollment.student_id == student.id)).all())
+    every = list(db.scalars(visible_offerings_stmt(user, SEE).where(ClassOffering.id.in_(theirs))).unique())
+    # after a section change in the middle of a session the new class has everything, so the old one is not shown twice
+    now = {(o.subject_id, o.academic_session_id) for o in every if theirs[o.id] != "moved"}
+    return [o for o in every if theirs[o.id] != "moved" or (o.subject_id, o.academic_session_id) not in now]
 
 
 def _status(db: Session, s: StudentStatus) -> StudentStatusOut:
     session = db.get(AcademicSession, s.academic_session_id) if s.academic_session_id else None
-    return StudentStatusOut(status=s.status, on_date=s.on_date, reason=s.reason, session=session.name if session else None,
+    return StudentStatusOut(status=s.status, on_date=s.on_date, back_on=s.back_on, reason=s.reason, session=session.name if session else None,
                             made_by=db.get(User, s.made_by).full_name, made_at=s.created_at)
 
 
@@ -62,7 +64,8 @@ def profile(db: Session, user: User, student: User) -> StudentProfile:
     if is_admin(user):
         private = StudentPrivate(date_of_birth=p.date_of_birth, guardian_name=p.guardian_name,
                                  guardian_phone=p.guardian_phone, address=p.address,
-                                 details=student_details.groups(student), statuses=[_status(db, s) for s in changes])
+                                 details=student_details.groups(student), statuses=[_status(db, s) for s in changes],
+                                 breaks=student_status.breaks_of(db, student.id))
     return StudentProfile(
         id=student.id, login_id=student.login_id, student_no=p.student_no, full_name=student.full_name,
         email=student.email, phone=student.phone, program=ProgramBrief.model_validate(p.program),

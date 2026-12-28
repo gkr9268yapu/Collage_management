@@ -18,19 +18,18 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.student_fields import STUDYING
 from app.models import (
     AcademicSession,
     ClassOffering,
     Enrollment,
     Program,
     Section,
-    StudentProfile,
     Subject,
     TeacherAssignment,
     TeacherProfile,
     User,
 )
+from app.services.enrollments import section_students
 from app.services.table_import import read_table
 
 REQUIRED = ["session", "subject_code", "section_name"]
@@ -135,7 +134,7 @@ def import_timetable(db: Session, content: bytes, preview: bool = False) -> Time
 
     # ---- everything is valid: apply it in one transaction ----
     classes_created = teachers_assigned = students_enrolled = 0
-    students_of_section: dict[int, list[int]] = {}
+    students_of_section: dict[tuple[int, int], list[int]] = {}
     for (session_id, subject_id, section_id), teacher_ids in plan.items():
         offering = db.scalar(select(ClassOffering).where(
             ClassOffering.academic_session_id == session_id,
@@ -154,14 +153,11 @@ def import_timetable(db: Session, content: bytes, preview: bool = False) -> Time
             db.add(TeacherAssignment(class_offering_id=offering.id, teacher_id=tid))
             teachers_assigned += 1
 
-        if section_id not in students_of_section:
-            students_of_section[section_id] = list(db.scalars(
-                select(User.id).join(StudentProfile, StudentProfile.user_id == User.id).where(
-                    User.role == "student", StudentProfile.study_status == STUDYING, StudentProfile.section_id == section_id)
-            ))
+        if (section_id, session_id) not in students_of_section:
+            students_of_section[(section_id, session_id)] = section_students(db, section_id, session_id)
         already = set(db.scalars(select(Enrollment.student_id).where(
             Enrollment.class_offering_id == offering.id)))  # includes dropped: leave those alone
-        for sid in students_of_section[section_id]:
+        for sid in students_of_section[(section_id, session_id)]:
             if sid not in already:
                 db.add(Enrollment(class_offering_id=offering.id, student_id=sid))
                 students_enrolled += 1

@@ -21,6 +21,7 @@ RULES: dict[str, tuple[type, float, float]] = {
     "temp_password_days": (int, 1, 90),
     "keep_deleted_days": (int, 30, 3650),
     "known_device_days": (int, 1, 365),
+    "study_break_max_days": (int, 0, 3650),  # 0 = no limit
 }
 
 

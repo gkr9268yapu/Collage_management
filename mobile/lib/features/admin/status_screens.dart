@@ -87,7 +87,7 @@ class _LeaveScreenState extends ConsumerState<LeaveScreen> {
           name: name,
           about: widget.dropped
               ? 'The login closes at once. Attendance, marks and work stay in the record. '
-                    'Is it only a short stop? Then turn the login off instead.'
+                    'Is it only a stop for some time? Then ask for a study break instead.'
               : 'The login stays, but it can only read: old classes, marks, messages and the academic history.',
           children: [
             if (classes.isNotEmpty)

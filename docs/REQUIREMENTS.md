@@ -25,6 +25,8 @@ A mobile app for a college with three separate roles: Student, Teacher and Admin
 
 **Requests of students (Stage 12b part 1, added 2026-12-28):** a student asks for leave for one day, several days or some classes of one day; the admin approves or refuses. Approved leave counts as absent and is shown as leave. Teachers see only "Approved leave", never the reason.
 
+**Section change and study break (Stage 12b part 2, added 2026-12-28):** the student asks, the admin checks it and sends it on, the founder or management with this right agrees. Nobody answers their own request. A section normally changes from the next session on; for a change now the admin decides about the marks, and the attendance goes along. During a study break the student can only read and ask to come back. The longest break is a setting; every break stays on record.
+
 Access is enforced on the server, not just hidden in the UI. A teacher must never be able to fetch data for a subject they are not assigned to.
 
 ## Login and session

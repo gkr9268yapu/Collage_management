@@ -987,6 +987,34 @@ React + TypeScript, built with Vite).
 - **Migration 0026.**
 - **Tests:** `backend/tests/test_requests.py`, `portal/src/test/requests.test.tsx`, `mobile/test/requests_test.dart`.
 
+## 8zn. Section change and study break (Stage 12b, part 2)
+- **Always two people.** The student asks (or the admin for the student), with a reason. The admin checks it, may write what the student
+  should do, and sends it on or refuses. Then the founder, or management with the right "Section change and study break"
+  (`decide_section`), agrees or refuses. One answer is enough. Nobody answers what they asked for or sent on; the server says why.
+  A person in management who is also admin never agrees; the founder may, for requests that somebody else sent on.
+- **States:** `waiting` → `with_office` → `approved` / `refused`; or `taken_back` by the student while it is not answered. One open request
+  of a kind at a time.
+- **The section of a student is locked** once it is set: the form and the import can't change it any more, only a request can.
+  The first section is still given by the admin.
+- **Section change** (`services/section_change.py`), chosen by the admin:
+  - *From the next session on* (normal): the running classes stay as they are; only planned classes change.
+  - *Now*: running classes of the same subject change too. The attendance goes along. The marks go along *matched by week* (same week, same
+    kind, same place, as a percentage), or the new teacher types them. A subject the new section does not have stays in the old class.
+  - The page shows all of this for every class before anybody agrees. The old class keeps its records (enrollment `moved`), the new class
+    gets copies.
+- **Study break:** first day, day to come back, reason. On the first day the status becomes `on_break`: running classes end as "Study break"
+  without a grade, and the login can only read and ask to come back. A later first day is started by `scripts/send_reminders.py` (every 15
+  minutes), so that job must run. The longest time is the setting `study_break_max_days` (0 = no limit).
+- **Coming back:** the student asks and the admin answers with a section, or the admin uses "Bring back". The admins are reminded 7 days before
+  the day. Nobody comes back automatically.
+- **The record:** the page of the student (admin) and the request show every break and all days together.
+- **The way back** (rule 1.13): the level that agreed, or the founder, in the change history. Section, classes, attendance and marks go back; if
+  something was changed after it, the system says what is in the way.
+- **Where:** website `/requests` (student and admin) and `/approvals` (founder, management); app the same, as rows on the home screen.
+- **An open page after an update of the server** loads itself again when its old files are gone (`portal/src/lib/version.ts`).
+- **Migration 0027.**
+- **Tests:** `backend/tests/test_office_requests.py`, and the two files of 8zm.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

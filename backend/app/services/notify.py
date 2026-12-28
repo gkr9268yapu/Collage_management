@@ -100,9 +100,9 @@ def deliver(tokens: list[str], push: Push) -> dict[str, int]:
 # ---------- the bell list and the switches ----------
 KIND_FOR_TYPE = {"chat": "messages", "assignment": "work", "grades": "grades", "marked": "grades",
                  "resource": "work", "given_back": "work", "submitted": "submitted",
-                 "request": "requests", "my_request": "requests"}
+                 "request": "requests", "my_request": "requests", "approval": "requests", "break_ends": "requests"}
 SWITCHES = ("messages", "work", "grades")  # the kinds a person can turn off (pop-ups only)
-ALWAYS = ("requests",)  # the answer to something the student asked for
+ALWAYS = ("requests",)  # the answer to something the student asked for, or a request that waits for an answer
 
 
 def kind_of(push: Push) -> str:

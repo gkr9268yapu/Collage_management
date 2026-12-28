@@ -1,5 +1,6 @@
 """Send the "not submitted, due within 24 hours" reminders. It also deletes bell notifications older than 30 days,
 and the files of things that were removed more than a year ago (setting keep_deleted_days), and old login codes and devices.
+It starts the approved study breaks on their first day, and reminds the admins 7 days before a student wants to come back.
 
     .\\.venv\\Scripts\\python.exe -m scripts.send_reminders           once (for testing)
     python -m scripts.send_reminders --loop                         every 15 minutes (the Docker
@@ -13,7 +14,7 @@ import time
 from app.core.database import SessionLocal
 from app.core.push import get_sender
 from app.services.assignments import now
-from app.services import files, inbox, logins
+from app.services import files, inbox, logins, office_requests
 from app.services.reminders import send_reminders
 
 
@@ -22,6 +23,7 @@ def run_once() -> int:
         inbox.forget_old(db)
         files.forget_old(db)
         logins.forget_old(db)
+        office_requests.daily(db)
         return send_reminders(db, now())
 
 

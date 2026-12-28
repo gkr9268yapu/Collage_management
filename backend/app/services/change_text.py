@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.levels import LEVELS
-from app.core.student_fields import DETAILS, DROPPED_OUT, LONG_LABELS, PASSED_OUT, STUDY_STATUS
+from app.core.student_fields import DETAILS, DROPPED_OUT, LONG_LABELS, ON_BREAK, PASSED_OUT, STUDY_STATUS
 from app.models import ChangeRow, StoredFile
 from app.services.change_log import BY_NAME, NOISE, PUBLISHED, Row, read
 
@@ -16,7 +16,7 @@ KINDS = {"access": "Access", "people": "People", "programs": "Programs, subjects
          "requests": "Requests of students"}
 TICKS = {"see_reports": "See reports and charts", "see_students": "See student records", "see_employees": "See employees",
          "see_salaries": "See salaries", "see_ratings": "See teacher ratings", "decide_leave": "Decide leave",
-         "decide_section": "Decide section shifts", "decide_salaries": "Decide salaries",
+         "decide_section": "Decide section changes and study breaks", "decide_salaries": "Decide salaries",
          "decide_access": "Give access and new logins"}
 SETTINGS = {  # the same words as on the page Settings
     "lp_weight": "One late day (LP) counts as", "late_streak_absent": "LPs in a row that make one absent day",
@@ -26,7 +26,7 @@ SETTINGS = {  # the same words as on the page Settings
     "dq_per_week_max": "DQs in a usual week, at most", "weeks_per_session": "Weeks in a new session",
     "session_days": "Days a login is remembered", "temp_password_days": "Days a temporary password works",
     "requests_answered_by": "Who answers the requests", "keep_deleted_days": "Days a deleted file is kept",
-    "known_device_days": "Days a device stays known",
+    "known_device_days": "Days a device stays known", "study_break_max_days": "Longest study break in days (0 = no limit)",
 }
 WHAT = {
     "programs": "Program", "subjects": "Subject", "sections": "Section", "academic_sessions": "Session",
@@ -56,17 +56,21 @@ FIELDS = {
     "url": "Web address", "file_id": "File", "body": "Reply", "deleted_at": "Removed",
     "returned_at": "Given back to the student", "return_note": "Message to the student",
     "study_status": "Status", "on_date": "Date", "reason": "Reason", "first_day": "First day", "last_day": "Last day", "answer": "Answer to the student",
+    "from_section_id": "Old section", "to_section_id": "New section", "takes_effect": "From when", "marks_rule": "Marks",
+    "advice": "What the student should do", "back_on": "Wants to come back", "done_at": "Took effect",
     **LONG_LABELS,  # the details of a student
 }
 HIDDEN = {("submissions", "status"), ("submissions", "student_id"), ("component_marks", "student_id"),
           ("component_marks", "class_offering_id"), ("attendance_records", "student_id"),
           ("assignments", "class_offering_id"), ("resources", "class_offering_id")}  # the label says it already
-ENROLLED = {"active": "In the class", "dropped": "Dropped out", "passed_out": "Not finished"}
-REQUEST = {"leave": "leave", "section_change": "section change", "study_break": "study break"}
+ENROLLED = {"active": "In the class", "dropped": "Dropped out", "passed_out": "Not finished", "on_break": "Study break", "moved": "Went to another section"}
+REQUEST = {"leave": "leave", "section_change": "section change", "study_break": "study break", "come_back": "request to come back"}
+TAKES_EFFECT = {"next_session": "From the next session on", "now": "Now"}
+MARKS_RULE = {"by_week": "Matched by week", "attendance_only": "Only the attendance goes along"}
 REQUEST_STATUS = {"waiting": "Waiting", "with_office": "With the office", "approved": "Approved", "refused": "Refused",
                   "taken_back": "Taken back"}
 ATTENDANCE = {"P": "Present", "LP": "Late", "A": "Absent"}
-REFERS = {"program_id": "programs", "section_id": "sections", "subject_id": "subjects",
+REFERS = {"program_id": "programs", "section_id": "sections", "from_section_id": "sections", "to_section_id": "sections", "subject_id": "subjects",
           "academic_session_id": "academic_sessions", "class_offering_id": "class_offerings",
           "teacher_id": "users", "student_id": "users", "sheet_id": "attendance_sheets",
           "component_id": "grade_components", "assignment_id": "assignments",
@@ -170,6 +174,9 @@ class Names:
                        "student_requests") and r.op == "changed":
             v = self.find(r.table, r.key) or v
         if r.table == "student_requests":
+            if v["kind"] == "section_change":
+                to = f" to {self.name('sections', v['to_section_id'])}" if v.get("to_section_id") else ""
+                return f"{self.name('users', v['student_id'])}, {self.name('sections', v['from_section_id'])}{to}"
             days = [day_text(date.fromisoformat(v[c])) for c in ("first_day", "last_day")]
             return f"{self.name('users', v['student_id'])}, {' to '.join(dict.fromkeys(days))}"
         if r.table in ("teacher_assignments", "enrollments", "student_statuses"):
@@ -204,6 +211,8 @@ class Names:
             return "A photo"
         if column in ("due_at", "end_at"):
             return when_text(datetime.fromisoformat(value))
+        if column == "kind" and table == "student_requests":
+            return REQUEST[value].capitalize()
         if column == "kind":
             return "DQ" if value == "discussion" else "Assignment"
         if column in REFERS:
@@ -218,11 +227,13 @@ class Names:
             return ENROLLED[value]
         if column == "status" and table == "student_requests":
             return REQUEST_STATUS[value]
+        if column in ("takes_effect", "marks_rule"):
+            return TAKES_EFFECT.get(value) or MARKS_RULE[value]
         if value in STUDY_STATUS and (column, table) in (("study_status", "student_profiles"), ("status", "student_statuses")):
             return STUDY_STATUS[value]
-        if column in ("start_date", "end_date", "holiday_date", "sheet_date", "on_date", "first_day", "last_day", *DATE_DETAILS):
+        if column in ("start_date", "end_date", "holiday_date", "sheet_date", "on_date", "back_on", "first_day", "last_day", *DATE_DETAILS):
             return day_text(date.fromisoformat(value))
-        if column in ("grades_published_at", "returned_at", "deleted_at"):
+        if column in ("grades_published_at", "returned_at", "deleted_at", "done_at"):
             return "Yes"
         if column == "setting_value" and value in ("both", "management"):
             return "The founder and management" if value == "both" else "Only management"
@@ -323,10 +334,17 @@ def title_of(names: Names, rows: list[Row], class_id: int | None) -> tuple[str, 
         op = rs[0].op if len({r.op for r in rs}) == 1 else "changed"
         return f"{_DONE[op]} the {one} {names.row(rs[0])}" if len(rs) == 1 else f"{_DONE[op]} {many(len(rs), one, more)}"
 
-    if "student_requests" in by:
+    # leaving the college also closes the requests of the student, and "come back" is the answer to a request
+    status = by["student_statuses"][0].all["status"] if "student_statuses" in by else None
+    if "student_requests" in by and status in (None, ON_BREAK):
         r = by["student_requests"][0]
         v = names.find(r.table, r.key) or r.all
-        done = {"approved": "Approved", "refused": "Refused"}.get((r.new or {}).get("status"), "Changed")
+        new = r.new or {}
+        done = {"approved": "Approved", "refused": "Refused", "with_office": "Sent on"}.get(new.get("status"), "Changed")
+        if r.op == "added":
+            done = "Asked for"
+        elif "done_at" in new and "status" not in new:
+            done = "Started"
         return "requests", f"{done} the {REQUEST[v['kind']]} of {names.row(r)}"
     if people := _people(names, by):
         return people
@@ -357,7 +375,8 @@ def _people(names: Names, by: dict[str, list[Row]]) -> tuple[str, str] | None:
     if marked := by.get("student_statuses"):
         now, ids = marked[0].all["status"], [r.all["student_id"] for r in marked]
         whom = names.name("users", ids[0]) if len(ids) == 1 else many(len(ids), "student")
-        done = {DROPPED_OUT: f"Marked {whom} as dropped out", PASSED_OUT: f"Marked {whom} as passed out"}
+        done = {DROPPED_OUT: f"Marked {whom} as dropped out", PASSED_OUT: f"Marked {whom} as passed out",
+                ON_BREAK: f"Started the study break of {whom}"}
         return "people", done.get(now) or f"Brought {whom} back to study"
     accounts = by.get("users", [])
     new_or_gone = [r for r in accounts if r.op != "changed"]

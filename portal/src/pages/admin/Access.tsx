@@ -31,7 +31,7 @@ const ABOUT: Record<Level, string> = {
 /** These levels can be given already, but their own pages come with the next stages. */
 const LATER = new Set<string>(['numbers', 'records', 'inquiry', 'admission', 'enrollment', 'reception', 'hr'])
 const SEE: [Right, string][] = [['see_reports', 'Reports and charts'], ['see_students', 'Student records'], ['see_employees', 'Employees'], ['see_salaries', 'Salaries'], ['see_ratings', 'Teacher ratings, also who wrote them']]
-const DECIDE: [Right, string][] = [['decide_leave', 'Leave, after HR checked it'], ['decide_section', 'Section shifts'], ['decide_salaries', 'Salaries'], ['decide_access', 'Access and new logins']]
+const DECIDE: [Right, string][] = [['decide_leave', 'Leave, after HR checked it'], ['decide_section', 'Section change and study break'], ['decide_salaries', 'Salaries'], ['decide_access', 'Access and new logins']]
 const TICKS: [Tick, string][] = [['see', 'See all classes and students'], ['correct', 'Correct marks and attendance'], ['teachers', 'Choose the teachers of classes'], ['move', 'Move classes and choose substitutes']]
 
 const tagOf = (p: PersonAccess) => p.levels.map((x) => SHORT[x]).join(', ')
@@ -125,7 +125,7 @@ function People({ people, chosen, onChoose }: { people: PersonAccess[]; chosen?:
   )
 }
 
-/** Who answers the requests (leave, section shifts, ...): both, or only management. */
+/** Who answers the requests (section change, study break, ...): both, or only management. */
 function Answers({ a }: { a: AccessOut }) {
   const save = useSave((v: AnswersIn['answered_by']) => api('/access/answers', { method: 'PUT', json: { answered_by: v } }), { again: ['/access'], done: 'Saved' })
   const names = (r: Right) => a.people.filter((p) => p.is_active && p.levels.includes('management') && p.rights.includes(r)).map((p) => p.full_name).join(', ')
@@ -140,7 +140,7 @@ function Answers({ a }: { a: AccessOut }) {
         {option('management', a.can_choose_answers ? 'Only management. You just look at records and charts' : 'Only management')}
       </div>
       <dl className="facts">{DECIDE.map(([r, label]) => <div key={r}><dt>{label}</dt><dd>{names(r) || <span className="mute">Nobody in management</span>}</dd></div>)}</dl>
-      <p className="mute">The first requests come with a later stage. Your choice is saved for them.</p>
+      <p className="mute">Section changes and study breaks are answered on the page Approvals. The others come with a later stage.</p>
     </section>
   )
 }
@@ -183,7 +183,7 @@ function OnePerson({ a, p, onDirty, onAccount, onBack }: PersonProps) {
   }
   const blocked: Partial<Record<Right, string>> = {
     ...(levels.has('hr') && { decide_salaries: 'Not with HR, because HR makes the list' }),
-    ...(levels.has('admin') && { decide_section: 'Not with Admin, because the admin asks for them' }),
+    ...(levels.has('admin') && { decide_section: 'Not with Admin, because the admin checks them first' }),
   }
   const setRight = (key: Right, on: boolean) => {
     touch()

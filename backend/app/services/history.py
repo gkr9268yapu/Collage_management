@@ -9,8 +9,9 @@ Rules
 - Credits are earned with a passing grade (points above 0). Passing the same course twice earns them once;
   every try counts in the GPA.
 - The letter of a GPA is the highest letter whose points it reaches: 3.80 = B when A is 4.00.
-- A class that was still running when the student left shows "dropped out", or "not finished" after passing out: no
-  letter, no credits, and not in the GPA. Planned sessions are not in the history.
+- A class that was still running when the student left shows "dropped out", "not finished" after passing out, or
+  "study break": no letter, no credits, and not in the GPA. Planned sessions are not in the history.
+- After a section change in the middle of a session only the class of the new section counts.
 """
 from dataclasses import dataclass
 from itertools import groupby
@@ -59,7 +60,7 @@ def student_or_404(db: Session, student_id: int) -> User:
     return student
 
 
-LEFT = {"dropped": "dropped_out", "passed_out": "not_finished"}  # enrollments.status -> the word for the page
+LEFT = {"dropped": "dropped_out", "passed_out": "not_finished", "on_break": "study_break"}  # enrollments.status -> the word for the page
 
 
 def _course(db: Session, offering: ClassOffering, enrolled: str, student: User, table: list[GradeScale]) -> HistoryCourse:
@@ -81,7 +82,7 @@ def history(db: Session, student: User) -> HistoryOut:
         select(ClassOffering, Enrollment.status)
         .join(AcademicSession, ClassOffering.academic_session_id == AcademicSession.id)
         .join(Enrollment, Enrollment.class_offering_id == ClassOffering.id)
-        .where(Enrollment.student_id == student.id, AcademicSession.status.in_(VISIBLE_SESSION_STATUSES))
+        .where(Enrollment.student_id == student.id, Enrollment.status != "moved", AcademicSession.status.in_(VISIBLE_SESSION_STATUSES))
         .order_by(AcademicSession.start_date, AcademicSession.id)
     ).unique().all()
     how = {o.id: enrolled for o, enrolled in classes}

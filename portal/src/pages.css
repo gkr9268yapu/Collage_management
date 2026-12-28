@@ -530,3 +530,10 @@ aside.part h2 { font-size: 17px; }
 .request-facts { margin-top: 14px; }
 .request-facts p { margin: 5px 0 0; }
 .calendar .leave { display: block; font-size: 12.5px; line-height: 1.2; color: var(--mute); }
+.moves { margin-bottom: 20px; }
+.moves section { padding: 12px 0; border-top: 1px solid var(--line); }
+.moves section:first-child { border-top: 0; padding-top: 0; }
+.moves h3, .panel .moves h3 { margin: 0 0 4px; font-size: 15.5px; }
+.moves h3 small { color: var(--mute); font-weight: 400; }
+.moves p { margin: 4px 0 0; }
+.moves .table { margin: 8px 0; }

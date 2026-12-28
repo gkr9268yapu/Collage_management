@@ -14,6 +14,7 @@ const ITEMS: Record<Page, Item> = {
   grades: { to: '/grades', icon: 'chart', label: 'Gradebook', on: /\/grades/ },
   chats: { to: '/chats', icon: 'chat', label: 'Announcements', on: CHAT },
   requests: { to: '/requests', icon: 'mail', label: 'Requests' },
+  approvals: { to: '/approvals', icon: 'approve', label: 'Approvals' },
   access: { to: '/access', icon: 'key', label: 'People and access' },
   changes: { to: '/changes', icon: 'history', label: 'Change history' },
 }

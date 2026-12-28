@@ -8,6 +8,7 @@ import { Button, useAway } from '../../ui/kit'
 import { Icon } from '../../ui/icons'
 import { PasswordDialog, type Account } from './common'
 import { PersonForm, usePersonTools } from './People'
+import { SendOnDialog } from './SendOn'
 import { BringBackDialog, LeaveDialog, type Leaving } from './StudentStatus'
 
 export default function StudentTools({ id }: { id: number }) {
@@ -17,6 +18,7 @@ export default function StudentTools({ id }: { id: number }) {
   const [open, setOpen] = useState(false)
   const [edit, setEdit] = useState(false)
   const [leaving, setLeaving] = useState<Leaving | null>(null)
+  const [asking, setAsking] = useState<'section_change' | 'study_break' | null>(null)
   const [back, setBack] = useState(false)
   const [account, setAccount] = useState<Account | null>(null)
   const ref = useAway(open, () => setOpen(false))
@@ -33,7 +35,9 @@ export default function StudentTools({ id }: { id: number }) {
         <Button disabled={!p} busy={tools.busy} aria-expanded={open} onClick={() => setOpen(!open)}>More<Icon name="down" size={18} /></Button>
         {open && p && (
           <div className="pop menu" onClick={() => setOpen(false)}>
-            {studying && <button type="button" onClick={() => setLeaving('dropped_out')}><Icon name="logout" />Mark as dropped out</button>}
+            {studying && p.section && <button type="button" onClick={() => setAsking('section_change')}><Icon name="mail" />Ask for a section change</button>}
+            {studying && <button type="button" onClick={() => setAsking('study_break')}><Icon name="mail" />Ask for a study break</button>}
+            {!closed && p.study_status !== 'passed_out' && <button type="button" onClick={() => setLeaving('dropped_out')}><Icon name="logout" />Mark as dropped out</button>}
             {studying && <button type="button" onClick={() => setLeaving('passed_out')}><Icon name="cap" />Mark as passed out</button>}
             {!closed && <button type="button" onClick={() => tools.reset(p)}><Icon name="key" />Reset password</button>}
             {p.photo_id && <button type="button" onClick={tools.removePhoto}><Icon name="photo" />Remove photo</button>}
@@ -44,6 +48,7 @@ export default function StudentTools({ id }: { id: number }) {
       </div>}
       {edit && p && <PersonForm kind="students" person={p} programs={programs} onClose={() => setEdit(false)} />}
       {leaving && <LeaveDialog status={leaving} ids={[id]} onClose={() => setLeaving(null)} />}
+      {asking && p && <SendOnDialog studentId={id} name={p.full_name} kind={asking} onClose={() => setAsking(null)} />}
       {back && p && <BringBackDialog student={p} onClose={() => setBack(false)} />}
       {account && <PasswordDialog account={account} onClose={() => setAccount(null)} />}
     </div>

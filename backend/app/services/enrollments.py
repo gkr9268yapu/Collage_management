@@ -1,10 +1,10 @@
 """Putting students into class offerings and teachers onto them."""
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.core.student_fields import STUDY_STATUS, STUDYING
-from app.models import ClassOffering, Enrollment, Section, StudentProfile, Subject, User
+from app.core.student_fields import STUDY_WORDS, STUDYING
+from app.models import ClassOffering, Enrollment, Section, StudentProfile, StudentRequest, Subject, User
 
 
 def check_offering_parts(db: Session, subject_id: int, section_id: int) -> None:
@@ -50,18 +50,28 @@ def _enroll(db: Session, offering: ClassOffering, student_ids: list[int], save: 
     return enrolled, already
 
 
+def section_students(db: Session, section_id: int, session_id: int) -> list[int]:
+    """Who studies in this section in this session. After a section change "from the next session on" the student
+    already has the new section, but finishes the running session in the old one (3.1)."""
+    stay: dict[int, int] = {}  # student -> the section of this session
+    for c in db.execute(select(StudentRequest.student_id, StudentRequest.takes_effect, StudentRequest.last_session_id,
+                               StudentRequest.from_section_id)
+                        .where(StudentRequest.kind == "section_change", StudentRequest.status == "approved")
+                        .order_by(StudentRequest.answered_at, StudentRequest.id)):
+        if c.takes_effect == "now":
+            stay.pop(c.student_id, None)
+        elif c.last_session_id == session_id:
+            stay.setdefault(c.student_id, c.from_section_id)
+    here = [i for i, s in stay.items() if s == section_id]
+    gone = [i for i, s in stay.items() if s != section_id]
+    return list(db.scalars(
+        select(User.id).join(StudentProfile, StudentProfile.user_id == User.id).where(
+            User.role == "student", StudentProfile.study_status == STUDYING, User.id.not_in(gone),
+            or_(StudentProfile.section_id == section_id, User.id.in_(here)))))
+
+
 def enroll_whole_section(db: Session, offering: ClassOffering) -> tuple[int, int]:
-    ids = list(
-        db.scalars(
-            select(User.id)
-            .join(StudentProfile, StudentProfile.user_id == User.id)
-            .where(
-                User.role == "student",
-                StudentProfile.study_status == STUDYING,
-                StudentProfile.section_id == offering.section_id,
-            )
-        )
-    )
+    ids = section_students(db, offering.section_id, offering.academic_session_id)
     return _enroll(db, offering, ids) if ids else (0, 0)
 
 
@@ -78,7 +88,7 @@ def enroll_students(db: Session, offering: ClassOffering, student_ids: list[int]
         if u is None:
             problems.append(f"{sid}: not a student")
         elif (now := u.student_profile.study_status) != STUDYING:
-            problems.append(f"{u.full_name} ({u.login_id}) {STUDY_STATUS[now].lower()}")
+            problems.append(f"{u.full_name} ({u.login_id}) {STUDY_WORDS[now]}")
         elif u.student_profile.program_id != program_id:
             problems.append(f"{sid}: belongs to a different program")
     if problems:

@@ -14,8 +14,9 @@ class HistoryCourse(OutModel):
     letter: str | None  # None until the grades are published
     points: float | None
     # enrolled = the session is running · waiting = it ended, grades not published yet
-    # dropped_out / not_finished = it was running when the student dropped out / passed out: no grade
-    status: Literal["enrolled", "waiting", "completed", "dropped_out", "not_finished"]
+    # dropped_out / not_finished / study_break = it was running when the student dropped out / passed out / began a
+    # study break: no grade
+    status: Literal["enrolled", "waiting", "completed", "dropped_out", "not_finished", "study_break"]
 
 
 class HistorySession(OutModel):
@@ -37,7 +38,7 @@ class HistoryProgram(OutModel):
     started: date | None  # first day of the student's first session
     active: bool  # still studying (for older versions of the app)
     status: StudyStatus
-    status_on: date | None  # when the student dropped out or passed out
+    status_on: date | None  # when the student dropped out or passed out, or the break began
 
 
 class HistoryOut(OutModel):
