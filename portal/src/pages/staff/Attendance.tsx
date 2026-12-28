@@ -41,7 +41,7 @@ const NotStarted = ({ name }: { name: string }) => (
   <Note kind="warn"><b>{name} has not started yet.</b> You can take attendance, but students and teachers can’t see this class or its attendance. Start the session under <Link to="/courses?tab=sessions">Courses, Sessions</Link>.</Note>
 )
 
-function PickDate({ value, max, onPick }: { value: string; max?: string; onPick: (v: string) => void }) {
+export function PickDate({ value, max, onPick }: { value: string; max?: string; onPick: (v: string) => void }) {
   const ref = useRef<HTMLInputElement>(null)
   return (
     <span className="pick-date">

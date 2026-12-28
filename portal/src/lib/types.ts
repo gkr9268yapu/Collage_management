@@ -1,4 +1,24 @@
 // Made by backend/scripts/portal_types.py from the server's schemas. Don't edit by hand.
+export interface AbsentDay {
+  day: string
+  today: string
+  classes_taken: number
+  classes_total: number
+  students: AbsentStudent[]
+}
+export interface AbsentStudent {
+  id: number
+  login_id: string
+  full_name: string
+  program: string
+  section: string | null
+  phones: PhoneOut[]
+  missed: MissedClass[]
+  state: 'to_call' | 'leave_waits' | 'called'
+  call: CallOut | null
+  earlier: CallOut[]
+  why_not: string | null
+}
 export interface AcademicSessionBrief {
   id: number
   name: string
@@ -168,6 +188,18 @@ export interface BringBackIn {
   section_id: number
   reason: string
 }
+export interface CallIn {
+  day: string
+  result: 'reason' | 'no_answer'
+  reason?: string | null
+  correct?: boolean
+}
+export interface CallOut {
+  result: 'reason' | 'no_answer'
+  reason: string | null
+  called_by: string
+  called_at: string
+}
 export interface ChangeDetail {
   change: ChangeOut
   reverts: ChangeLink | null
@@ -200,7 +232,7 @@ export interface ChangeOut {
   made_at: string
   actor_name: string
   level: string
-  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests'
+  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests' | 'calls'
   offering_id: number | null
   title: string
   reason: string | null
@@ -597,6 +629,11 @@ export interface MessagesPage {
   can_poll: boolean
   read_only_reason: string | null
 }
+export interface MissedClass {
+  subject: string
+  section: string
+  leave: 'none' | 'waiting' | 'refused'
+}
 export interface MovedMark {
   what: string
   old: number
@@ -750,6 +787,10 @@ export interface PersonOut {
   full_name: string
   role: string
   photo_id: number | null
+}
+export interface PhoneOut {
+  who: string
+  phone: string
 }
 export interface PollIn {
   question: string

@@ -13,7 +13,7 @@ KINDS = {"access": "Access", "people": "People", "programs": "Programs, subjects
          "sessions": "Sessions and holidays", "classes": "Classes and their teachers",
          "enrollments": "Students in classes", "grades": "Mark parts and letter grades", "settings": "Settings",
          "attendance": "Attendance", "marks": "Marks", "work": "Assignments and DQs", "resources": "Resources",
-         "requests": "Requests of students"}
+         "requests": "Requests of students", "calls": "Calls of Reception"}
 TICKS = {"see_reports": "See reports and charts", "see_students": "See student records", "see_employees": "See employees",
          "see_salaries": "See salaries", "see_ratings": "See teacher ratings", "decide_leave": "Decide leave",
          "decide_section": "Decide section changes and study breaks", "decide_salaries": "Decide salaries",
@@ -38,6 +38,7 @@ WHAT = {
     "attendance_sheets": "Attendance of a day", "attendance_records": "Attendance", "component_marks": "Mark",
     "submissions": "Handed-in work", "assignments": "Assignment or DQ", "assignment_questions": "Question",
     "resources": "Resource", "discussion_replies": "Reply in a DQ", "student_requests": "Request of a student",
+    "absence_calls": "Call to an absent student",
 }
 FIELDS = {
     "code": "Code", "name": "Name", "total_credits": "Credits for the degree", "credits": "Credits", "is_active": "In use",
@@ -58,6 +59,7 @@ FIELDS = {
     "study_status": "Status", "on_date": "Date", "reason": "Reason", "first_day": "First day", "last_day": "Last day", "answer": "Answer to the student",
     "from_section_id": "Old section", "to_section_id": "New section", "takes_effect": "From when", "marks_rule": "Marks",
     "advice": "What the student should do", "back_on": "Wants to come back", "done_at": "Took effect",
+    "absent_on": "Absent on", "result": "Result of the call",
     **LONG_LABELS,  # the details of a student
 }
 HIDDEN = {("submissions", "status"), ("submissions", "student_id"), ("component_marks", "student_id"),
@@ -69,6 +71,7 @@ TAKES_EFFECT = {"next_session": "From the next session on", "now": "Now"}
 MARKS_RULE = {"by_week": "Matched by week", "attendance_only": "Only the attendance goes along"}
 REQUEST_STATUS = {"waiting": "Waiting", "with_office": "With the office", "approved": "Approved", "refused": "Refused",
                   "taken_back": "Taken back"}
+CALL = {"reason": "Told the reason", "no_answer": "No answer"}
 ATTENDANCE = {"P": "Present", "LP": "Late", "A": "Absent"}
 REFERS = {"program_id": "programs", "section_id": "sections", "from_section_id": "sections", "to_section_id": "sections", "subject_id": "subjects",
           "academic_session_id": "academic_sessions", "class_offering_id": "class_offerings",
@@ -171,7 +174,7 @@ class Names:
             return SETTINGS.get(r.key, r.key)
         if r.table in ("teacher_assignments", "enrollments", "session_holidays", "grade_components", "grade_scale",
                        "attendance_records", "component_marks", "submissions", "assignment_questions", "discussion_replies",
-                       "student_requests") and r.op == "changed":
+                       "student_requests", "absence_calls") and r.op == "changed":
             v = self.find(r.table, r.key) or v
         if r.table == "student_requests":
             if v["kind"] == "section_change":
@@ -179,6 +182,8 @@ class Names:
                 return f"{self.name('users', v['student_id'])}, {self.name('sections', v['from_section_id'])}{to}"
             days = [day_text(date.fromisoformat(v[c])) for c in ("first_day", "last_day")]
             return f"{self.name('users', v['student_id'])}, {' to '.join(dict.fromkeys(days))}"
+        if r.table == "absence_calls":
+            return f"{self.name('users', v['student_id'])}, absent on {day_text(date.fromisoformat(v['absent_on']))}"
         if r.table in ("teacher_assignments", "enrollments", "student_statuses"):
             return self.name("users", v.get("teacher_id") or v.get("student_id"))
         if r.table == "attendance_records":
@@ -227,11 +232,13 @@ class Names:
             return ENROLLED[value]
         if column == "status" and table == "student_requests":
             return REQUEST_STATUS[value]
+        if column == "result":
+            return CALL[value]
         if column in ("takes_effect", "marks_rule"):
             return TAKES_EFFECT.get(value) or MARKS_RULE[value]
         if value in STUDY_STATUS and (column, table) in (("study_status", "student_profiles"), ("status", "student_statuses")):
             return STUDY_STATUS[value]
-        if column in ("start_date", "end_date", "holiday_date", "sheet_date", "on_date", "back_on", "first_day", "last_day", *DATE_DETAILS):
+        if column in ("start_date", "end_date", "holiday_date", "sheet_date", "on_date", "back_on", "first_day", "last_day", "absent_on", *DATE_DETAILS):
             return day_text(date.fromisoformat(value))
         if column in ("grades_published_at", "returned_at", "deleted_at", "done_at"):
             return "Yes"
@@ -348,6 +355,10 @@ def title_of(names: Names, rows: list[Row], class_id: int | None) -> tuple[str, 
         return "requests", f"{done} the {REQUEST[v['kind']]} of {names.row(r)}"
     if people := _people(names, by):
         return people
+    if "absence_calls" in by:
+        r = by["absence_calls"][0]
+        done = "Removed" if (r.new or {}).get("result", "") is None else "Wrote" if r.op == "added" or r.old.get("result", "") is None else "Corrected"
+        return "calls", f"{done} the result of the call to {names.row(r)}"
     if "academic_sessions" in by or "session_holidays" in by:
         return "sessions", _session(names, by, counted)
     if "class_offerings" in by:

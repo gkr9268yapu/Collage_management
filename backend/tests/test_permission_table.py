@@ -9,6 +9,7 @@
 Who:  public = no login · any = any logged-in user · admin · staff = admin or teacher ·
       student · access = the founder, or management with this right ·
       approvals = the founder, or management with the right to decide section changes and study breaks ·
+      calls = Reception and the admin ·
       changes = the admin, the founder, management with one of these two rights, and a teacher (only the work in their
       own classes)
 Scope (what the ids in the path belong to, for the "other person" test):
@@ -148,6 +149,9 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("POST", "/admin/requests"): ("admin", None),
     ("POST", "/admin/requests/{request_id}/send-on"): ("admin", None),
     ("GET", "/admin/students/{user_id}/section-moves"): ("admin", None),
+    ("GET", "/absent"): ("calls", None),
+    ("PUT", "/absent/{student_id}/call"): ("calls", None),
+    ("DELETE", "/absent/{student_id}/call"): ("calls", None),
     ("GET", "/approvals"): ("approvals", None),
     ("GET", "/approvals/{request_id}"): ("approvals", None),
     ("GET", "/approvals/{request_id}/section-moves"): ("approvals", None),
@@ -220,6 +224,7 @@ ALLOWED_ROLES = {
     "teacher": {"teacher"},
     "access": set(),
     "approvals": set(),
+    "calls": {"admin"},
     "changes": {"admin", "teacher"},
 }
 ALL_IDS = ["offering_id", "assignment_id", "submission_id", "reply_id", "file_id", "student_id", "session_id",
@@ -406,7 +411,7 @@ def test_every_address_with_every_level(client, db, world, records, level):
             continue
         status = ask(client, headers, records, world, method, path).status_code
         opens = {"access": ("founder", "access"), "changes": ("founder", "access", "management"),
-                 "approvals": ("founder", "access", "management")}.get(who, ())
+                 "approvals": ("founder", "access", "management"), "calls": ("reception",)}.get(who, ())
         if (method, path) in FOR_EVERYBODY or level in opens:
             if status in (401, 403) and not (level == "access" and who == "access" and method != "GET"):
                 wrong.append((method, path, status, "should be open"))

@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.core.access import works_as
 from app.core.levels import acting_level
 from app.models import (
+    AbsenceCall,
     AcademicSession,
     Assignment,
     AssignmentQuestion,
@@ -56,7 +57,7 @@ from app.models import (
 TRACKED = (Program, Subject, Section, AcademicSession, SessionHoliday, User, StudentProfile, StudentStatus, TeacherProfile, UserLevel,
            ManagementRight, ProgramHead, ClassOffering, TeacherAssignment, Enrollment, GradeComponent, Assignment, AssignmentQuestion, Resource,
            AttendanceSheet, AttendanceRecord, ComponentMark, Submission, DiscussionReply,
-           StudentRequest, GradeScale, Setting)
+           StudentRequest, AbsenceCall, GradeScale, Setting)
 BY_NAME = {m.__tablename__: m for m in TRACKED}
 # what the database deletes by itself together with the row (ON DELETE CASCADE)
 WITH_IT = {
@@ -73,7 +74,7 @@ NOISE = {"created_at", "updated_at", "given_at", "client_marked_at", "client_uui
 # kept only to bring a deleted row back
 # go together with a mark: saved and put back with it, but alone they are not a change
 QUIET = {"taken_by", "marked_by", "entered_by", "graded_by", "graded_at", "waived_by", "corrected_by", "returned_by", "deleted_by",
-         "answered_by", "answered_at", "checked_by", "checked_at"}
+         "answered_by", "answered_at", "checked_by", "checked_at", "called_by", "called_at"}
 PUBLISHED = {"grades_published_at", "grades_published_by"}
 _CHUNK = 500
 

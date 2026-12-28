@@ -115,6 +115,15 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] The student asks to come back; the admin approves with a section; the student's page shows the break and its days
 - [ ] Revert an approved section change: section, classes, attendance and marks are as before, and the request waits again
 
+## Absent today (website: Reception and admin)
+- [ ] Give somebody the level Reception: their menu has only Home, Absent today and Settings; the phone app sends them to the website
+- [ ] Teacher marks A, LP and P: only the A is on the list, one line also when two classes are missed; there are no marks
+- [ ] A student with a waiting leave is under "Leave waits"; refuse it: "To call"; approve it: not on the list any more
+- [ ] Write a reason, and "No answer" for another; correct one: the old text is under "Written before"
+- [ ] "Written for the wrong student": the student is on the list again
+- [ ] Open an earlier day; the next day Reception can't correct the old result, the admin can
+- [ ] Founder: Change history, "Calls of Reception", revert one
+
 ## Files inside the app
 - [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.

@@ -1015,6 +1015,24 @@ React + TypeScript, built with Vite).
 - **Migration 0027.**
 - **Tests:** `backend/tests/test_office_requests.py`, and the two files of 8zm.
 
+## 8zo. Absent today, the page of Reception (Stage 12b, part 3)
+- **Who:** the level Reception, and the admin. Website only (`/absent`).
+- **The list of a day** (`services/absent.py`) comes from the attendance: every student with an A and no approved leave for that class.
+  Late (LP) is not absent. One line for each student, with all missed classes. Classes the student has left are not counted, and
+  somebody who does not study any more is not called.
+- **Three lists:** *To call*; *Leave waits* (every missed class has a request that is not answered yet: do not call); *Called*. When a leave
+  is refused the student moves to *To call*, when it is approved the student leaves the list. Nothing is stored for this, it is worked out
+  each time the page asks (every 30 seconds).
+- **What Reception sees:** name, ID, program and section, phone numbers (also of the emergency contacts), missed classes, and whether a leave
+  waits or was refused. No marks, no photo, not the reason of the leave, no page of the student.
+- **The result** (table `absence_calls`, one row for each student and day): the reason, or "No answer". A second first result is refused, so
+  a student is called once a day. Reception corrects it on the day it was written; the admin also later. What an admin wrote stays.
+- **Written for the wrong student:** the result is removed and the student is on the list again. Old texts are never lost: the page reads them
+  from the change history, where the founder can also revert.
+- **Earlier days** can be opened, also to write a result. "3 of 8 classes have taken attendance" shows how complete the list is.
+- **Migration 0028.**
+- **Tests:** `backend/tests/test_absent.py`, `portal/src/test/absent.test.tsx`.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

@@ -9,12 +9,12 @@ What a person may do comes from the levels, never from the role or from a teache
 from app.models.levels import ProgramHead
 from app.models.users import User
 
-FOUNDER, MANAGEMENT, ADMIN, HEAD, HR = "founder", "management", "admin", "head", "hr"
+FOUNDER, MANAGEMENT, ADMIN, HEAD, RECEPTION, HR = "founder", "management", "admin", "head", "reception", "hr"
 # key -> name on the page
 LEVELS: dict[str, str] = {
     FOUNDER: "Founder", MANAGEMENT: "Management", ADMIN: "Admin", HEAD: "Head of program",
     "numbers": "Level 1: numbers", "records": "Level 2: student records", "inquiry": "Inquiry department",
-    "admission": "Admission department", "enrollment": "Enrollment department", "reception": "Reception",
+    "admission": "Admission department", "enrollment": "Enrollment department", RECEPTION: "Reception",
     HR: "HR department",
 }
 CODE_LEVELS = frozenset({FOUNDER, MANAGEMENT, ADMIN, HR})  # they need a code on a new device (1.25)
@@ -25,7 +25,7 @@ HEAD_TICKS = ("see", "correct", "teachers", "move")
 # What a person in management must have before they can give a level (1.9: nobody gives more than they have).
 _NEEDS = {
     "numbers": ("see_reports",), "records": ("see_students",), "inquiry": ("see_students",),
-    "admission": ("see_students",), "enrollment": ("see_students",), "reception": ("see_students",),
+    "admission": ("see_students",), "enrollment": ("see_students",), RECEPTION: ("see_students",),
     HR: ("see_employees", "see_salaries"),
 }
 _RIGHT_NAME = {"see_reports": "reports", "see_students": "student records", "see_employees": "employees",
@@ -65,6 +65,11 @@ def may_manage_access(user: User) -> bool:
 def may_decide_section(user: User) -> bool:
     """Answers section changes and study breaks: the founder, or management with this tick (3.1, 9.6)."""
     return "decide_section" in rights_of(user)
+
+
+def may_call(user: User) -> bool:
+    """The page Absent today: Reception and the admin (9.4, 9.10). A page of the website only."""
+    return RECEPTION in user.levels or is_admin(user)
 
 
 def may_use_app(user: User) -> bool:

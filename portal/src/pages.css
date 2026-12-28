@@ -537,3 +537,8 @@ aside.part h2 { font-size: 17px; }
 .moves h3 small { color: var(--mute); font-weight: 400; }
 .moves p { margin: 4px 0 0; }
 .moves .table { margin: 8px 0; }
+
+/* ---------- Absent today ---------- */
+.call-text { max-width: 320px; overflow-wrap: anywhere; }
+.missed { padding: 0; margin: 0 0 16px; }
+.absent td:first-child { min-width: 190px; }

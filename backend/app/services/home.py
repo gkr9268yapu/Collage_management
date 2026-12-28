@@ -71,12 +71,12 @@ def _due_this_week(db: Session, user: User, now: datetime) -> list[UpcomingWorkO
     return [_work_out(a, o, now) for a, o in rows]
 
 
-def _meets_on(session: AcademicSession, day: date) -> bool:
+def meets_on(session: AcademicSession, day: date) -> bool:
     return session.start_date <= day <= session.end_date and not_a_class_day(session, day) is None
 
 
 def classes_today(db: Session, user: User, day: date) -> list[TodayClassOut]:
-    offerings = [o for o in db.scalars(_current_offerings(user)).unique() if _meets_on(o.academic_session, day)]
+    offerings = [o for o in db.scalars(_current_offerings(user)).unique() if meets_on(o.academic_session, day)]
     if not offerings:
         return []
     taken = set(db.scalars(select(AttendanceSheet.class_offering_id).where(

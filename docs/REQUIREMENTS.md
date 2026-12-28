@@ -27,6 +27,8 @@ A mobile app for a college with three separate roles: Student, Teacher and Admin
 
 **Section change and study break (Stage 12b part 2, added 2026-12-28):** the student asks, the admin checks it and sends it on, the founder or management with this right agrees. Nobody answers their own request. A section normally changes from the next session on; for a change now the admin decides about the marks, and the attendance goes along. During a study break the student can only read and ask to come back. The longest break is a setting; every break stays on record.
 
+**Absent today, for Reception (Stage 12b part 3, added 2026-12-28):** Reception calls students who are absent without an approved leave, once a day, also when all classes are missed. While a leave request waits nobody calls; when it is refused the student comes on the list. Reception sees the name, section, phone numbers and missed classes, no marks. It writes the reason or "No answer" and can correct it on the same day; old texts stay in the history. Reception and the admin can open earlier days. Website only.
+
 Access is enforced on the server, not just hidden in the UI. A teacher must never be able to fetch data for a subject they are not assigned to.
 
 ## Login and session

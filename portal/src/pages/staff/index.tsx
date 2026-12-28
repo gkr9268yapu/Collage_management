@@ -1,7 +1,7 @@
 import { lazy } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { NotFound } from '../../App'
-import { answersRequests, givesAccess, isAdmin, isTeacher, seesChanges } from '../../lib/access'
+import { answersRequests, givesAccess, isAdmin, isTeacher, makesCalls, seesChanges } from '../../lib/access'
 import { useMe } from '../../lib/session'
 import { ChatPage } from '../shared/Chat'
 import { ResourcesPage } from '../shared/Resources'
@@ -13,6 +13,7 @@ import { MarkingPage } from './Marking'
 import { StudentPage } from './Student'
 import { WeekPage, WorkFormPage, WorkPage } from './Work'
 
+const AbsentPage = lazy(() => import('../admin/Absent'))
 const AccessPage = lazy(() => import('../admin/Access'))
 const ApprovalsPage = lazy(() => import('../admin/Approvals'))
 const ChangesPage = lazy(() => import('../admin/Changes'))
@@ -25,7 +26,7 @@ const ProgramPage = lazy(() => import('../admin/Program'))
 export default function StaffPages() {
   const me = useMe()
   const admin = isAdmin(me)
-  const access = <>{answersRequests(me) && <Route path="approvals" element={<ApprovalsPage />} />}{givesAccess(me) && <Route path="access" element={<AccessPage />} />}{seesChanges(me) && <Route path="changes" element={<ChangesPage />} />}</>
+  const access = <>{makesCalls(me) && <Route path="absent" element={<AbsentPage />} />}{answersRequests(me) && <Route path="approvals" element={<ApprovalsPage />} />}{givesAccess(me) && <Route path="access" element={<AccessPage />} />}{seesChanges(me) && <Route path="changes" element={<ChangesPage />} />}</>
   // the office: no classes, so none of the class pages
   if (!admin && !isTeacher(me)) return <Routes><Route index element={<OfficeHomePage />} />{access}<Route path="*" element={<NotFound />} /></Routes>
   return (
