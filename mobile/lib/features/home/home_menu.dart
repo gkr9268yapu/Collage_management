@@ -67,7 +67,8 @@ class HomeMenu extends ConsumerWidget {
             ),
           ),
           heading('Features'),
-          for (final tile in tilesOf(user))
+          // the home screen of the students keeps its design: their requests are here and in the profile
+          for (final tile in [...tilesOf(user), if (user.role == Role.student) requestsTile])
             ListTile(
               key: Key('menu_${tile.key}'),
               leading: FeatureIcon(icon: tile.icon, size: 36),

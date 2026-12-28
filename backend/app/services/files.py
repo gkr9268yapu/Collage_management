@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import utcnow
-from app.models import Message, Resource, StoredFile, SubmissionVersion, User, submission_files, version_files
+from app.models import Message, Resource, StoredFile, StudentRequest, SubmissionVersion, User, submission_files, version_files
 from app.services.settings import get_int
 
 log = logging.getLogger(__name__)
@@ -22,6 +22,7 @@ _ROUND = 200
 _IN_USE = or_(
     exists().where(Resource.file_id == StoredFile.id),
     exists().where(User.avatar_file_id == StoredFile.id),
+    exists().where(StudentRequest.file_id == StoredFile.id),
     exists().where(submission_files.c.file_id == StoredFile.id),
     exists().where(Message.file_id == StoredFile.id, Message.deleted_at.is_(None)),
 )

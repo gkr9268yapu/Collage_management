@@ -50,7 +50,7 @@ class WeekTable extends StatelessWidget {
                       ],
                     ),
                   ),
-                  for (final day in w.days) Expanded(child: _DayBox(day)),
+                  for (final day in w.days) Expanded(child: _DayBox(day, onLeave: d.leaveDays.contains(ymd(day.date)))),
                 ],
               ),
             ),
@@ -60,6 +60,7 @@ class WeekTable extends StatelessWidget {
             runSpacing: 4,
             children: [
               for (final m in Mark.values) _Legend(m.color, '${m.code} = ${m.label}'),
+              if (d.leaveDays.isNotEmpty) _Legend(Mark.a.color, 'A* = absent, approved leave'),
               _Legend(Theme.of(context).colorScheme.tertiary, 'H = holiday'),
               _Legend(Theme.of(context).disabledColor, emptyDay),
             ],
@@ -78,8 +79,9 @@ class WeekTable extends StatelessWidget {
 }
 
 class _DayBox extends StatelessWidget {
-  const _DayBox(this.day);
+  const _DayBox(this.day, {this.onLeave = false});
   final SchoolDay day;
+  final bool onLeave;
 
   @override
   Widget build(BuildContext context) {
@@ -88,7 +90,9 @@ class _DayBox extends StatelessWidget {
     final holiday = day.holiday != null && day.inSession;
     final color = holiday ? Theme.of(context).colorScheme.tertiary : mark?.color ?? grey;
     final empty = !day.inSession;
-    final code = holiday ? 'H' : mark?.code ?? (day.future && !day.beforeJoining ? '' : '–');
+    final code = holiday
+        ? 'H'
+        : (mark == null ? null : '${mark.code}${onLeave ? '*' : ''}') ?? (day.future && !day.beforeJoining ? '' : '–');
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
       child: AspectRatio(

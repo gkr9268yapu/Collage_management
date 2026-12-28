@@ -13,6 +13,7 @@ const ITEMS: Record<Page, Item> = {
   work: { to: '/work', icon: 'doc', label: 'Assignments', on: /\/work/ },
   grades: { to: '/grades', icon: 'chart', label: 'Gradebook', on: /\/grades/ },
   chats: { to: '/chats', icon: 'chat', label: 'Announcements', on: CHAT },
+  requests: { to: '/requests', icon: 'mail', label: 'Requests' },
   access: { to: '/access', icon: 'key', label: 'People and access' },
   changes: { to: '/changes', icon: 'history', label: 'Change history' },
 }

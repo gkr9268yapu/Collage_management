@@ -125,6 +125,7 @@ const changeKinds = {
   'sessions': 'Sessions and holidays',
   'classes': 'Classes and teachers',
   'enrollments': 'Students in classes',
+  'requests': 'Requests of students',
   'grades': 'Mark parts and letters',
   'settings': 'Settings',
 };

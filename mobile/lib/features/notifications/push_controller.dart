@@ -8,6 +8,7 @@ import '../../core/push.dart';
 import '../../core/router.dart';
 import '../../data/models.dart';
 import '../auth/auth_controller.dart';
+import '../requests/my_requests_screens.dart' show myRequestsProvider;
 import 'in_app_banner.dart';
 import 'notification_providers.dart';
 
@@ -104,6 +105,7 @@ class PushController extends Notifier<void> {
 
   void _showInApp(PushMessage m) {
     ref.invalidate(unreadCountProvider); // the bell's red number
+    if (m.data['type'] == 'my_request') ref.invalidate(myRequestsProvider);
     final role = _role;
     final route = role == null ? null : routeForPush(m.data, role);
     // already looking at it (e.g. the chat the message is for): no pop-up, the screen updates itself
@@ -124,6 +126,7 @@ class PushController extends Notifier<void> {
     'grades' || 'marked' => Icons.workspace_premium_rounded,
     'submitted' => Icons.assignment_turned_in_rounded,
     'resource' => Icons.folder_rounded,
+    'request' || 'my_request' => Icons.mail_rounded,
     _ => Icons.description_rounded,
   };
 }

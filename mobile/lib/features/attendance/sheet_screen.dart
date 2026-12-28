@@ -48,6 +48,9 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
     }
   }
 
+  /// Not marked yet: present, or absent when the leave of this student was approved. The teacher can change it.
+  static Mark _start(DayStudent s) => s.onLeave ? Mark.a : Mark.p;
+
   void _show(AttendanceDay day) {
     _day = day;
     _touched = false;
@@ -55,7 +58,7 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
       ..clear()
       ..addAll({
         for (final s in day.students)
-          if (s.mark != null || s.enrolled) s.studentId: s.mark ?? Mark.p, // not marked yet = P
+          if (s.mark != null || s.enrolled) s.studentId: s.mark ?? _start(s),
       });
   }
 
@@ -95,7 +98,10 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(title: Text(s.fullName), subtitle: Text([s.studentNo, ?s.correction?.text].join('\n'))),
+            ListTile(
+              title: Text(s.fullName),
+              subtitle: Text([s.studentNo, if (s.onLeave) 'Approved leave', ?s.correction?.text].join('\n')),
+            ),
             ListTile(
               key: const Key('choose_details'),
               leading: const Icon(Icons.person_outline),
@@ -191,7 +197,7 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
         setState(() {
           for (final s in _students) {
             if (s.enrolled && !s.locked) {
-              _marks[s.studentId] = Mark.p;
+              _marks[s.studentId] = _start(s);
             }
           }
           _touched = true;
@@ -240,10 +246,10 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
               onSelected: _menu,
               itemBuilder: (_) => [
                 if (_canEdit)
-                  const PopupMenuItem(
-                    key: Key('menu_all_present'),
+                  PopupMenuItem(
+                    key: const Key('menu_all_present'),
                     value: 'all_present',
-                    child: Text('Mark all present'),
+                    child: Text(_students.any((s) => s.onLeave) ? 'Mark the others present' : 'Mark all present'),
                   ),
                 const PopupMenuItem(key: Key('menu_pick_date'), value: 'pick_date', child: Text('Pick a date')),
                 const PopupMenuItem(key: Key('menu_history'), value: 'history', child: Text('See all')),
@@ -298,7 +304,11 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
     final note = !day.canEdit
         ? (Icons.lock_outline, day.reason ?? 'Read only', 'sheet_locked')
         : !day.saved
-        ? (Icons.info_outline, 'Not saved yet. Everyone starts as Present: tap a box to change it.', 'sheet_unsaved')
+        ? (
+            Icons.info_outline,
+            'Not saved yet. Everyone starts as Present${day.students.any((s) => s.onLeave) ? ', approved leave as Absent' : ''}: tap a box to change it.',
+            'sheet_unsaved',
+          )
         : (
             Icons.check_circle_outline,
             'Saved${day.takenBy == null ? '' : ' · first taken by ${day.takenBy}'}',
@@ -423,6 +433,17 @@ class _StudentBox extends StatelessWidget {
                           size: 16,
                           color: color,
                           semanticLabel: 'Set by ${student.correction!.by}',
+                        ),
+                      ),
+                    if (student.onLeave)
+                      Positioned(
+                        right: 4,
+                        top: 3,
+                        child: Text(
+                          'Leave',
+                          key: Key('mark_leave_${student.studentId}'),
+                          semanticsLabel: 'Approved leave',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
                         ),
                       ),
                     Positioned(

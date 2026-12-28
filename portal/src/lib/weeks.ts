@@ -1,10 +1,10 @@
 /** The weeks of a session as rows, for the calendars of attendance. The app draws them the same way. */
 import { isoDay, toDay } from './format'
 
-export interface SchoolDay { date: string; mark: 'P' | 'LP' | 'A' | null; inSession: boolean; future: boolean; holiday: string | null; beforeJoining: boolean }
+export interface SchoolDay { date: string; mark: 'P' | 'LP' | 'A' | null; inSession: boolean; future: boolean; holiday: string | null; beforeJoining: boolean; leave: boolean }
 interface Session {
   session_start: string; session_end: string; today: string; joined_on: string
-  class_weekdays: number[]; holidays: { date: string; name: string }[]; days: { date: string; status: 'P' | 'LP' | 'A' }[]
+  class_weekdays: number[]; holidays: { date: string; name: string }[]; days: { date: string; status: 'P' | 'LP' | 'A'; on_leave: boolean }[]
 }
 
 /** A week starts on the first class day after a day without class: Mon-Fri, or Sun-Thu. 1 = Monday, 7 = Sunday. */
@@ -18,6 +18,7 @@ export function weekColumns(weekdays: number[]): number[] {
 export function schoolWeeks(s: Session): { columns: number[]; weeks: SchoolDay[][] } {
   const columns = weekColumns(s.class_weekdays)
   const marks = new Map(s.days.map((d) => [d.date, d.status]))
+  const leave = new Set(s.days.filter((d) => d.on_leave).map((d) => d.date)) // absent with an approved leave
   const holidays = new Map(s.holidays.map((h) => [h.date, h.name]))
   const first = columns[0]!
   const start = toDay(s.session_start)
@@ -28,7 +29,7 @@ export function schoolWeeks(s: Session): { columns: number[]; weeks: SchoolDay[]
       const d = new Date(start)
       d.setDate(d.getDate() + ((c - first + 7) % 7))
       const date = isoDay(d)
-      return { date, mark: marks.get(date) ?? null, inSession: date >= s.session_start && date <= s.session_end, future: date > s.today, holiday: holidays.get(date) ?? null, beforeJoining: date < s.joined_on }
+      return { date, mark: marks.get(date) ?? null, inSession: date >= s.session_start && date <= s.session_end, future: date > s.today, holiday: holidays.get(date) ?? null, beforeJoining: date < s.joined_on, leave: leave.has(date) }
     }))
   }
   return { columns, weeks }

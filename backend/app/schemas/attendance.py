@@ -19,6 +19,7 @@ class DayStudent(OutModel):
     enrolled: bool  # False = has a mark from before but is no longer in the class
     study_status: StudyStatus = "studying"  # why a student is no longer in the class
     correction: Correction | None = None
+    on_leave: bool = False  # the admin approved a leave for this day (without the reason: that is private)
 
 
 class DayCounts(OutModel):
@@ -108,6 +109,7 @@ class MyClassAttendance(OutModel):
 class MyDay(OutModel):
     date: date
     status: Status
+    on_leave: bool = False  # absent with an approved leave (9.3)
 
 
 class HolidayDay(OutModel):

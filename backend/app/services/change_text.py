@@ -12,7 +12,8 @@ from app.services.change_log import BY_NAME, NOISE, PUBLISHED, Row, read
 KINDS = {"access": "Access", "people": "People", "programs": "Programs, subjects and sections",
          "sessions": "Sessions and holidays", "classes": "Classes and their teachers",
          "enrollments": "Students in classes", "grades": "Mark parts and letter grades", "settings": "Settings",
-         "attendance": "Attendance", "marks": "Marks", "work": "Assignments and DQs", "resources": "Resources"}
+         "attendance": "Attendance", "marks": "Marks", "work": "Assignments and DQs", "resources": "Resources",
+         "requests": "Requests of students"}
 TICKS = {"see_reports": "See reports and charts", "see_students": "See student records", "see_employees": "See employees",
          "see_salaries": "See salaries", "see_ratings": "See teacher ratings", "decide_leave": "Decide leave",
          "decide_section": "Decide section shifts", "decide_salaries": "Decide salaries",
@@ -36,7 +37,7 @@ WHAT = {
     "grade_components": "Mark part", "grade_scale": "Letter grade", "settings": "Setting",
     "attendance_sheets": "Attendance of a day", "attendance_records": "Attendance", "component_marks": "Mark",
     "submissions": "Handed-in work", "assignments": "Assignment or DQ", "assignment_questions": "Question",
-    "resources": "Resource", "discussion_replies": "Reply in a DQ",
+    "resources": "Resource", "discussion_replies": "Reply in a DQ", "student_requests": "Request of a student",
 }
 FIELDS = {
     "code": "Code", "name": "Name", "total_credits": "Credits for the degree", "credits": "Credits", "is_active": "In use",
@@ -54,13 +55,16 @@ FIELDS = {
     "due_at": "Due date", "end_at": "Closes", "published_at": "Students see it", "question_text": "Question",
     "url": "Web address", "file_id": "File", "body": "Reply", "deleted_at": "Removed",
     "returned_at": "Given back to the student", "return_note": "Message to the student",
-    "study_status": "Status", "on_date": "Date", "reason": "Reason",
+    "study_status": "Status", "on_date": "Date", "reason": "Reason", "first_day": "First day", "last_day": "Last day", "answer": "Answer to the student",
     **LONG_LABELS,  # the details of a student
 }
 HIDDEN = {("submissions", "status"), ("submissions", "student_id"), ("component_marks", "student_id"),
           ("component_marks", "class_offering_id"), ("attendance_records", "student_id"),
           ("assignments", "class_offering_id"), ("resources", "class_offering_id")}  # the label says it already
 ENROLLED = {"active": "In the class", "dropped": "Dropped out", "passed_out": "Not finished"}
+REQUEST = {"leave": "leave", "section_change": "section change", "study_break": "study break"}
+REQUEST_STATUS = {"waiting": "Waiting", "with_office": "With the office", "approved": "Approved", "refused": "Refused",
+                  "taken_back": "Taken back"}
 ATTENDANCE = {"P": "Present", "LP": "Late", "A": "Absent"}
 REFERS = {"program_id": "programs", "section_id": "sections", "subject_id": "subjects",
           "academic_session_id": "academic_sessions", "class_offering_id": "class_offerings",
@@ -162,8 +166,12 @@ class Names:
         if r.table == "settings":
             return SETTINGS.get(r.key, r.key)
         if r.table in ("teacher_assignments", "enrollments", "session_holidays", "grade_components", "grade_scale",
-                       "attendance_records", "component_marks", "submissions", "assignment_questions", "discussion_replies") and r.op == "changed":
+                       "attendance_records", "component_marks", "submissions", "assignment_questions", "discussion_replies",
+                       "student_requests") and r.op == "changed":
             v = self.find(r.table, r.key) or v
+        if r.table == "student_requests":
+            days = [day_text(date.fromisoformat(v[c])) for c in ("first_day", "last_day")]
+            return f"{self.name('users', v['student_id'])}, {' to '.join(dict.fromkeys(days))}"
         if r.table in ("teacher_assignments", "enrollments", "student_statuses"):
             return self.name("users", v.get("teacher_id") or v.get("student_id"))
         if r.table == "attendance_records":
@@ -208,9 +216,11 @@ class Names:
             return ATTENDANCE[value]
         if column == "status" and table == "enrollments":
             return ENROLLED[value]
+        if column == "status" and table == "student_requests":
+            return REQUEST_STATUS[value]
         if value in STUDY_STATUS and (column, table) in (("study_status", "student_profiles"), ("status", "student_statuses")):
             return STUDY_STATUS[value]
-        if column in ("start_date", "end_date", "holiday_date", "sheet_date", "on_date", *DATE_DETAILS):
+        if column in ("start_date", "end_date", "holiday_date", "sheet_date", "on_date", "first_day", "last_day", *DATE_DETAILS):
             return day_text(date.fromisoformat(value))
         if column in ("grades_published_at", "returned_at", "deleted_at"):
             return "Yes"
@@ -313,6 +323,11 @@ def title_of(names: Names, rows: list[Row], class_id: int | None) -> tuple[str, 
         op = rs[0].op if len({r.op for r in rs}) == 1 else "changed"
         return f"{_DONE[op]} the {one} {names.row(rs[0])}" if len(rs) == 1 else f"{_DONE[op]} {many(len(rs), one, more)}"
 
+    if "student_requests" in by:
+        r = by["student_requests"][0]
+        v = names.find(r.table, r.key) or r.all
+        done = {"approved": "Approved", "refused": "Refused"}.get((r.new or {}).get("status"), "Changed")
+        return "requests", f"{done} the {REQUEST[v['kind']]} of {names.row(r)}"
     if people := _people(names, by):
         return people
     if "academic_sessions" in by or "session_holidays" in by:

@@ -35,13 +35,14 @@ from app.models import (
     Setting,
     StoredFile,
     StudentProfile,
+    StudentRequest,
     Submission,
     SubmissionVersion,
     User,
     UserLevel,
 )
 from app.schemas.changes import ChangeDetail, ChangeField, ChangeItem, ChangeLink, ChangeOut
-from app.services import access, attendance, change_log, files, grades, people, sessions, student_status
+from app.services import access, attendance, change_log, files, grades, people, requests, sessions, student_status
 from app.services.change_log import BY_NAME, PUBLISHED, QUIET, TRACKED, WITH_IT, Row, key_of, read, typed
 from app.services.change_text import FIELDS, WHAT, Names, fields_of, when_text
 from app.services.notify import forget_all_devices, on_marked
@@ -301,8 +302,11 @@ def _save(db: Session, added: bool, label: str, hint: str = "", model=None) -> N
 
 
 def tell_students(background, db: Session, change_id: int) -> None:
-    """A revert that gives a student another mark: tell the student, like on the page where work is marked."""
+    """A revert that gives a student another mark, or another answer to a request: tell the student (1.17)."""
     for r in _rows(db, db.get(ChangeLog, change_id)):
+        if r.table == "student_requests":
+            requests.tell_student(background, db, db.get(StudentRequest, int(r.key)))
+            continue
         sub = db.get(Submission, int(r.key)) if r.table == "submissions" else None
         if sub is not None and sub.marks is not None:
             a = db.get(Assignment, sub.assignment_id)
@@ -488,6 +492,8 @@ def _old_values(db: Session, actor: User, change: ChangeLog, model, r: Row, now:
     todo = [c for c in r.old if now[c] != r.old[c]]
     if QUIET.issuperset(todo):
         return 0
+    if model is StudentRequest and now["status"] == requests.TAKEN_BACK:
+        raise Blocked(f"{label}: the student has taken this request back")
     if work and (stays := work.stays(label, now)):
         work.kept.append(stays)
         return 0
@@ -539,6 +545,8 @@ def _still_right(db: Session, actor: User, rows: list[Row], had_founder: bool, n
                     people.check_section_in_program(db, p.section_id, p.program_id)
         if tables & {"student_profiles", "student_statuses", "enrollments"}:
             student_status.still_fits(db, *_students_in(db, rows))
+        if "student_requests" in tables and (why := requests.still_right(db, [int(r.key) for r in rows if r.table == "student_requests"])):
+            raise Blocked(why)
         if tables & {"academic_sessions", "session_holidays"}:
             _right_sessions(db, rows)
             warnings.append(_COUNTED_AGAIN)

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/admin_models.dart' show ymd;
 import '../../data/assignment_models.dart';
 import '../../data/attendance_models.dart';
 import '../../data/grade_models.dart' show num2;
@@ -302,7 +303,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
     final s = c.score;
     String dates(Mark m) => [
       for (final (d, mark) in c.calendar.days)
-        if (mark == m) shortDay(d),
+        if (mark == m) '${shortDay(d)}${c.calendar.leaveDays.contains(ymd(d)) ? ' (approved leave)' : ''}',
     ].join(', ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

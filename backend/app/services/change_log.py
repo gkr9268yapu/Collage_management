@@ -42,6 +42,7 @@ from app.models import (
     SessionHoliday,
     Setting,
     StudentProfile,
+    StudentRequest,
     StudentStatus,
     Subject,
     Submission,
@@ -54,7 +55,8 @@ from app.models import (
 # parents first: a revert adds rows in this order, and deletes them in the opposite order
 TRACKED = (Program, Subject, Section, AcademicSession, SessionHoliday, User, StudentProfile, StudentStatus, TeacherProfile, UserLevel,
            ManagementRight, ProgramHead, ClassOffering, TeacherAssignment, Enrollment, GradeComponent, Assignment, AssignmentQuestion, Resource,
-           AttendanceSheet, AttendanceRecord, ComponentMark, Submission, DiscussionReply, GradeScale, Setting)
+           AttendanceSheet, AttendanceRecord, ComponentMark, Submission, DiscussionReply,
+           StudentRequest, GradeScale, Setting)
 BY_NAME = {m.__tablename__: m for m in TRACKED}
 # what the database deletes by itself together with the row (ON DELETE CASCADE)
 WITH_IT = {
@@ -70,7 +72,8 @@ SECRET = {"users": {"password_hash", "must_change_password", "temp_password_expi
 NOISE = {"created_at", "updated_at", "given_at", "client_marked_at", "client_uuid", "version"}  # change by themselves;
 # kept only to bring a deleted row back
 # go together with a mark: saved and put back with it, but alone they are not a change
-QUIET = {"taken_by", "marked_by", "entered_by", "graded_by", "graded_at", "waived_by", "corrected_by", "returned_by", "deleted_by"}
+QUIET = {"taken_by", "marked_by", "entered_by", "graded_by", "graded_at", "waived_by", "corrected_by", "returned_by", "deleted_by",
+         "answered_by", "answered_at"}
 PUBLISHED = {"grades_published_at", "grades_published_by"}
 _CHUNK = 500
 
@@ -153,9 +156,9 @@ def describe(db: Session, **meta) -> None:
 
 # ---------- noticing the changes ----------
 def _watched(db: Session, obj) -> bool:
-    # Students get their own work back on its page: an earlier version of an answer, a reply they removed.
+    # Students get their own work back on its page: an earlier version of an answer, a reply they removed, a request.
     # Of the others only removing a reply is written down, not each reply.
-    if isinstance(obj, Submission | DiscussionReply) and db.info["who"]["user"].role == "student":
+    if isinstance(obj, Submission | DiscussionReply | StudentRequest) and db.info["who"]["user"].role == "student":
         return False
     return isinstance(obj, TRACKED) and not (isinstance(obj, DiscussionReply) and inspect(obj).pending)
 

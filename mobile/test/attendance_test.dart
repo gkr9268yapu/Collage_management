@@ -22,6 +22,7 @@ Map<String, dynamic> dayJson({
   String? reason,
   Map<int, String?> marks = const {asha: null, bikash: null},
   Map<String, Object>? ashaCorrected,
+  bool ashaOnLeave = false,
 }) => {
   'offering_id': 21,
   'date': date,
@@ -42,6 +43,7 @@ Map<String, dynamic> dayJson({
       'status': marks[asha],
       'enrolled': true,
       'correction': ashaCorrected,
+      'on_leave': ashaOnLeave,
     },
     {
       'student_id': bikash,
@@ -167,6 +169,20 @@ void main() {
       expect(weeks[1].days[0].mark, Mark.a);
       expect(weeks[1].days.map((d) => d.future), [false, false, true, true, true]);
       expect(weeks.last.days.map((d) => d.date.day), [22, 23, 24, 25, 26]); // Mon 22 .. Fri 26 Feb
+    });
+
+    test('the days with an approved leave are read apart', () {
+      final d = DayByDay.fromJson({
+        'days': [
+          {'date': '2027-01-11', 'status': 'A', 'on_leave': true},
+          {'date': '2027-01-12', 'status': 'A', 'on_leave': false},
+        ],
+        'session_start': '2027-01-04',
+        'session_end': '2027-02-26',
+        'today': '2027-01-20',
+      });
+      expect(d.leaveDays, {'2027-01-11'});
+      expect(d.days, hasLength(2));
     });
 
     test('week table follows the class weekdays, holidays and the day the student joined', () {

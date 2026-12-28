@@ -6,7 +6,7 @@ from app.schemas.common import InModel, OutModel
 
 class NotificationOut(OutModel):
     id: int
-    kind: str  # messages / work / grades / submitted
+    kind: str  # messages / work / grades / submitted / requests
     title: str
     body: str
     data: dict[str, str]  # which screen to open (same as the push notification)

@@ -74,6 +74,7 @@ Map<String, dynamic> loginsJson(List<Map<String, dynamic>> devices, {bool step =
 
 Future<void> tap(WidgetTester tester, String key) async {
   await tester.ensureVisible(find.byKey(Key(key)));
+  await tester.pumpAndSettle(); // the list has to move first
   await tester.tap(find.byKey(Key(key)));
   await tester.pumpAndSettle();
 }

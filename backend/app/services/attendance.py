@@ -50,6 +50,7 @@ from app.schemas.attendance import (
     SummaryOut,
     SummaryStudent,
 )
+from app.services import leave
 from app.services.attendance_marks import MarksRule, load_rule, score
 from app.services.calendar import not_a_class_day, parse_weekdays, session_class_dates
 from app.services.settings import get_int
@@ -177,6 +178,7 @@ def get_day(db: Session, user: User, offering: ClassOffering, day: date) -> DayO
     corrected = {r.student_id: correction(db, user, offering, r.corrected_by) for r in sheet.records} if sheet else {}
     people = _with_former(db, roster(db, offering), set(marks))
     problem = edit_problem(db, user, offering, day)
+    away = leave.on_leave(db, offering, day)
     return DayOut(
         offering_id=offering.id,
         date=day,
@@ -191,7 +193,8 @@ def get_day(db: Session, user: User, offering: ClassOffering, day: date) -> DayO
         counts=_counts(marks.values()),
         students=[
             DayStudent(student_id=u.id, student_no=_student_no(u), full_name=u.full_name,
-                       status=marks.get(u.id), enrolled=enrolled, study_status=study_status(u), correction=corrected.get(u.id))
+                       status=marks.get(u.id), enrolled=enrolled, study_status=study_status(u), correction=corrected.get(u.id),
+                       on_leave=u.id in away)
             for u, enrolled in people
         ],
     )
@@ -359,7 +362,8 @@ def my_days(db: Session, student: User, offering: ClassOffering) -> list[MyDay]:
         .where(AttendanceSheet.class_offering_id == offering.id, AttendanceRecord.student_id == student.id)
         .order_by(AttendanceSheet.sheet_date)
     ).all()
-    return [MyDay(date=d, status=s) for d, s in rows]
+    away = leave.leave_days(db, student, offering)
+    return [MyDay(date=d, status=s, on_leave=s == "A" and away(d)) for d, s in rows]
 
 
 def day_by_day(offering: ClassOffering, days: list[MyDay], joined: date) -> dict:

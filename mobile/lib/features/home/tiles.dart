@@ -92,6 +92,14 @@ const _access = HomeTile(
   about: 'Logins for the people of the college, and what each of them may do.',
   wide: true,
 );
+const requestsTile = HomeTile(
+  'requests',
+  'Requests',
+  Icons.mail_rounded,
+  stage: '12b', // built: /office/requests, and /requests for students
+  about: 'Leave of students: ask, approve or refuse.',
+  wide: true,
+);
 const _changes = HomeTile(
   'changes',
   'Change history',
@@ -104,6 +112,7 @@ const _changes = HomeTile(
 /// Everything on this person's home screen: the features of the role, then the office pages of their levels.
 List<HomeTile> tilesOf(AppUser user) => [
   ...tilesFor(user.role),
+  if (user.isAdmin) requestsTile,
   if (user.givesAccess) _access,
   if (user.seesChanges) _changes,
 ];

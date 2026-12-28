@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
 import { useBrand } from '../lib/brand'
-import { api, query, type ApiError } from '../lib/api'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, query, request, type ApiError } from '../lib/api'
 import { keyOf, useGet } from '../lib/data'
 import { everything, isAdmin, isTeacher, pagesOf, roleName } from '../lib/access'
 import { useAuth, useMe } from '../lib/session'
@@ -23,6 +23,7 @@ const STUDENT: Item[] = [
   { to: '/chats', icon: 'chat', label: 'Chats', on: CHAT },
   { to: '/history', icon: 'history', label: 'History' },
   { to: '/teachers', icon: 'users', label: 'Teachers' },
+  { to: '/requests', icon: 'mail', label: 'Requests' },
 ]
 
 export function Logo({ height = 34, light, paper }: { height?: number; light?: boolean; paper?: boolean }) {
@@ -42,6 +43,7 @@ export function Shell() {
   const { data: chats } = useGet<ChatOut[]>(works ? '/announcements' : null, { every: 60_000 })
   const unread = chats?.reduce((n, c) => n + c.unread, 0) ?? 0
   const student = me.role === 'student'
+  const waiting = useWaiting(!student && isAdmin(me))
   useFreshMe()
 
   useEffect(() => {
@@ -56,6 +58,7 @@ export function Shell() {
         <Icon name={m.icon} size={student ? 23 : 21} />
         <span>{m.label}</span>
         {m.on === CHAT && unread > 0 && <b className="count" aria-label={`${unread} new`}>{unread}</b>}
+        {m.to === '/requests' && waiting > 0 && <b className="count" aria-label={`${waiting} waiting`}>{waiting}</b>}
       </Link>
     )
   })
@@ -100,6 +103,13 @@ export function Shell() {
       </main>
     </div>
   )
+}
+
+/** How many requests of students wait for an answer: the number in the menu. */
+function useWaiting(admin: boolean): number {
+  const path = '/admin/requests?limit=1'
+  const { data } = useQuery({ queryKey: keyOf(path), queryFn: async ({ signal }) => Number((await request(path, { signal })).headers.get('X-Total-Count')), enabled: admin, refetchInterval: 60_000 })
+  return data ?? 0
 }
 
 /** The founder can change what I may do at any moment: then the menu changes too, without a new login. */

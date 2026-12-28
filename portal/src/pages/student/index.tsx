@@ -5,6 +5,7 @@ import { ResourcesPage } from '../shared/Resources'
 import { AttendancePage, ClassAttendancePage } from './Attendance'
 import { ClassGradesPage, GradesPage, HistoryPage } from './Grades'
 import { HomePage } from './Home'
+import { RequestsPage } from './Requests'
 import { MyTeachersPage } from './Teachers'
 import { ClassPage, WorkListPage, WorkPage } from './Work'
 
@@ -19,6 +20,7 @@ export default function StudentPages() {
       <Route path="history" element={<HistoryPage />} />
       <Route path="chats" element={<ChatPage />} />
       <Route path="teachers" element={<MyTeachersPage />} />
+      <Route path="requests" element={<RequestsPage />} />
       <Route path="classes/:id" element={<ClassPage />} />
       <Route path="classes/:id/attendance" element={<ClassAttendancePage />} />
       <Route path="classes/:id/grades" element={<ClassGradesPage />} />

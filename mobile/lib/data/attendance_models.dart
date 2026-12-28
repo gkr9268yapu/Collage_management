@@ -63,6 +63,7 @@ class DayStudent {
     this.enrolled = true,
     this.status = 'studying',
     this.correction,
+    this.onLeave = false,
   });
   final int studentId;
   final String studentNo;
@@ -71,6 +72,7 @@ class DayStudent {
   final bool enrolled; // false = left the class, old mark only
   final String status; // studying / dropped_out / passed_out
   final Correction? correction;
+  final bool onLeave; // the admin approved a leave for this day (the reason is private)
 
   factory DayStudent.fromJson(Map<String, dynamic> j) => DayStudent(
     studentId: j['student_id'] as int,
@@ -80,6 +82,7 @@ class DayStudent {
     enrolled: j['enrolled'] as bool,
     status: j['study_status'] as String? ?? 'studying',
     correction: Correction.read(j['correction']),
+    onLeave: j['on_leave'] as bool? ?? false,
   );
 
   bool get locked => correction?.locked ?? false;
@@ -283,6 +286,7 @@ class DayByDay {
     required this.today,
     this.classWeekdays = const [1, 2, 3, 4, 5],
     this.holidays = const {},
+    this.leaveDays = const {},
     DateTime? joinedOn,
   }) : joinedOn = joinedOn ?? sessionStart;
   final List<(DateTime, Mark)> days;
@@ -290,6 +294,7 @@ class DayByDay {
   final DateTime sessionEnd;
   final DateTime today;
   final List<int> classWeekdays; // ISO: 1 = Monday ... 7 = Sunday
+  final Set<String> leaveDays; // absent with an approved leave: "2027-01-20"
   final Map<String, String> holidays; // "2027-01-15" -> "Maghe Sankranti"
   final DateTime joinedOn; // class days before this don't count for this student
 
@@ -302,6 +307,10 @@ class DayByDay {
       for (final d in (j['class_weekdays'] as List?) ?? const [1, 2, 3, 4, 5]) d as int,
     ],
     holidays: {for (final h in (j['holidays'] as List?) ?? const []) (h as Map)['date'] as String: h['name'] as String},
+    leaveDays: {
+      for (final d in j['days'] as List)
+        if ((d as Map)['on_leave'] == true) d['date'] as String,
+    },
     joinedOn: j['joined_on'] == null ? null : _date(j['joined_on']),
   );
 

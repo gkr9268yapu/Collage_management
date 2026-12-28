@@ -13,9 +13,11 @@ function linkOf(d: Record<string, string>): string {
   if (d.type === 'chat') return `/classes/${d.offering_id}/chat`
   if (d.type === 'grades') return `/classes/${d.offering_id}/grades`
   if (d.type === 'resource') return `/classes/${d.offering_id}/resources`
+  if (d.type === 'request') return `/requests?open=${d.request_id}`
+  if (d.type === 'my_request') return '/requests'
   return d.assignment_id ? `/work/${d.assignment_id}` : '/'
 }
-const ICON: Record<string, IconName> = { messages: 'chat', work: 'doc', grades: 'chart', submitted: 'up' }
+const ICON: Record<string, IconName> = { messages: 'chat', work: 'doc', grades: 'chart', submitted: 'up', requests: 'mail' }
 
 export function NotificationRows({ items, onOpen }: { items: NotificationOut[]; onOpen?: () => void }) {
   if (!items.length) return <Empty>No notifications. New messages, work and marks will show here.</Empty>

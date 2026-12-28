@@ -93,6 +93,16 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Post it: a classmate (after posting) and the teacher see the format; an old answer still shows.
 - [ ] Change the answer: the box opens with the format.
 
+## Requests and leave (website and app)
+- [ ] Student: ask for one day, for several days, and for some classes of one day, with and without a photo or PDF; it shows "Waiting"
+- [ ] A second request for the same day is refused; a waiting request can be taken back
+- [ ] A day that has passed, or a class whose attendance was taken today, is marked "Sent late"
+- [ ] Admin: the number of waiting requests shows in the menu; approve one, refuse one with a reason; the student gets the answer
+- [ ] Teacher: the sheet shows "Approved leave" and starts with A; "Mark the others present" leaves it; P can still be chosen
+- [ ] Teacher: the reason and the file are nowhere to be seen
+- [ ] Student: the attendance page shows the missed day as leave, and the marks count it as absent
+- [ ] Admin: revert an answer in Change history; the request waits again and the student is told
+
 ## Files inside the app
 - [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.

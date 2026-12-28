@@ -969,6 +969,24 @@ React + TypeScript, built with Vite).
 - **Migration 0025.** All students start as studying.
 - **Tests:** `backend/tests/test_study_status.py`, `portal/src/test/pages.test.tsx`, `mobile/test/admin_test.dart`.
 
+## 8zm. Requests of students: leave (Stage 12b, part 1)
+- **One table for all kinds** (`student_requests`): now only `leave`; part 2 adds the section change and the study break.
+  `request_classes` holds the classes when the leave is for some classes of one day. One request has one answer.
+- **The student** asks for one day, several days, or some classes of one day, with a reason and, if there is one, a photo or PDF.
+  The first day may be `past_edit_days` (7) back and a year ahead. Two open requests may not cover the same class on the same day.
+  While it waits the student can take it back; after the answer only the admin can revert it.
+- **"Sent late":** the system knows no class times. So a request counts as late when its first day has passed, or when it is for today and
+  the attendance of one of these classes was already taken. The admin still decides, and always sees when it was sent.
+- **The admin** approves (a message is optional) or refuses (the reason is a must). The student gets the answer as a pop-up. A new
+  request shows in the bell of the admins and as a number in the menu of the website, not as a pop-up.
+- **A wrong answer** is reverted in the change history: the request waits again, and the student is told.
+- **Attendance:** an approved leave changes no mark. On the sheet the student starts as A with "Approved leave"; the teacher can
+  change it, and "Mark the others present" leaves it. The day counts as absent in the 68 marks and is shown as leave.
+- **Who sees what:** only admins read the reason and open the file. Teachers see only "Approved leave", for their own classes.
+- **Where:** website `/requests`; app: students in the menu and the profile, admins as a row on the home screen.
+- **Migration 0026.**
+- **Tests:** `backend/tests/test_requests.py`, `portal/src/test/requests.test.tsx`, `mobile/test/requests_test.dart`.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

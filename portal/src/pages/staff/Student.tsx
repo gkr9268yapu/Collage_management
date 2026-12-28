@@ -252,7 +252,7 @@ function Days({ classes }: { classes: StudentClass[] }) {
               <OpenRow key={c.offering.id} c={c} columns={4} open={open === c.offering.id} onToggle={() => setOpen(open === c.offering.id ? null : c.offering.id)}
                 cells={
                   <>
-                    <td className="wide-only">{days.length === 0 ? <span className="mute">Not taken yet</span> : <span className="last-days">{days.slice(-10).map((d) => <span key={d.date} title={day(d.date)}><Mark value={d.status} /></span>)}</span>}</td>
+                    <td className="wide-only">{days.length === 0 ? <span className="mute">Not taken yet</span> : <span className="last-days">{days.slice(-10).map((d) => <span key={d.date} title={day(d.date) + (d.on_leave ? ', approved leave' : '')}><Mark value={d.status} /></span>)}</span>}</td>
                     <td className="n">{score.present} / {score.late} / {score.absent}</td>
                   </>
                 }>
@@ -272,7 +272,7 @@ const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 function Weeks({ c }: { c: StudentClass }) {
   const a = c.attendance
   const { columns, weeks } = schoolWeeks(a)
-  const dates = (status: string) => a.days.filter((d) => d.status === status).map((d) => day(d.date)).join(', ')
+  const dates = (status: string) => a.days.filter((d) => d.status === status).map((d) => day(d.date) + (d.on_leave ? ' (approved leave)' : '')).join(', ')
   const holidays = weeks.flat().filter((d) => d.holiday && d.inSession).map((d) => `${day(d.date)} (${d.holiday})`).join(', ')
   const late = lateNote(a.score)
   const rows = [['Absent', dates('A')], ['Late', dates('LP')], ['Holiday', holidays]].filter(([, x]) => x)
@@ -288,7 +288,7 @@ function Weeks({ c }: { c: StudentClass }) {
                 if (!d.inSession) return <td key={d.date} />
                 const [look, text] = d.mark ? [d.mark, d.mark] : d.holiday ? ['off', 'H'] : d.beforeJoining ? ['off', '–'] : d.future ? ['off', '–'] : ['gap', 'not taken']
                 return (
-                  <td key={d.date} className={`${look}${d.date === a.today ? ' today' : ''}`} title={d.holiday ? `Holiday: ${d.holiday}` : d.beforeJoining && !d.mark ? 'Before the student joined the class' : undefined}>
+                  <td key={d.date} className={`${look}${d.date === a.today ? ' today' : ''}`} title={d.holiday ? `Holiday: ${d.holiday}` : d.beforeJoining && !d.mark ? 'Before the student joined the class' : d.leave ? 'Approved leave' : undefined}>
                     {dayMonth(d.date)} <b>{text}</b>
                   </td>
                 )

@@ -29,6 +29,7 @@ from app.models.base import Base
 from app.models.changes import ChangeLog, ChangeRow
 from app.models.levels import ManagementRight, ProgramHead, UserLevel
 from app.models.notifications import Notification, NotificationSettings
+from app.models.requests import StudentRequest, request_classes
 from app.models.resources import Resource
 from app.models.users import BackupCode, DeviceToken, LoginCode, LoginDevice, RefreshToken, StudentProfile, StudentStatus, TeacherProfile, User
 
@@ -73,6 +74,7 @@ __all__ = [
     "Setting",
     "StoredFile",
     "StudentProfile",
+    "StudentRequest",
     "StudentStatus",
     "Submission",
     "SubmissionVersion",
@@ -80,6 +82,7 @@ __all__ = [
     "TeacherAssignment",
     "TeacherProfile",
     "User",
+    "request_classes",
     "submission_files",
     "version_files",
 ]

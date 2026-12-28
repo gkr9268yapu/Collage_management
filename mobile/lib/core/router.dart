@@ -43,6 +43,8 @@ import '../features/search/my_teachers_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/office/access_screens.dart';
 import '../features/office/changes_screens.dart';
+import '../features/requests/admin_requests_screens.dart';
+import '../features/requests/my_requests_screens.dart';
 import '../features/profile/logins_screen.dart';
 import '../features/profile/profile_screen.dart';
 
@@ -53,14 +55,21 @@ import '../features/profile/profile_screen.dart';
 /// - temporary password               -> "set your password" only
 /// - logged in                        -> everything except login
 /// - /admin/... screens                -> admins only (the server checks this too)
-/// - /office/... (People and access, Change history) -> people with that level only (a teacher has the
+/// - /office/... (People and access, Change history, Requests) -> people with that level only (a teacher has the
 ///   change history of a class in /attendance/class/...)
 /// - /attendance/class/... (taking)    -> teachers and admin only
 /// - creating/editing/marking work     -> teachers and admin only; handing in -> students only
 /// - /attendance/my/... (own marks)    -> students only
 /// What [redirectFor] looks at. The router re-checks only when this changes.
 Object redirectInputs(AuthState? auth) => switch (auth) {
-  LoggedIn(:final user) => (user.id, user.role, user.mustChangePassword, user.givesAccess, user.seesChanges),
+  LoggedIn(:final user) => (
+    user.id,
+    user.role,
+    user.mustChangePassword,
+    user.givesAccess,
+    user.seesChanges,
+    user.isAdmin,
+  ),
   LoggedOut() => 'out',
   NeedsCode() => 'code',
   SaveCodes() => 'codes',
@@ -83,6 +92,8 @@ String? redirectFor(AuthState auth, String location) {
       if (authOnly.contains(location)) return '/';
       if (location.startsWith('/office/access') && !user.givesAccess) return '/';
       if (location.startsWith('/office/changes') && !user.seesChanges) return '/';
+      if (location.startsWith('/office/requests') && !user.isAdmin) return '/';
+      if (location.startsWith('/requests') && user.role != Role.student) return '/';
       if (user.role == Role.staff && location != '/' && !_officePages.any(location.startsWith)) return '/';
       if (location.startsWith('/admin') && user.role != Role.admin) return '/';
       if (location.startsWith('/attendance/class') && user.role == Role.student) return '/';
@@ -113,6 +124,7 @@ const _officePages = ['/office/', '/feature/', '/profile', '/notifications'];
 const tileRoutes = {
   'access': '/office/access',
   'changes': '/office/changes',
+  'requests': '/office/requests',
   'attendances': '/attendance',
   'assignments': '/assignments',
   'grade': '/grades',
@@ -155,6 +167,7 @@ final _noBar = {
   '/attendance/class/:id',
   '/admin/attendance-settings',
   '/office/access/:id',
+  '/requests/new',
 };
 
 List<GoRoute> _withBars(List<GoRoute> routes) {
@@ -222,6 +235,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           final auth = ref.read(authControllerProvider);
           final role = auth is LoggedIn ? auth.user.role : null;
           if (role == Role.student && key == 'teachers') return '/my-teachers';
+          if (role == Role.student && key == 'requests') return '/requests';
           return (role == Role.admin ? adminTileRoutes[key] : null) ?? tileRoutes[key];
         },
         builder: (_, state) => ComingSoonScreen(tileKey: state.pathParameters['key']!),
@@ -374,6 +388,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/office/changes/:id',
         builder: (_, s) => ChangeScreen(id: _id(s)),
       ),
+      GoRoute(path: '/office/requests', builder: (_, _) => const AdminRequestsScreen()),
+      GoRoute(
+        path: '/office/requests/:id',
+        builder: (_, s) => AdminRequestScreen(id: _id(s)),
+      ),
+      GoRoute(path: '/requests', builder: (_, _) => const MyRequestsScreen()),
+      GoRoute(path: '/requests/new', builder: (_, _) => const AskLeaveScreen()),
       GoRoute(path: '/admin/course', builder: (_, _) => const CourseAdminScreen()),
       GoRoute(
         path: '/admin/programs/:id',

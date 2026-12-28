@@ -48,6 +48,24 @@ export interface AccessOut {
 export interface ActiveIn {
   is_active: boolean
 }
+export interface AdminRequestOut {
+  id: number
+  kind: 'leave' | 'section_change' | 'study_break'
+  status: 'waiting' | 'with_office' | 'approved' | 'refused' | 'taken_back'
+  reason: string
+  first_day: string
+  last_day: string
+  whole_days: boolean
+  classes: RequestClass[]
+  sent_at: string
+  sent_late: boolean
+  file: FileOut | null
+  answer: string | null
+  answered_at: string | null
+  student: RequestStudent
+  answered_by: string | null
+  change_id: number | null
+}
 export interface AnswersIn {
   answered_by: 'both' | 'management'
 }
@@ -147,7 +165,7 @@ export interface ChangeOut {
   made_at: string
   actor_name: string
   level: string
-  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources'
+  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests'
   offering_id: number | null
   title: string
   reason: string | null
@@ -248,6 +266,11 @@ export interface DayStudent {
   enrolled: boolean
   study_status: 'studying' | 'dropped_out' | 'passed_out'
   correction: Correction | null
+  on_leave: boolean
+}
+export interface DecisionIn {
+  approve: boolean
+  answer?: string | null
 }
 export interface DeleteResult {
   result: string
@@ -553,11 +576,17 @@ export interface MyClassDetail {
 export interface MyDay {
   date: string
   status: 'P' | 'LP' | 'A'
+  on_leave: boolean
 }
 export interface MyGradeSummary {
   offering: OfferingOut
   so_far: SoFar
   grade: Grade | null
+}
+export interface MyRequestsOut {
+  requests: RequestOut[]
+  today: string
+  earliest: string
 }
 export interface MyTeacherOut {
   teacher_id: number
@@ -733,6 +762,35 @@ export interface ReplyOut {
   body: string
   created_at: string
   removed: boolean
+}
+export interface RequestClass {
+  offering_id: number
+  subject: string
+  section: string
+}
+export interface RequestOut {
+  id: number
+  kind: 'leave' | 'section_change' | 'study_break'
+  status: 'waiting' | 'with_office' | 'approved' | 'refused' | 'taken_back'
+  reason: string
+  first_day: string
+  last_day: string
+  whole_days: boolean
+  classes: RequestClass[]
+  sent_at: string
+  sent_late: boolean
+  file: FileOut | null
+  answer: string | null
+  answered_at: string | null
+}
+export interface RequestStudent {
+  id: number
+  login_id: string
+  full_name: string
+  photo_id: number | null
+  program: string
+  section: string | null
+  study_status: 'studying' | 'dropped_out' | 'passed_out'
 }
 export interface ResourceEdit {
   title: string

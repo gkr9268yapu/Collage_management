@@ -180,6 +180,17 @@ void main() {
         expect(go(saved(Role.teacher, levels: ['head']), page), '/');
         expect(go(admin, page), page.contains('access') ? '/' : isNull);
       }
+      for (final page in ['/office/requests', '/office/requests/3']) {
+        expect(go(admin, page), isNull);
+        expect(go(saved(Role.teacher, levels: ['admin']), page), isNull);
+        for (final s in [founder, saved(Role.teacher), saved(Role.student)]) {
+          expect(go(s, page), '/');
+        }
+      }
+      expect(go(saved(Role.student), '/requests/new'), isNull);
+      for (final s in [founder, admin, saved(Role.teacher)]) {
+        expect(go(s, '/requests'), '/');
+      }
       for (final page in [
         '/admin/students',
         '/attendance',
@@ -215,14 +226,22 @@ void main() {
     testWidgets('a teacher who is also an admin keeps the teacher pages', (tester) async {
       final s = saved(Role.teacher, levels: ['admin']);
       await pumpApp(tester, saved: s, server: serverFor(s));
-      expect(tileKeys(tester), ['attendances', 'assignments', 'grade', 'course', 'announcement', 'changes']);
+      expect(tileKeys(tester), [
+        'attendances',
+        'assignments',
+        'grade',
+        'course',
+        'announcement',
+        'requests',
+        'changes',
+      ]);
     });
 
     testWidgets('an admin who is also the founder has both', (tester) async {
       final s = saved(Role.admin, levels: ['founder', 'admin'], rights: ['decide_access']);
       await pumpApp(tester, saved: s, server: serverFor(s));
-      expect(tileKeys(tester), hasLength(9));
-      expect(tileKeys(tester).sublist(6), ['teachers', 'access', 'changes']);
+      expect(tileKeys(tester), hasLength(10));
+      expect(tileKeys(tester).sublist(6), ['teachers', 'requests', 'access', 'changes']);
     });
 
     testWidgets('when the tick goes, the pages go', (tester) async {

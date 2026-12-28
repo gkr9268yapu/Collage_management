@@ -48,7 +48,7 @@ export function Calendar({ d }: { d: MyClassDetail }) {
               {w.map((x) => (
                 <td key={x.date} className={x.date === d.today ? 'today' : ''} title={x.holiday ? `Holiday: ${x.holiday}` : undefined}>
                   {(x.inSession && !x.beforeJoining) || x.mark ? (
-                    <><small>{toDay(x.date).getDate()}/{toDay(x.date).getMonth() + 1}</small>{x.mark ? <Mark value={x.mark} /> : x.holiday ? <span className="holiday">{x.holiday}</span> : <span className="dot none">{x.future ? '' : '–'}</span>}</>
+                    <><small>{toDay(x.date).getDate()}/{toDay(x.date).getMonth() + 1}</small>{x.mark ? <><Mark value={x.mark} />{x.leave && <span className="leave">On leave</span>}</> : x.holiday ? <span className="holiday">{x.holiday}</span> : <span className="dot none">{x.future ? '' : '–'}</span>}</>
                   ) : null}
                 </td>
               ))}

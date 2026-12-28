@@ -54,11 +54,14 @@ function PickDate({ value, max, onPick }: { value: string; max?: string; onPick:
 function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
   const base = `/offerings/${d.offering_id}/attendance`
   const saved = () => Object.fromEntries(d.students.filter((s) => s.status).map((s) => [s.student_id, s.status!])) as Record<number, P>
-  const [marks, setMarks] = useState(saved)
-  useEffect(() => setMarks(saved()), [d.updated_at])
-  const roster = d.students.filter((s) => s.enrolled)
   const open = (s: DayOut['students'][number]) => d.can_edit && s.enrolled && !s.correction?.locked
-  const dirty = d.students.some((s) => (marks[s.student_id] ?? null) !== s.status)
+  // approved leave and not marked yet: A is chosen already, and the teacher can change it
+  const ready = (): Record<number, P> => ({ ...saved(), ...Object.fromEntries(d.students.filter((s) => s.on_leave && !s.status && open(s)).map((s) => [s.student_id, 'A' as P])) })
+  const [marks, setMarks] = useState(ready)
+  useEffect(() => setMarks(ready()), [d.updated_at])
+  const roster = d.students.filter((s) => s.enrolled)
+  const differs = (from: Record<number, P>) => d.students.some((s) => marks[s.student_id] !== from[s.student_id])
+  const dirty = differs(ready()) // what this person changed
   useUnsaved(dirty)
   const left = roster.filter((s) => !marks[s.student_id]).length
   const count = (p: P) => d.students.filter((s) => marks[s.student_id] === p).length
@@ -80,13 +83,13 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
       {d.reason && <Note>{d.reason}</Note>}
       {d.can_edit && d.students.some((s) => s.correction?.locked) && <Note>What the office or the head of program set stays. Ask that person if it is wrong.</Note>}
       <div className="day-bar">
-        {roster.some(open) && <Button className="all-present" onClick={() => setMarks(Object.fromEntries(roster.map((s) => [s.student_id, open(s) ? 'P' : s.status!])) as Record<number, P>)}>Mark everyone present</Button>}
+        {roster.some(open) && <Button className="all-present" onClick={() => setMarks(Object.fromEntries(roster.map((s) => [s.student_id, !open(s) ? s.status! : s.on_leave ? 'A' : 'P'])) as Record<number, P>)}>{roster.some((s) => s.on_leave && open(s)) ? 'Mark the others present' : 'Mark everyone present'}</Button>}
         <span className="mute">{d.saved ? `Saved${d.taken_by ? ` by ${d.taken_by}` : ''}${d.updated_at ? `, ${whenIn(d.updated_at)}` : ''}` : d.can_edit ? 'Not taken yet' : ''}</span>
         <div className="counts" aria-live="polite">
           <span><b className="P-text">{count('P')}</b> present</span><span><b className="LP-text">{count('LP')}</b> late</span><span><b className="A-text">{count('A')}</b> absent</span>
           {d.can_edit && left > 0 && <span className="mute">{left} not marked</span>}
         </div>
-        {d.can_edit && <Button kind="main" busy={save.isPending} disabled={left > 0 || !dirty} onClick={() => save.mutate()}>Save attendance</Button>}
+        {d.can_edit && <Button kind="main" busy={save.isPending} disabled={left > 0 || !differs(saved())} onClick={() => save.mutate()}>Save attendance</Button>}
       </div>
       <div className="scroll">
         <table className="table attendance">
@@ -103,7 +106,7 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
               return (
                 <tr key={s.student_id}>
                   <td className="mute wide-only">{s.student_no}</td>
-                  <td><div className="person"><Avatar person={{ id: s.student_id, full_name: s.full_name, photo_id: total?.photo_id }} size={34} /><div>{s.full_name}{!s.enrolled ? <small>{leftText(s)}</small> : total && total.joined_on > summary!.session_start && <small>Joined {day(total.joined_on)}</small>}{s.correction && <small>Set by {s.correction.by}</small>}<small className="phone-only">{s.student_no}</small></div></div></td>
+                  <td><div className="person"><Avatar person={{ id: s.student_id, full_name: s.full_name, photo_id: total?.photo_id }} size={34} /><div>{s.full_name}{!s.enrolled ? <small>{leftText(s)}</small> : total && total.joined_on > summary!.session_start && <small>Joined {day(total.joined_on)}</small>}{s.on_leave && <small className="on-leave">Approved leave</small>}{s.correction && <small>Set by {s.correction.by}</small>}<small className="phone-only">{s.student_no}</small></div></div></td>
                   {earlier.map((x, i) => <td key={x} className="c wide-only earlier"><Mark value={days[i]?.data?.students.find((y) => y.student_id === s.student_id)?.status ?? null} /></td>)}
                   <td className="wide-only">{total && <SoFar s={total} />}</td>
                   <td className="end">

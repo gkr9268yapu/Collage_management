@@ -131,7 +131,7 @@ describe('menus follow the levels', () => {
   it('a founder with the level Admin has both menus', async () => {
     serve(base(person('admin', { levels: ['founder', 'admin'], rights: RIGHTS })))
     open('/')
-    expect(await menu()).toEqual(['Home', 'Students', 'Teachers', 'Courses', 'Attendance', 'Assignments', 'Grades', 'Announcements', 'People and access', 'Change history', 'Settings'])
+    expect(await menu()).toEqual(['Home', 'Students', 'Teachers', 'Courses', 'Attendance', 'Assignments', 'Grades', 'Announcements', 'Requests', 'People and access', 'Change history', 'Settings'])
     expect(screen.getByText('Founder, Admin')).toBeVisible()
   })
 })

@@ -16,7 +16,7 @@ class AppNotification {
 
   final int id;
 
-  /// messages / work / grades / submitted
+  /// messages / work / grades / submitted / requests
   final String kind;
   final String title;
   final String body;

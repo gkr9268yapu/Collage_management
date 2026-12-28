@@ -134,6 +134,14 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("POST", "/offerings/{offering_id}/resources"): ("staff", "class"),
     ("PUT", "/resources/{resource_id}"): ("staff", "resource"),
     ("DELETE", "/resources/{resource_id}"): ("staff", "resource"),
+    # ---- requests of students (tests/test_requests.py) ----
+    ("GET", "/me/requests"): ("student", None),  # only my own
+    ("GET", "/me/requests/classes"): ("student", None),
+    ("POST", "/me/requests/leave"): ("student", None),
+    ("POST", "/me/requests/{request_id}/take-back"): ("student", None),  # somebody else's: 404
+    ("GET", "/admin/requests"): ("admin", None),
+    ("GET", "/admin/requests/{request_id}"): ("admin", None),
+    ("POST", "/admin/requests/{request_id}/decision"): ("admin", None),
     # ---- choosing the teachers of a class (head of program, admin) ----
     ("GET", "/offerings/{offering_id}/teacher-choices"): ("staff", "teachers"),
     ("POST", "/offerings/{offering_id}/teachers"): ("staff", "teachers"),
@@ -203,7 +211,7 @@ ALLOWED_ROLES = {
 }
 ALL_IDS = ["offering_id", "assignment_id", "submission_id", "reply_id", "file_id", "student_id", "session_id",
            "user_id", "program_id", "section_id", "subject_id", "teacher_id", "message_id", "poll_id",
-           "resource_id", "change_id"]
+           "resource_id", "change_id", "request_id"]
 LOGINS = {"admin": ("admin1", "admin"), "teacher": ("T001", "teacher"), "student": ("S001", "student")}
 
 

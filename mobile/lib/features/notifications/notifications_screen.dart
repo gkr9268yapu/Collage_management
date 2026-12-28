@@ -196,6 +196,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   IconData _icon(String kind) => switch (kind) {
     'messages' => Icons.chat_rounded,
     'grades' => Icons.workspace_premium_rounded,
+    'requests' => Icons.mail_rounded,
     'submitted' => Icons.assignment_turned_in_rounded,
     _ => Icons.description_rounded,
   };

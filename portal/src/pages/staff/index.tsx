@@ -15,6 +15,7 @@ import { WeekPage, WorkFormPage, WorkPage } from './Work'
 
 const AccessPage = lazy(() => import('../admin/Access'))
 const ChangesPage = lazy(() => import('../admin/Changes'))
+const RequestsPage = lazy(() => import('../admin/Requests'))
 const StudentsPage = lazy(() => import('../admin/Students'))
 const TeachersPage = lazy(() => import('../admin/Teachers'))
 const CoursesPage = lazy(() => import('../admin/Courses'))
@@ -52,6 +53,7 @@ export default function StaffPages() {
           <Route path="teachers" element={<TeachersPage />} />
           <Route path="courses" element={<CoursesPage />} />
           <Route path="courses/programs/:id" element={<ProgramPage />} />
+          <Route path="requests" element={<RequestsPage />} />
         </>
       ) : (
         <Route path="courses" element={<ClassListPage title="My courses" part="" />} />

@@ -12,7 +12,7 @@ class Notification(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    kind: Mapped[str] = mapped_column(String(12))  # messages / work / grades / submitted
+    kind: Mapped[str] = mapped_column(String(12))  # messages / work / grades / submitted / requests
     title: Mapped[str] = mapped_column(String(200))
     body: Mapped[str] = mapped_column(String(300))
     data: Mapped[str] = mapped_column(String(500), server_default=FetchedValue())  # JSON: which screen

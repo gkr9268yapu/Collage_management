@@ -23,6 +23,8 @@ A mobile app for a college with three separate roles: Student, Teacher and Admin
 
 **Status of a student (Stage 12a, added 2026-12-27):** studying, dropped out or passed out; only the admin changes it. Dropped out closes the login, passed out can only read. Only the office changes the phone and email of a student.
 
+**Requests of students (Stage 12b part 1, added 2026-12-28):** a student asks for leave for one day, several days or some classes of one day; the admin approves or refuses. Approved leave counts as absent and is shown as leave. Teachers see only "Approved leave", never the reason.
+
 Access is enforced on the server, not just hidden in the UI. A teacher must never be able to fetch data for a subject they are not assigned to.
 
 ## Login and session

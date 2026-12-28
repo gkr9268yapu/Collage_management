@@ -160,7 +160,7 @@ describe('teacher', () => {
   const me = person('teacher', { full_name: 'Sita Sharma' })
   const day: DayOut = {
     offering_id: 7, date: '2026-12-21', today: '2026-12-21', session_start: '2026-11-09', session_end: '2027-01-01', saved: false, taken_by: null, updated_at: null, can_edit: true, reason: null, counts: { P: 0, LP: 0, A: 0 },
-    students: [{ student_id: 11, student_no: '1', full_name: 'Asha Rai', status: null, study_status: 'studying', enrolled: true, correction: null }, { student_id: 12, student_no: '2', full_name: 'Bikash Lama', status: null, study_status: 'studying', enrolled: true, correction: null }],
+    students: [{ student_id: 11, student_no: '1', full_name: 'Asha Rai', status: null, study_status: 'studying', enrolled: true, correction: null, on_leave: false }, { student_id: 12, student_no: '2', full_name: 'Bikash Lama', status: null, study_status: 'studying', enrolled: true, correction: null, on_leave: false }],
   }
   it('takes attendance: everyone present, one late, save', async () => {
     const sent = serve({ ...base(me), 'GET /offerings/7': CLASS, 'GET /offerings/7/attendance/day': day, 'GET /offerings/7/attendance': [], 'GET /offerings/7/attendance/summary': { offering_id: 7, total_days: 0, rule: {}, students: [] }, 'PUT /offerings/7/attendance/day': day })

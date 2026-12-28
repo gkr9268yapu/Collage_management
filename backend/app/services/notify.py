@@ -10,6 +10,8 @@
 | a teacher gives work back           | that student (follows their Work switch)            |
 | not submitted, due within 24 hours  | that student (scripts/send_reminders.py)            |
 | a student hands in (first time)     | the class's teachers: bell only, no phone pop-up    |
+| a student asks for leave            | the admins: bell only (services/requests.py)        |
+| a request is answered               | that student (always a pop-up, it has no switch)    |
 
 Every notification is also saved for the bell list (Stage 10b), even when the person has no phone
 registered or turned that kind of pop-up off; admins also get class messages in the bell (no pop-up).
@@ -97,8 +99,10 @@ def deliver(tokens: list[str], push: Push) -> dict[str, int]:
 
 # ---------- the bell list and the switches ----------
 KIND_FOR_TYPE = {"chat": "messages", "assignment": "work", "grades": "grades", "marked": "grades",
-                 "resource": "work", "given_back": "work", "submitted": "submitted"}
+                 "resource": "work", "given_back": "work", "submitted": "submitted",
+                 "request": "requests", "my_request": "requests"}
 SWITCHES = ("messages", "work", "grades")  # the kinds a person can turn off (pop-ups only)
+ALWAYS = ("requests",)  # the answer to something the student asked for
 
 
 def kind_of(push: Push) -> str:
@@ -119,6 +123,8 @@ def record(db: Session, user_ids, push: Push) -> None:
 def wants_popup(db: Session, user_ids, kind: str) -> list[int]:
     """The people who want a phone pop-up for this kind (no settings row = everything on)."""
     ids = set(user_ids)
+    if kind in ALWAYS:
+        return list(ids)
     if kind not in SWITCHES:
         return []  # e.g. "submitted": bell only
     if not ids:

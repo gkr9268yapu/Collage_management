@@ -114,6 +114,15 @@ class ProfileScreen extends ConsumerWidget {
               enabled: !auth.offline,
               onTap: () => context.push('/profile/details'),
             ),
+          if (user.role == Role.student)
+            ListTile(
+              key: const Key('my_requests_link'),
+              leading: const Icon(Icons.mail_outline_rounded),
+              title: const Text('Requests'),
+              subtitle: const Text('Ask the college for leave'),
+              enabled: !auth.offline,
+              onTap: () => context.push('/requests'),
+            ),
           ListTile(
             key: const Key('edit_profile'),
             leading: const Icon(Icons.edit_outlined),
