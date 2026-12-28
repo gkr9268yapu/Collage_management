@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../core/api_client.dart';
 import 'admin_models.dart';
 import 'office_models.dart';
+import 'report_models.dart';
 
 /// Calls of the office pages: People and access, and Change history. The server checks on every call that
 /// this person has the level for it (403 otherwise).
@@ -101,6 +102,15 @@ class OfficeRepository {
       'limit': pageSize,
       'offset': offset,
     },
+  );
+
+  // ---------- Reports ----------
+  /// Without a session: the running one, or the last one.
+  Future<Report> report({int? sessionId, int? programId}) => _call(
+    'GET',
+    '/reports',
+    (b) => Report.fromJson(b as Map<String, dynamic>),
+    query: {'session_id': ?sessionId, 'program_id': ?programId},
   );
 
   Future<ChangeDetail> change(int id) =>

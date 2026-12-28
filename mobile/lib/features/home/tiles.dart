@@ -108,6 +108,14 @@ const _approvals = HomeTile(
   about: 'Section changes and study breaks that an admin has checked: agree or refuse.',
   wide: true,
 );
+const _reports = HomeTile(
+  'reports',
+  'Reports',
+  Icons.pie_chart_rounded,
+  stage: '13', // built: /office/reports
+  about: 'How many students study here, came and left, and where they come from. Only numbers.',
+  wide: true,
+);
 const _changes = HomeTile(
   'changes',
   'Change history',
@@ -122,6 +130,7 @@ List<HomeTile> tilesOf(AppUser user) => [
   ...tilesFor(user.role),
   if (user.isAdmin) requestsTile,
   if (user.answersRequests) _approvals,
+  if (user.seesReports) _reports,
   if (user.givesAccess) _access,
   if (user.seesChanges) _changes,
 ];

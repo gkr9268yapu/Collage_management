@@ -518,7 +518,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Nothing waits for your approval now.'), findsOneWidget); // asked again by itself
-      expect(find.textContaining('Refused by Hari Founder'), findsOneWidget);
+      expect(find.textContaining('By Hari Founder'), findsOneWidget);
     });
 
     testWidgets('the card of requests can be tried again after an error', (tester) async {

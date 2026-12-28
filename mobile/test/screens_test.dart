@@ -63,7 +63,9 @@ void main() {
   });
 
   group('home screen per role (same as docs/ui designs)', () {
-    testWidgets('admin: 6 tiles in 3 columns, and the rows Teachers, Requests and Change history', (tester) async {
+    testWidgets('admin: 6 tiles in 3 columns, and the rows Teachers, Requests, Reports and Change history', (
+      tester,
+    ) async {
       await pumpApp(tester, saved: sessionFor(Role.admin));
       expect(tileKeys(tester), [
         'attendances',
@@ -74,6 +76,7 @@ void main() {
         'students',
         'teachers',
         'requests',
+        'reports',
         'changes',
       ]);
       expect(gridColumns(tester), 3);

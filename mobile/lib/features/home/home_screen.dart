@@ -338,14 +338,17 @@ enum NavTab { home, search, bell, inside }
 /// Any page with the bottom bar under it: the page (its own top bar and its content) gets the space above
 /// the bar. While the keyboard is open the bar makes room for the text.
 class WithNavBar extends StatelessWidget {
-  const WithNavBar({super.key, required this.child});
+  const WithNavBar({super.key, required this.child, this.soft = false});
   final Widget child;
+  final bool soft; // the page is light blue-grey like Home, so the space around the bar is too
 
   @override
   Widget build(BuildContext context) {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return ColoredBox(
-      color: Theme.of(context).scaffoldBackgroundColor,
+      color: soft && Theme.of(context).brightness == Brightness.light
+          ? MitColors.homePage
+          : Theme.of(context).scaffoldBackgroundColor,
       child: Column(
         children: [
           Expanded(

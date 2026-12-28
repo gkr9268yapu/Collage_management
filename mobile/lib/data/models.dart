@@ -176,6 +176,10 @@ class AppUser {
   /// The page Change history. These are also the people who prove who they are when they open the app.
   bool get seesChanges => isAdmin || givesAccess || answersRequests;
 
+  /// The page Reports in the app: the founder, the admin, and management with this tick who also have another office
+  /// page here. Who only looks at numbers uses the website.
+  bool get seesReports => isFounder || isAdmin || (seesChanges && rights.contains('see_reports'));
+
   /// "Founder, Admin", or just the role.
   String get roleName {
     if (role == Role.student || role == Role.teacher) return role.label;

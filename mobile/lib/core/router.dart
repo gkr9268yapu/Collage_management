@@ -43,6 +43,7 @@ import '../features/search/my_teachers_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/office/access_screens.dart';
 import '../features/office/changes_screens.dart';
+import '../features/office/reports_screen.dart';
 import '../features/requests/admin_requests_screens.dart';
 import '../features/requests/ask_other_screen.dart';
 import '../features/requests/my_requests_screens.dart';
@@ -94,6 +95,7 @@ String? redirectFor(AuthState auth, String location) {
       if (authOnly.contains(location)) return '/';
       if (location.startsWith('/office/access') && !user.givesAccess) return '/';
       if (location.startsWith('/office/changes') && !user.seesChanges) return '/';
+      if (location.startsWith('/office/reports') && !user.seesReports) return '/';
       if (location.startsWith('/office/requests') && !user.isAdmin) return '/';
       if (location.startsWith('/office/approvals') && !user.answersRequests) return '/';
       if (location.startsWith('/requests') && user.role != Role.student) return '/';
@@ -127,6 +129,7 @@ const _officePages = ['/office/', '/feature/', '/profile', '/notifications'];
 const tileRoutes = {
   'access': '/office/access',
   'changes': '/office/changes',
+  'reports': '/office/reports',
   'requests': '/office/requests',
   'approvals': '/office/approvals',
   'attendances': '/attendance',
@@ -185,7 +188,7 @@ List<GoRoute> _withBars(List<GoRoute> routes) {
         GoRoute(
           path: r.path,
           redirect: r.redirect,
-          builder: (context, state) => WithNavBar(child: r.builder!(context, state)),
+          builder: (context, state) => WithNavBar(soft: r.path == '/office/reports', child: r.builder!(context, state)),
         ),
   ];
 }
@@ -388,6 +391,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/office/access/:id',
         builder: (_, s) => PersonAccessScreen(id: _id(s)),
       ),
+      GoRoute(path: '/office/reports', builder: (_, _) => const ReportsScreen()),
       GoRoute(path: '/office/changes', builder: (_, _) => const ChangesScreen()),
       GoRoute(
         path: '/office/changes/:id',

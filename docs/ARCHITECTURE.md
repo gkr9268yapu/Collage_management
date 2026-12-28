@@ -1039,7 +1039,7 @@ React + TypeScript, built with Vite).
 
 ## 8zp. Reports, and the lists of provinces and districts (Stage 13, part 1)
 
-The page Reports (website only) shows how many students study, came and left, and where they come from.
+The page Reports (website and app) shows how many students study, came and left, and where they come from.
 
 - **Who:** the founder, management with the tick `see_reports`, the admin, and Level 1 (`numbers`). `require_reports` checks it on the server.
 - **Only counts:** `GET /reports` sends numbers, names of programs, sections, sessions and places. It never sends a name, an ID or a mark
@@ -1052,7 +1052,11 @@ The page Reports (website only) shows how many students study, came and left, an
   Somebody who came back still counts there. A mistake that was reverted is gone, because its row is gone.
 - **Program and section** are the ones the student has today, also for older sessions.
 - **Where from:** the permanent address of who studies now: province, then district. Another country shows its countries.
-- **Download Excel** is made in the browser from the same numbers (`lib/xlsx.ts`, now with more than one sheet).
+- **In the app** (`features/office/reports_screen.dart`): the founder, the admin, and management with the tick who already use an office
+  page in the app (`AppUser.seesReports`). Level 1, and management that only looks at numbers, use the website. The soft cards, the gaps
+  and the moving bars are in `features/office/soft.dart`; the dashboard on Home uses the same ones. While other numbers load, the old
+  ones stay on the screen. The bars don't move when the phone is set to remove animations.
+- **Download Excel** (website only) is made in the browser from the same numbers (`lib/xlsx.ts`, now with more than one sheet).
 
 **Provinces and districts** (`app/core/nepal.py`): 7 provinces, 77 districts. In the form a district is chosen after its province, in the
 website and in the app. The server checks every address that is changed: the names must be in the list and fit together, and a district
@@ -1062,7 +1066,7 @@ and small letters and a few other spellings (Kavre, "Province 3"), and says "Did
 
 - **No migration.** Names that were typed before stay as they are until that address is changed.
 - **Tests:** `backend/tests/test_reports.py`, `backend/tests/test_student_details.py`, `portal/src/test/reports.test.tsx`,
-  `mobile/test/detail_boxes_test.dart`.
+  `mobile/test/reports_test.dart`, `mobile/test/detail_boxes_test.dart`.
 
 ## 9. Checking the schema
 

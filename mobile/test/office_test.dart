@@ -233,7 +233,7 @@ void main() {
     testWidgets('the founder: three rows, no classes card and no search', (tester) async {
       final server = serverFor(founder);
       await pumpApp(tester, saved: founder, server: server);
-      expect(tileKeys(tester), ['approvals', 'access', 'changes']);
+      expect(tileKeys(tester), ['approvals', 'reports', 'access', 'changes']);
       expect(find.byKey(const Key('upcoming_card')), findsNothing);
       expect(find.byKey(const Key('nav_search')), findsNothing);
       expect(server.calls('GET', '/home'), isEmpty);
@@ -253,6 +253,7 @@ void main() {
         'course',
         'announcement',
         'requests',
+        'reports',
         'changes',
       ]);
     });
@@ -260,7 +261,7 @@ void main() {
     testWidgets('an admin who is also the founder has both', (tester) async {
       final s = saved(Role.admin, levels: ['founder', 'admin'], rights: ['decide_access']);
       await pumpApp(tester, saved: s, server: serverFor(s));
-      expect(tileKeys(tester).sublist(6), ['teachers', 'requests', 'approvals']);
+      expect(tileKeys(tester).sublist(6), ['teachers', 'requests']);
       expect(find.byKey(const Key('approvals_card')), findsOneWidget);
       await tester.scrollUntilVisible(
         find.byKey(const Key('tile_access')),

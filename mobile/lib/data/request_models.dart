@@ -29,12 +29,13 @@ const _statuses = {
 
 /// Who asks. Only the admin gets this.
 class RequestStudent {
-  const RequestStudent(this.id, this.loginId, this.fullName, this.program, this.section, this.status);
+  const RequestStudent(this.id, this.loginId, this.fullName, this.program, this.section, this.status, {this.photoId});
   final int id;
   final String loginId;
   final String fullName;
   final String program;
   final String? section;
+  final int? photoId;
   final String status; // studying / dropped_out / passed_out / on_break
 
   factory RequestStudent.fromJson(Map<String, dynamic> j) => RequestStudent(
@@ -44,6 +45,7 @@ class RequestStudent {
     j['program'] as String,
     j['section'] as String?,
     j['study_status'] as String? ?? 'studying',
+    photoId: j['photo_id'] as int?,
   );
 
   /// "115472, BIT-N"

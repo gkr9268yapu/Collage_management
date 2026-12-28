@@ -132,6 +132,8 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Choose a program and an older session: the numbers and the last bar change
 - [ ] Click a province: its districts. Click a program: its sections. The last line adds everything up
 - [ ] Download Excel: the same numbers, without names
+- [ ] App, founder: Reports shows the same numbers as the website, in light and dark mode. Choose a program, touch a province and a program
+- [ ] App, Level 1: no Reports in the app, only on the website
 - [ ] Student form (website and app): choose a province, then only its districts can be chosen. Write India as country: both can be typed
 - [ ] Import a file with a wrong district: nobody is added, and you see the row
 
