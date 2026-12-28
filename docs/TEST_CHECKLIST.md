@@ -133,6 +133,7 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Students over time: last number + who is not in a class yet = Studying now. Write a student as dropped out with a day of the last session: only the numbers from that session on go down
 - [ ] Fill in the province of one student: Address filled in goes up by 1
 - [ ] Look at it on a big screen, zoomed out, on a laptop and on a phone, light and dark: no empty half, nothing cut
+- [ ] Dark mode: open a list (Program, Session, a list in a form). It is dark with light text
 - [ ] Click a province: its districts. Click a program: its sections. The last line adds everything up
 - [ ] Download Excel: the same numbers, without names
 - [ ] App, founder: Reports shows the same numbers as the website, in light and dark mode. Choose a program, touch a province and a program
