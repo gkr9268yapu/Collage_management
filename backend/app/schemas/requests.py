@@ -74,6 +74,30 @@ class AdminRequestOut(RequestOut):
     change_id: int | None  # the line of the change history with the answer: there it can be reverted
 
 
+class ComingRequest(OutModel):
+    """A request that is still with the admin. The founder and management see that it came, not the reason or a file."""
+
+    id: int
+    kind: RequestKind
+    student: RequestStudent
+    sent_at: datetime
+    first_day: date
+    last_day: date
+    from_section: str | None
+    to_section: str | None
+
+
+class ApprovalsBoardOut(OutModel):
+    """For Home of the founder and of management with this right. The lists are short; the page Approvals has all."""
+
+    waiting: list[AdminRequestOut]  # what I can answer
+    waiting_total: int
+    for_others: int  # checked too, but somebody else must answer
+    with_admin: list[ComingRequest]
+    with_admin_total: int
+    answered: list[AdminRequestOut]  # the last answer first
+
+
 class DecisionIn(InModel):
     approve: bool
     answer: str | None = Field(None, max_length=500)  # what the student reads; a refusal needs it

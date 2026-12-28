@@ -31,18 +31,20 @@ class _Page {
   const _Page(this.key, this.heading, {this.rows = const [], this.message});
   final String key;
   final String heading;
-  final List<_Row> rows;
+  final List<CardRow> rows;
   final String? message;
 }
 
-class _Row {
-  const _Row({
+/// One white row on a blue card of Home. Without a [route] it only informs.
+class CardRow {
+  const CardRow({
     required this.key,
     required this.title,
     required this.tag,
     required this.line,
-    required this.button,
-    required this.route,
+    this.second,
+    this.button,
+    this.route,
     this.urgent = false,
     this.done = false,
   });
@@ -50,14 +52,15 @@ class _Row {
   final String title;
   final String tag; // small text after the title, e.g. IT101
   final String line; // e.g. "Due Date: 16 November, 11:59 PM"
-  final String button; // SUBMIT / TAKE ATTENDANCE / OPEN / VIEW / TAKEN
-  final String route;
+  final String? second; // one more line under it
+  final String? button; // SUBMIT / TAKE ATTENDANCE / OPEN / VIEW / TAKEN
+  final String? route;
   final bool urgent; // due within 24 hours or late: the line is red
   final bool done; // attendance taken: a green button
 }
 
-const _rowHeight = 62.0;
-const _rowGap = 8.0;
+const cardRowHeight = 62.0;
+const cardRowGap = 8.0;
 const _headingHeight = 26.0;
 const _maxRows = 4;
 
@@ -73,14 +76,14 @@ class _UpcomingCardState extends ConsumerState<UpcomingCard> {
 
   String get _emptyText => widget.role == Role.teacher ? 'No classes today' : 'No upcoming activity';
 
-  _Row _workRow(UpcomingWork w, DateTime now, {required bool student}) {
+  CardRow _workRow(UpcomingWork w, DateTime now, {required bool student}) {
     final soon = !w.late && w.dueAt.difference(now) <= const Duration(hours: 24);
     final line = w.late
         ? 'Late · closes ${cardDate(w.endAt ?? w.dueAt)}'
         : soon
         ? 'Due in ${timeLeft(w.dueAt, now)} · ${cardDate(w.dueAt)}'
         : 'Due Date: ${cardDate(w.dueAt)}';
-    return _Row(
+    return CardRow(
       key: 'work_${w.assignmentId}',
       title: w.title,
       tag: student || w.sectionName == null ? w.subjectCode : '${w.subjectCode} · ${w.sectionName}',
@@ -91,7 +94,7 @@ class _UpcomingCardState extends ConsumerState<UpcomingCard> {
     );
   }
 
-  _Row _classRow(TodayClass c, {required bool admin}) => _Row(
+  CardRow _classRow(TodayClass c, {required bool admin}) => CardRow(
     key: 'class_${c.offeringId}',
     title: c.subjectCode,
     tag: c.sectionName == null ? '' : 'Section ${c.sectionName}',
@@ -152,7 +155,7 @@ class _UpcomingCardState extends ConsumerState<UpcomingCard> {
     final value = ref.watch(homeCardProvider);
     final Widget inside = switch (value) {
       AsyncData(:final value) => _content(_pagesFor(value)),
-      AsyncError() => _Message(
+      AsyncError() => CardMessage(
         key: const Key('upcoming_error'),
         text: "Couldn't load upcoming activities",
         action: TextButton(
@@ -161,7 +164,7 @@ class _UpcomingCardState extends ConsumerState<UpcomingCard> {
           child: const Text('Try again'),
         ),
       ),
-      _ => const _Message(key: Key('upcoming_loading'), text: 'Loading…', loading: true),
+      _ => const CardMessage(key: Key('upcoming_loading'), text: 'Loading…', loading: true),
     };
     return AnimatedSize(
       duration: const Duration(milliseconds: 250),
@@ -195,14 +198,14 @@ class _UpcomingCardState extends ConsumerState<UpcomingCard> {
   }
 
   Widget _content(List<_Page> pages) {
-    if (pages.isEmpty) return _Message(key: const Key('upcoming_empty'), text: _emptyText);
+    if (pages.isEmpty) return CardMessage(key: const Key('upcoming_empty'), text: _emptyText);
     if (_page >= pages.length) _page = 0; // a page went away (everything on it was done)
     // every page gets the height of the fullest one, so the card doesn't jump while swiping
     final rows = pages
         .map((p) => p.message != null && p.rows.isEmpty ? 1 : p.rows.length)
         .reduce((a, b) => a > b ? a : b);
     final shown = rows.clamp(1, _maxRows);
-    final height = _headingHeight + shown * _rowHeight + (shown - 1) * _rowGap;
+    final height = _headingHeight + shown * cardRowHeight + (shown - 1) * cardRowGap;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -278,8 +281,8 @@ class _PageView extends StatelessWidget {
               : ListView.separated(
                   padding: EdgeInsets.zero,
                   itemCount: page.rows.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: _rowGap),
-                  itemBuilder: (_, i) => _RowView(row: page.rows[i]),
+                  separatorBuilder: (_, _) => const SizedBox(height: cardRowGap),
+                  itemBuilder: (_, i) => CardRowView(row: page.rows[i]),
                 ),
         ),
       ],
@@ -287,17 +290,17 @@ class _PageView extends StatelessWidget {
   }
 }
 
-class _RowView extends StatelessWidget {
-  const _RowView({required this.row});
+class CardRowView extends StatelessWidget {
+  const CardRowView({super.key, required this.row});
 
-  final _Row row;
+  final CardRow row;
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? Colors.white : const Color(0xFF111111);
     final error = Theme.of(context).colorScheme.error;
-    void open() => context.push(row.route);
+    final open = row.route == null ? null : () => context.push(row.route!);
     return Material(
       color: dark ? MitColors.darkTile : Colors.white,
       borderRadius: BorderRadius.circular(12),
@@ -306,9 +309,9 @@ class _RowView extends StatelessWidget {
         key: Key(row.key),
         onTap: open,
         child: SizedBox(
-          height: _rowHeight,
+          height: row.second == null ? cardRowHeight : null, // the cards that swipe need one height
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: row.second == null ? 0 : 10),
             child: Row(
               children: [
                 Expanded(
@@ -344,11 +347,20 @@ class _RowView extends StatelessWidget {
                           fontWeight: row.urgent ? FontWeight.w700 : FontWeight.normal,
                         ),
                       ),
+                      if (row.second != null)
+                        Text(
+                          row.second!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: ink),
+                        ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                _ActionButton(key: Key('${row.key}_button'), label: row.button, done: row.done, onTap: open),
+                if (row.button != null) ...[
+                  const SizedBox(width: 8),
+                  _ActionButton(key: Key('${row.key}_button'), label: row.button!, done: row.done, onTap: open),
+                ],
               ],
             ),
           ),
@@ -363,7 +375,7 @@ class _ActionButton extends StatelessWidget {
   const _ActionButton({super.key, required this.label, required this.onTap, this.done = false});
 
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool done;
 
   @override
@@ -398,8 +410,8 @@ class _ActionButton extends StatelessWidget {
 }
 
 /// One short line instead of rows: nothing to show, loading, or a problem.
-class _Message extends StatelessWidget {
-  const _Message({super.key, required this.text, this.loading = false, this.action});
+class CardMessage extends StatelessWidget {
+  const CardMessage({super.key, required this.text, this.loading = false, this.action});
 
   final String text;
   final bool loading;

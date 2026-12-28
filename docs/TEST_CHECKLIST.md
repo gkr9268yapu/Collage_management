@@ -107,6 +107,7 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Student: ask for a section change and for a study break; the same kind can't be asked for twice while it is open
 - [ ] Admin: "Check and send on" shows what happens with every class; the student reads what to do; the admin has no "Agree" button
 - [ ] Founder and management with this right: "Approvals" shows the number; agree to one, refuse one with a reason
+- [ ] Home of the founder (website and app): a new request is under "New, still with the admin", without its reason; after "send on" it is under "Waiting for your approval"; after the answer under "Answered lately"
 - [ ] Somebody who sent a request on sees why they can't answer it; management without this right has no such page
 - [ ] Section change from the next session: this session stays in the old section, planned classes change
 - [ ] Section change now, matched by week: attendance and marks are in the new class (7.5 of 10 becomes 15 of 20)

@@ -750,6 +750,55 @@ def test_a_later_section_change_must_go_first(client, db, b, s1, m, admin_header
     assert "newer request of the same kind" in detail(client, m, first)["why_not"]
 
 
+# ---------- the dashboard on Home ----------
+def board(client, h) -> dict:
+    return ok(client.get(f"{API}/approvals/board", headers=h)).json()
+
+
+def ids(rows) -> list[int]:
+    return [r["id"] for r in rows]
+
+
+def test_the_board_follows_a_request(client, db, b, s1, m, boss, admin_headers):
+    ok(ask(client, s1))  # a leave is only for the admin
+    one = newest(want_section(client, s1, b.sec_m, "A private reason"))
+    for h in (m, boss):
+        r = board(client, h)
+        assert (r["waiting"], r["waiting_total"], ids(r["with_admin"]), r["with_admin_total"], r["answered"]) == ([], 0, [one], 1, [])
+        [x] = r["with_admin"]
+        assert (x["student"]["login_id"], x["from_section"], x["to_section"]) == ("S001", "BIT-N", "BIT-M")
+        assert "reason" not in x and "private" not in str(r)  # only that it came
+    ok(send_on(client, admin_headers, one, b.sec_m, "next_session"))
+    for h in (m, boss):
+        r = board(client, h)
+        assert (ids(r["waiting"]), r["waiting_total"], r["for_others"], r["with_admin"]) == ([one], 1, 0, [])
+    ok(agree(client, m, one))
+    r = board(client, boss)
+    assert (r["waiting_total"], ids(r["answered"]), r["answered"][0]["status"]) == (0, [one], "approved")
+
+
+def test_the_board_knows_who_can_answer(client, db, b, s1, s3, m, founder, boss, admin_headers):
+    ok(give(client, boss, founder, ["founder", "admin"]))
+    both = web(client, "F1")
+    one, two = newest(want_break(client, s1)), newest(want_break(client, s3))
+    ok(send_on(client, both, one))
+    ok(send_on(client, admin_headers, two))
+    r = board(client, both)
+    assert (ids(r["waiting"]), r["waiting_total"], r["for_others"]) == ([two], 1, 1)  # one: they checked it themselves
+    assert board(client, m)["waiting_total"] == 2
+    ok(client.put(f"{API}/access/answers", headers=both, json={"answered_by": "management"}))
+    r = board(client, both)
+    assert (r["waiting"], r["waiting_total"], r["for_others"]) == ([], 0, 2)
+    assert board(client, m)["waiting_total"] == 2
+
+
+def test_what_the_admin_refuses_leaves_the_board(client, b, s1, m, admin_headers):
+    one = newest(want_break(client, s1))
+    ok(decide(client, admin_headers, one, False, answer="Come to the office"))
+    r = board(client, m)
+    assert (r["waiting"], r["with_admin"], r["answered"]) == ([], [], [])
+
+
 # ---------- who hears what ----------
 def test_who_hears_about_a_study_break(client, db, b, s1, m, boss, sender, admin_headers):
     def bell(h):

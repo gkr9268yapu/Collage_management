@@ -15,7 +15,7 @@ The way back is the page Change history (1.13): the level that agreed, or the fo
 from datetime import date, timedelta
 
 from fastapi import BackgroundTasks, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, not_, or_, select, true
 from sqlalchemy.orm import Session
 
 from app.core import levels as lv
@@ -39,7 +39,7 @@ from app.models import (
     User,
     UserLevel,
 )
-from app.schemas.requests import AskForIn, DecisionIn, SectionMoves, SendOnIn
+from app.schemas.requests import ApprovalsBoardOut, AskForIn, ComingRequest, DecisionIn, SectionMoves, SendOnIn
 from app.services import access, attendance, notify, requests, section_change, student_status
 from app.services.change_log import Row, acting
 from app.services.requests import APPROVED, TWO_STEPS, WAITING, WITH_OFFICE, _bad, _day, _error, unfinished
@@ -196,6 +196,28 @@ def find(db: Session, answered: bool, search: str | None, limit: int, offset: in
     """Answered: also what the admin refused is not here, because it never came to this page."""
     return requests.find(db, "answered" if answered else WITH_OFFICE, search, limit, offset, StudentRequest.kind.in_(TWO_STEPS),
                          StudentRequest.checked_by.is_not(None))
+
+
+BOARD = 5  # rows of each list on Home
+
+
+def board(db: Session, actor: User) -> ApprovalsBoardOut:
+    """Home of the founder and management: what waits for me, what has come and is still with the admin, and the last answers."""
+    kinds = StudentRequest.kind.in_(TWO_STEPS)
+    not_mine = or_(StudentRequest.checked_by == actor.id, func.coalesce(StudentRequest.asked_by, 0) == actor.id)  # as in why_not
+    if lv.is_founder(actor) and access.answered_by(db) == "management":
+        not_mine = true()
+    checked = StudentRequest.checked_by.is_not(None)
+    waiting, total = requests.find(db, WITH_OFFICE, None, BOARD, 0, kinds, checked, not_(not_mine))
+    _, others = requests.find(db, WITH_OFFICE, None, 0, 0, kinds, checked, not_mine)
+    coming, coming_total = requests.find(db, WAITING, None, BOARD, 0, kinds)
+    answered, _ = find(db, True, None, BOARD, 0)
+    return ApprovalsBoardOut(
+        waiting=requests.for_admin(db, waiting), waiting_total=total, for_others=others, with_admin_total=coming_total,
+        with_admin=[ComingRequest(id=r.id, kind=r.kind, student=requests.student_out(r), sent_at=r.created_at, first_day=r.first_day,
+                                  last_day=r.last_day, from_section=requests.section_text(r, r.from_section),
+                                  to_section=requests.section_text(r, r.to_section)) for r in coming],
+        answered=requests.for_admin(db, answered))
 
 
 def moves_of(db: Session, r: StudentRequest) -> SectionMoves:

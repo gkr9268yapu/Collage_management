@@ -88,6 +88,12 @@ def mine(db: Session, student: User) -> MyRequestsOut:
                          max_break_days=get_int(db, "study_break_max_days", 0) or None)
 
 
+def student_out(r: StudentRequest) -> RequestStudent:
+    p = r.student.student_profile
+    return RequestStudent(id=r.student.id, login_id=r.student.login_id, full_name=r.student.full_name, photo_id=r.student.photo_id,
+                          program=p.program.code, section=p.section.name if p.section else None, study_status=p.study_status)
+
+
 def for_admin(db: Session, rows: list[StudentRequest], why_not=None) -> list[AdminRequestOut]:
     """why_not: says for a request why the person who looks can't answer it."""
     def name_of(user_id: int | None) -> str | None:
@@ -99,15 +105,12 @@ def for_admin(db: Session, rows: list[StudentRequest], why_not=None) -> list[Adm
             ChangeRow.table_name == StudentRequest.__tablename__, ChangeRow.row_key.in_(keys)).group_by(ChangeRow.row_key))}
     out = []
     for r in rows:
-        p = r.student.student_profile
         out.append(AdminRequestOut(
             **_fields(r), answered_by=name_of(r.answered_by), change_id=last.get(r.id), asked_by=name_of(r.asked_by),
             checked_by=name_of(r.checked_by), checked_at=r.checked_at, to_section_id=r.to_section_id, marks_rule=r.marks_rule,
             breaks=student_status.breaks_of(db, r.student_id) if r.kind == "study_break" else None,
             why_not=why_not(r) if why_not else None,
-            student=RequestStudent(id=r.student.id, login_id=r.student.login_id, full_name=r.student.full_name,
-                                   photo_id=r.student.photo_id, program=p.program.code,
-                                   section=p.section.name if p.section else None, study_status=p.study_status)))
+            student=student_out(r)))
     return out
 
 

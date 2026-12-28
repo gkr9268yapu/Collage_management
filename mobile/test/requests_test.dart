@@ -465,6 +465,90 @@ void main() {
       expect(byKey('request_approve'), findsNothing);
     });
 
+    testWidgets('Home shows what waits for my approval, what is new, and the last answers', (tester) async {
+      var answered = false;
+      Map<String, dynamic> r() => other(
+        'study_break',
+        status: answered ? 'refused' : 'with_office',
+        more: {
+          'checked_by': 'Gobinda Admin',
+          'checked_at': '2027-01-20T04:30:00',
+          'answered_by': answered ? 'Hari Founder' : null,
+          'breaks': breaks,
+        },
+      );
+      final coming = other('section_change', more: {'id': 13})
+        ..removeWhere((k, _) => {'status', 'reason', 'classes', 'whole_days', 'sent_late', 'file'}.contains(k));
+      final server = FakeServer()
+        ..on(
+          'GET',
+          '/approvals/board',
+          (_) => (
+            200,
+            {
+              'waiting': [if (!answered) r()],
+              'waiting_total': answered ? 0 : 1,
+              'for_others': 2,
+              'with_admin': [coming],
+              'with_admin_total': 4,
+              'answered': [if (answered) r()],
+            },
+          ),
+        )
+        ..on('GET', '/approvals/12', (_) => (200, r()))
+        ..on('POST', '/approvals/12/decision', (_) {
+          answered = true;
+          return (200, r());
+        });
+      await pumpApp(tester, server: server, saved: decider);
+      await tester.pumpAndSettle();
+      expect(byKey('approvals_card'), findsOneWidget);
+      expect(find.textContaining('Checked by Gobinda Admin'), findsOneWidget);
+      expect(find.text('2 more requests wait for somebody else. Approvals says why.'), findsOneWidget);
+      expect(find.text('Section change, BIT-N to BIT-M'), findsOneWidget);
+      expect(find.text('And 3 more.'), findsOneWidget);
+      expect(byKey('board_13_button'), findsNothing); // still with the admin
+      await tap(tester, byKey('board_13'));
+      expect(byKey('approvals_card'), findsOneWidget); // it opens nothing
+      await tap(tester, byKey('board_12_button'));
+      await tester.scrollUntilVisible(byKey('request_refuse'), 200, scrollable: find.byType(Scrollable).first);
+      await tap(tester, byKey('request_refuse'));
+      await tester.enterText(byKey('box_answer'), 'Not now');
+      await tap(tester, byKey('form_save'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Nothing waits for your approval now.'), findsOneWidget); // asked again by itself
+      expect(find.textContaining('Refused by Hari Founder'), findsOneWidget);
+    });
+
+    testWidgets('the card of requests can be tried again after an error', (tester) async {
+      var down = true;
+      final board = {
+        'waiting': <Object>[],
+        'waiting_total': 0,
+        'for_others': 0,
+        'with_admin': <Object>[],
+        'with_admin_total': 0,
+        'answered': <Object>[],
+      };
+      final server = FakeServer()
+        ..on('GET', '/approvals/board', (_) => down ? (500, <String, dynamic>{'detail': 'x'}) : (200, board));
+      await pumpApp(tester, server: server, saved: decider);
+      await tester.pumpAndSettle();
+      expect(byKey('approvals_error'), findsOneWidget);
+      down = false;
+      await tap(tester, find.text('Try again'));
+      expect(find.text('No new requests.'), findsOneWidget);
+    });
+
+    testWidgets('an admin who does not answer requests has no card of requests', (tester) async {
+      final admin = FakeServer();
+      await pumpApp(tester, server: admin, saved: sessionFor(Role.admin));
+      await tester.pumpAndSettle();
+      expect(byKey('approvals_card'), findsNothing);
+      expect(admin.calls('GET', '/approvals/board'), isEmpty);
+    });
+
     testWidgets('nobody agrees to their own request: the reason instead of the buttons', (tester) async {
       final r = other('study_break', status: 'with_office', more: {'breaks': breaks, 'why_not': 'You sent this on'});
       final server = FakeServer()

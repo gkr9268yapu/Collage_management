@@ -1011,6 +1011,10 @@ React + TypeScript, built with Vite).
 - **The way back** (rule 1.13): the level that agreed, or the founder, in the change history. Section, classes, attendance and marks go back; if
   something was changed after it, the system says what is in the way.
 - **Where:** website `/requests` (student and admin) and `/approvals` (founder, management); app the same, as rows on the home screen.
+- **The dashboard on Home** of the founder and of management with this right, website and app (added with Stage 13): what waits for *my*
+  approval, what is new and still with the admin, and the last answers. One address, `GET /approvals/board`, five rows of each list and the
+  complete numbers. A request that I checked myself, or that I left to management, is only counted (`for_others`). Of a new request the
+  server sends that it came, who asked and for what, but not the reason. Leave and coming back are not there: the admin answers those alone.
 - **An open page after an update of the server** loads itself again when its old files are gone (`portal/src/lib/version.ts`).
 - **Migration 0027.**
 - **Tests:** `backend/tests/test_office_requests.py`, and the two files of 8zm.

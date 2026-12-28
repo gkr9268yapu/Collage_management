@@ -99,6 +99,9 @@ class RequestRepository {
     (dio) async => StudentRequest.fromJson((await dio.get<Map<String, dynamic>>('${_path(approvals)}/$id')).data!),
   );
 
+  Future<ApprovalsBoard> board() =>
+      _call((dio) async => ApprovalsBoard.fromJson((await dio.get<Map<String, dynamic>>('/approvals/board')).data!));
+
   /// [sectionId]: where a student goes who comes back.
   Future<void> decide(int id, {bool approvals = false, required bool approve, String answer = '', int? sectionId}) =>
       _call(

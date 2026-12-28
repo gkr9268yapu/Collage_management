@@ -11,6 +11,7 @@ from app.models import User
 from app.schemas.home import TodayClassOut
 from app.schemas.requests import (
     AdminRequestOut,
+    ApprovalsBoardOut,
     AskForIn,
     ComeBackIn,
     DecisionIn,
@@ -158,6 +159,12 @@ def approvals(
     rows, total = office.find(db, answered, search and search.strip(), limit, offset)
     response.headers["X-Total-Count"] = str(total)
     return svc.for_admin(db, rows, lambda r: office.why_not(db, user, r))
+
+
+@router.get("/approvals/board", response_model=ApprovalsBoardOut)
+def approvals_board(user: User = Depends(require_approvals), db: Session = Depends(get_db)):
+    """The dashboard on Home: what waits for me, what is still with the admin, and the last answers."""
+    return office.board(db, user)
 
 
 @router.get("/approvals/{request_id}", response_model=AdminRequestOut)

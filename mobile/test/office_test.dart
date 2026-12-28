@@ -260,7 +260,13 @@ void main() {
     testWidgets('an admin who is also the founder has both', (tester) async {
       final s = saved(Role.admin, levels: ['founder', 'admin'], rights: ['decide_access']);
       await pumpApp(tester, saved: s, server: serverFor(s));
-      expect(tileKeys(tester).sublist(6), ['teachers', 'requests', 'approvals', 'access']);
+      expect(tileKeys(tester).sublist(6), ['teachers', 'requests', 'approvals']);
+      expect(find.byKey(const Key('approvals_card')), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('tile_access')),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.scrollUntilVisible(
         find.byKey(const Key('tile_changes')),
         100,

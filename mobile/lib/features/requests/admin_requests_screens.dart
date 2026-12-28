@@ -18,6 +18,7 @@ import '../../data/request_repository.dart';
 import '../admin/admin_common.dart';
 import '../assignments/assignment_widgets.dart' show FileList;
 import '../assignments/class_assignments_screen.dart' show roleOf;
+import '../home/home_providers.dart' show approvalsBoardProvider;
 import '../office/office_common.dart' show NoteBox, askForm;
 import 'my_requests_screens.dart' show RequestTags, requestRepositoryProvider;
 import 'request_widgets.dart';
@@ -216,6 +217,7 @@ class AdminRequestScreen extends ConsumerWidget {
   void _again(WidgetRef ref) {
     ref.invalidate(_requestProvider((id: id, approvals: approvals)));
     ref.invalidate(_movesOfProvider(id));
+    ref.invalidate(approvalsBoardProvider);
     ref.invalidate(personProvider); // the status, the section and the classes may be new
   }
 

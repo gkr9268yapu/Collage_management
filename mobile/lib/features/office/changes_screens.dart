@@ -14,6 +14,7 @@ import '../../data/office_repository.dart';
 import '../admin/admin_common.dart';
 import '../attendance/attendance_providers.dart' show classInfoProvider;
 import '../auth/auth_controller.dart';
+import '../home/home_providers.dart' show approvalsBoardProvider;
 import 'office_common.dart';
 
 class ChangesScreen extends ConsumerStatefulWidget {
@@ -417,6 +418,7 @@ class ChangeScreen extends ConsumerWidget {
     if (!done || !context.mounted) return;
     forgetLists(ref);
     ref.invalidate(changeProvider);
+    ref.invalidate(approvalsBoardProvider); // an answer may wait again
     showMessage(context, 'Reverted. It is a new line in the history');
   }
 }

@@ -145,6 +145,16 @@ class StudentRequest {
     whyNot: j['why_not'] as String?,
   );
 
+  /// Still with the admin: the founder and management only see that it came, not the reason or a file.
+  factory StudentRequest.coming(Map<String, dynamic> j) => StudentRequest.fromJson({
+    ...j,
+    'status': 'waiting',
+    'reason': '',
+    'whole_days': true,
+    'classes': const <Object>[],
+    'sent_late': false,
+  });
+
   bool get waiting => status == 'waiting';
   bool get withOffice => status == 'with_office';
 
@@ -167,6 +177,33 @@ class StudentRequest {
       : firstDay == lastDay
       ? 'The whole day'
       : 'All classes of these days';
+}
+
+/// The card on Home of the founder and of management with this right. The lists are short, the numbers are complete.
+class ApprovalsBoard {
+  const ApprovalsBoard(
+    this.waiting,
+    this.waitingTotal,
+    this.forOthers,
+    this.withAdmin,
+    this.withAdminTotal,
+    this.answered,
+  );
+  final List<StudentRequest> waiting; // what I can answer
+  final int waitingTotal;
+  final int forOthers; // checked too, but somebody else must answer
+  final List<StudentRequest> withAdmin;
+  final int withAdminTotal;
+  final List<StudentRequest> answered; // the last answer first
+
+  factory ApprovalsBoard.fromJson(Map<String, dynamic> j) => ApprovalsBoard(
+    [for (final r in j['waiting'] as List) StudentRequest.fromJson(r as Map<String, dynamic>)],
+    j['waiting_total'] as int,
+    j['for_others'] as int,
+    [for (final r in j['with_admin'] as List) StudentRequest.coming(r as Map<String, dynamic>)],
+    j['with_admin_total'] as int,
+    [for (final r in j['answered'] as List) StudentRequest.fromJson(r as Map<String, dynamic>)],
+  );
 }
 
 class MyRequests {

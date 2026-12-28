@@ -11,10 +11,12 @@ export const twoSteps = (r: RequestOut) => r.kind === 'section_change' || r.kind
 const STATUS: Record<RequestOut['status'], [string, 'warn' | 'good' | 'bad' | 'grey']> = {
   waiting: ['Waiting', 'warn'], with_office: ['With the office', 'warn'], approved: ['Approved', 'good'], refused: ['Refused', 'bad'], taken_back: ['Taken back', 'grey'],
 }
+/** All that is needed to say what somebody asks for. */
+export type AboutWhat = Pick<RequestOut, 'kind' | 'first_day' | 'last_day' | 'from_section' | 'to_section'>
 export const RequestStatus = ({ r }: { r: RequestOut }) => <Tag kind={STATUS[r.status][1]}>{STATUS[r.status][0]}</Tag>
 
 /** "4 Jan 2027", "4 Jan 2027 to 6 Jan 2027", or "BIT-N to BIT-M" */
-export function aboutOf(r: RequestOut, date: (d: string) => string = fullDate): string {
+export function aboutOf(r: AboutWhat, date: (d: string) => string = fullDate): string {
   if (r.kind === 'section_change') return r.to_section ? `${r.from_section} to ${r.to_section}` : `from ${r.from_section}`
   if (r.kind === 'come_back') return `on ${date(r.first_day)}`
   return r.first_day === r.last_day ? date(r.first_day) : `${date(r.first_day)} to ${date(r.last_day)}`

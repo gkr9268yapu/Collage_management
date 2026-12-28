@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AdminRequestOut, DayOut, MyRequestsOut, RequestOut, SectionMoves, StudentOut } from '../lib/types'
+import type { AdminRequestOut, ApprovalsBoardOut, DayOut, MyRequestsOut, RequestOut, SectionMoves, StudentOut } from '../lib/types'
 import { base, CLASS, fail, open, person, serve, SESSION } from './server'
 
 const find = (role: string, name: string | RegExp) => screen.findByRole(role, { name }, { timeout: 5000 })
@@ -160,6 +160,40 @@ describe('Checking and answering', () => {
     expect(await screen.findByText(/You checked this request yourself/, {}, { timeout: 5000 })).toBeVisible()
     expect(screen.getByText('1 study break, 20 days in all')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Agree' })).toBeNull()
+  })
+})
+
+describe('The dashboard on Home', () => {
+  const board = (more: Partial<ApprovalsBoardOut> = {}): ApprovalsBoardOut => ({ waiting: [], waiting_total: 0, for_others: 0, with_admin: [], with_admin_total: 0, answered: [], ...more })
+  const coming = { id: 13, kind: 'study_break' as const, student: { ...waiting().student, full_name: 'Bikash Thapa' }, sent_at: '2026-12-28T04:00:00', first_day: '2027-01-04', last_day: '2027-06-01', from_section: null, to_section: null }
+  const founder = person('staff', { levels: ['founder'], rights: ['decide_section', 'decide_access', 'see_reports'] })
+
+  it('shows what waits for the founder, what is with the admin, and the last answers', async () => {
+    const done = change({ id: 11, status: 'approved', checked_by: 'Sita', checked_at: '2026-12-27T05:00:00', answered_by: 'Hari', answered_at: '2026-12-28T05:00:00', student: { ...waiting().student, full_name: 'Chandra Rai' } })
+    serve({ ...base(founder), 'GET /approvals': [], 'GET /approvals/board': board({ waiting: [change({ status: 'with_office', checked_by: 'Sita', checked_at: '2026-12-28T05:00:00' })], waiting_total: 7, for_others: 1, with_admin: [coming], with_admin_total: 1, answered: [done] }) })
+    open('/')
+    expect(await find('heading', 'Waiting for your approval 7')).toBeVisible()
+    expect(screen.getByText('BIT-N to BIT-M', { selector: 'tr:has(.btn) small' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Answer' })).toHaveAttribute('href', '/approvals?open=12')
+    expect(screen.getByRole('link', { name: 'See all 7' })).toHaveAttribute('href', '/approvals')
+    expect(screen.getByText(/1 more request waits for somebody else/)).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'New, still with the admin 1' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Bikash Thapa' })).toBeNull() // only the admin opens it now
+    expect(screen.getByRole('link', { name: 'Chandra Rai' })).toHaveAttribute('href', '/approvals?show=answered&open=11')
+    expect(screen.getByRole('link', { name: 'Open Reports' })).toBeVisible()
+  })
+  it('says when nothing waits, and a founder who is also an admin opens the new ones', async () => {
+    serve({ ...base(person('admin', { levels: ['founder', 'admin'], rights: ['decide_section', 'decide_access'] })), 'GET /approvals': [], 'GET /admin/requests': [], 'GET /approvals/board': board({ with_admin: [coming], with_admin_total: 1 }) })
+    open('/')
+    expect(await screen.findByText('Nothing waits for your approval now.', {}, { timeout: 5000 })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Bikash Thapa' })).toHaveAttribute('href', '/requests?open=13')
+    expect(await find('heading', 'Attendance today')).toBeVisible()
+  })
+  it('is not asked for people who do not answer requests', async () => {
+    const sent = serve(base(person('admin')))
+    open('/')
+    expect(await find('heading', 'Attendance today')).toBeVisible()
+    expect(sent.some((s) => s.path === '/approvals/board')).toBe(false)
   })
 })
 

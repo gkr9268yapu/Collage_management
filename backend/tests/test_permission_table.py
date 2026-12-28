@@ -155,6 +155,7 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("PUT", "/absent/{student_id}/call"): ("calls", None),
     ("DELETE", "/absent/{student_id}/call"): ("calls", None),
     ("GET", "/approvals"): ("approvals", None),
+    ("GET", "/approvals/board"): ("approvals", None),
     ("GET", "/approvals/{request_id}"): ("approvals", None),
     ("GET", "/approvals/{request_id}/section-moves"): ("approvals", None),
     ("POST", "/approvals/{request_id}/decision"): ("approvals", None),

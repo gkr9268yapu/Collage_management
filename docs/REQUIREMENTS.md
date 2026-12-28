@@ -31,6 +31,8 @@ A mobile app for a college with three separate roles: Student, Teacher and Admin
 
 **Reports (Stage 13 part 1, added 2026-12-29):** a page with numbers only, without names, for the founder, management with this right, the admin and Level 1: students studying now with women and men, added, dropped out and passed out for the last five sessions, provinces and districts (permanent address), and each program with its sections. A student counts as added in the first session in which they are in a class. Province and district of a student are chosen from the list of Nepal; for another country they are typed. Website only, with an Excel download.
 
+**Dashboard on Home of the founder (added 2026-12-29):** the founder, and management with the right to decide them, see on Home, in the website and in the app, which section changes and study breaks wait for their approval, which new ones are still with the admin, and the last answers.
+
 Access is enforced on the server, not just hidden in the UI. A teacher must never be able to fetch data for a subject they are not assigned to.
 
 ## Login and session

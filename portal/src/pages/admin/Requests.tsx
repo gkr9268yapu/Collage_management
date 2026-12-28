@@ -31,7 +31,7 @@ function Tools({ r, onClose }: { r: AdminRequestOut; onClose: () => void }) {
   const student = useGet<StudentOut>(back && asking === 'approve' ? `/admin/students/${r.student.id}` : null)
   const sections = useGet<SectionOut[]>(student.data ? `/admin/programs/${student.data.program.id}/sections` : null)
   const decide = useSave<{ approve: boolean; answer: string | boolean | null; section_id?: number }, AdminRequestOut>((v) => api(`/admin/requests/${r.id}/decision`, { json: v }), {
-    again: ['/admin', '/students', '/offerings', '/changes'], quiet: true, done: (x) => `${x.status === 'approved' ? 'Approved' : 'Refused'}. ${x.student.full_name} gets a notification`,
+    again: ['/admin', '/approvals', '/students', '/offerings', '/changes'], quiet: true, done: (x) => `${x.status === 'approved' ? 'Approved' : 'Refused'}. ${x.student.full_name} gets a notification`,
   })
   const expected = back ? 'on_break' : 'studying'
   const message: FieldSpec = { name: 'answer', label: 'Message to the student (if you want)', type: 'area', maxLength: 500 }

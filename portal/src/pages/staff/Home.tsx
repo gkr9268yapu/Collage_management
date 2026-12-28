@@ -6,6 +6,7 @@ import { useMe } from '../../lib/session'
 import { useSessions, weekOf } from '../../lib/sessions'
 import type { AssignmentOut, ChatOut, HomeOut, OfferingOut } from '../../lib/types'
 import { Bar, Empty, LinkButton, Load, PageHead, Tag } from '../../ui/kit'
+import { RequestBoard } from '../admin/Board'
 import { useQueries } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { keyOf } from '../../lib/data'
@@ -20,6 +21,7 @@ export function HomePage() {
   return (
     <>
       <PageHead title={longDay(isoDay(new Date()))} sub={current ? (week ? `Week ${week} of ${current.weeks}, ${current.name}` : current.name) : 'No current session'} />
+      {answersRequests(me) && <RequestBoard />}
       <Load q={home}>
         {(h) => (
           <div className="split home">
@@ -70,6 +72,7 @@ export function OfficeHomePage() {
   return (
     <>
       <PageHead title={longDay(isoDay(new Date()))} sub={`Welcome, ${me.full_name}`} />
+      {answersRequests(me) && <RequestBoard />}
       {makesCalls(me) && (
         <section className="block">
           <h2>Absent today</h2>
@@ -82,13 +85,6 @@ export function OfficeHomePage() {
           <h2>Reports</h2>
           <p>How many students study here, how many came and left, and where they come from. Only numbers.</p>
           <p className="office-link"><LinkButton kind="main" icon="pie" to="/reports">Open Reports</LinkButton></p>
-        </section>
-      )}
-      {answersRequests(me) && (
-        <section className="block">
-          <h2>Approvals</h2>
-          <p>Students ask for a section change or a study break. An admin checks it, and you agree or refuse.</p>
-          <p className="office-link"><LinkButton kind="main" icon="approve" to="/approvals">Open Approvals</LinkButton></p>
         </section>
       )}
       {givesAccess(me) ? (

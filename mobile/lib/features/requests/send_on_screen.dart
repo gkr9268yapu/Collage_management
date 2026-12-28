@@ -11,6 +11,7 @@ import '../../data/models.dart' show Role;
 import '../../data/request_models.dart';
 import '../admin/admin_common.dart';
 import '../office/office_common.dart' show NoteBox;
+import '../home/home_providers.dart' show approvalsBoardProvider;
 import 'my_requests_screens.dart' show requestRepositoryProvider;
 import 'request_widgets.dart';
 
@@ -88,6 +89,7 @@ class _SendOnScreenState extends ConsumerState<SendOnScreen> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (done != true) return;
+    ref.invalidate(approvalsBoardProvider);
     showMessage(context, 'Sent on. The founder or management answers');
     Navigator.pop(context, true);
   }

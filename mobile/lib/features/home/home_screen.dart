@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../auth/auth_controller.dart';
 import '../notifications/notification_providers.dart';
 import '../profile/person_avatar.dart';
+import 'approvals_card.dart';
 import 'home_menu.dart';
 import 'home_providers.dart';
 import 'tiles.dart';
@@ -40,6 +41,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.invalidate(homeCardProvider);
+      ref.invalidate(approvalsBoardProvider);
       ref.invalidate(unreadCountProvider);
     }
   }
@@ -72,8 +74,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
             child: RefreshIndicator(
               onRefresh: () async {
                 ref.invalidate(homeCardProvider);
+                ref.invalidate(approvalsBoardProvider);
                 try {
-                  await ref.read(homeCardProvider.future);
+                  if (role != Role.staff) await ref.read(homeCardProvider.future);
+                  if (auth.user.answersRequests) await ref.read(approvalsBoardProvider.future);
                 } catch (_) {
                   // the card itself shows the problem, with "Try again"
                 }
@@ -83,6 +87,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                 children: [
                   if (!auth.offline && role != Role.staff) ...[UpcomingCard(role: role), const SizedBox(height: 18)],
+                  if (!auth.offline && auth.user.answersRequests) ...[
+                    const ApprovalsCard(),
+                    const SizedBox(height: 18),
+                  ],
                   if (squares.isNotEmpty)
                     GridView.count(
                       key: const Key('tile_grid'),

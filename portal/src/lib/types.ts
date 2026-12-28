@@ -119,6 +119,14 @@ export interface AppStepOut {
   minutes: number
   device_key: string
 }
+export interface ApprovalsBoardOut {
+  waiting: AdminRequestOut[]
+  waiting_total: number
+  for_others: number
+  with_admin: ComingRequest[]
+  with_admin_total: number
+  answered: AdminRequestOut[]
+}
 export interface AskForIn {
   advice?: string | null
   section_id?: number | null
@@ -264,6 +272,16 @@ export interface CollegeOut {
 export interface ComeBackIn {
   back_on: string
   reason: string
+}
+export interface ComingRequest {
+  id: number
+  kind: 'leave' | 'section_change' | 'study_break' | 'come_back'
+  student: RequestStudent
+  sent_at: string
+  first_day: string
+  last_day: string
+  from_section: string | null
+  to_section: string | null
 }
 export interface ComponentIn {
   id?: number | null

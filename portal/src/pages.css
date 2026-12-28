@@ -587,6 +587,10 @@ i.unknown { background: repeating-linear-gradient(135deg, var(--none) 0 2px, var
 .programs td:first-child small { padding-left: 18px; }
 .programs .sub td { padding-top: 7px; padding-bottom: 7px; background: var(--soft); }
 .programs .sub td:first-child { padding-left: 34px; }
+.request-board h2 .tag { margin-left: 6px; vertical-align: 2px; }
+.request-board .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+@media (max-width: 560px) { .request-board .avatar { display: none; } .request-board .table td { padding-inline: 6px; } }
+@media (max-width: 1100px) { .request-board .pair { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1240px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
   .places { grid-template-columns: minmax(0, 1fr); }
