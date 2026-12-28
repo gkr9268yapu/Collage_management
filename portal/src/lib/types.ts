@@ -354,6 +354,9 @@ export interface DetailField {
   kind: 'text' | 'phone' | 'email' | 'date' | 'year' | 'choice'
   max: number
   options: string[]
+  country: string | null
+  within: string | null
+  districts: Record<string, string[]>
   value: string | null
 }
 export interface DetailGroup {
@@ -792,6 +795,10 @@ export interface PhoneOut {
   who: string
   phone: string
 }
+export interface PlaceCount {
+  name: string
+  count: number
+}
 export interface PollIn {
   question: string
   options: string[]
@@ -819,10 +826,21 @@ export interface ProgramBrief {
   code: string
   name: string
 }
+export interface ProgramCounts {
+  id: number
+  code: string
+  name: string
+  sections: SectionCounts[]
+}
 export interface ProgramIn {
   code: string
   name: string
   total_credits?: number | string | null
+}
+export interface ProgramName {
+  id: number
+  code: string
+  name: string
 }
 export interface ProgramOut {
   id: number
@@ -836,6 +854,12 @@ export interface ProgramUpdate {
   name?: string | null
   total_credits?: number | string | null
   is_active?: boolean | null
+}
+export interface Province {
+  name: string
+  count: number
+  kind: string
+  places: PlaceCount[]
 }
 export interface ReadIn {
   last_message_id: number
@@ -853,6 +877,16 @@ export interface ReplyOut {
   body: string
   created_at: string
   removed: boolean
+}
+export interface ReportOut {
+  sessions: SessionName[]
+  programs: ProgramName[]
+  session_id: number | null
+  program_id: number | null
+  studying: Studying
+  by_session: SessionCounts[]
+  provinces: Province[]
+  by_program: ProgramCounts[]
 }
 export interface RequestClass {
   offering_id: number
@@ -994,6 +1028,13 @@ export interface SectionChangeIn {
   section_id?: number | null
   reason: string
 }
+export interface SectionCounts {
+  name: string | null
+  studying: number
+  added: number
+  dropped_out: number
+  passed_out: number
+}
 export interface SectionIn {
   program_id: number
   name: string
@@ -1033,6 +1074,13 @@ export interface SendOnIn {
   takes_effect?: 'next_session' | 'now' | null
   marks_rule?: 'by_week' | 'attendance_only' | null
 }
+export interface SessionCounts {
+  id: number
+  name: string
+  added: number
+  dropped_out: number
+  passed_out: number
+}
 export interface SessionImportResult {
   created: SessionImportRow[]
   preview: boolean
@@ -1046,6 +1094,11 @@ export interface SessionImportRow {
   class_weekdays: number[]
   holidays: HolidayOut[]
   class_days: number
+}
+export interface SessionName {
+  id: number
+  name: string
+  running: boolean
 }
 export interface SettingOut {
   key: string
@@ -1252,6 +1305,15 @@ export interface StudyBreakIn {
   first_day: string
   back_on: string
   reason: string
+}
+export interface Studying {
+  total: number
+  women: number
+  men: number
+  other: number
+  unknown: number
+  on_break: number
+  no_class: number
 }
 export interface SubjectBrief {
   id: number

@@ -18,6 +18,7 @@ export interface FieldSpec {
   half?: boolean // two of these share a row
   disabled?: boolean
   show?: (v: Values) => boolean
+  clears?: string // changing this one empties that one
 }
 /** Fields under a title that opens and closes, for a long form. */
 export interface FieldGroup {
@@ -32,15 +33,17 @@ interface Props {
   onSave: (v: Values) => Promise<unknown>
   onClose: () => void
   before?: ReactNode // above the fields
-  groups?: FieldGroup[] // below the fields
+  groups?: FieldGroup[] | ((v: Values) => FieldGroup[]) // below the fields
 }
 
 /** A window with a form. It closes when saving worked, and shows the server's reason when it didn't. */
-export function FormDialog({ title, fields, save = 'Save', intro, onSave, onClose, before, groups = [] }: Props) {
+export function FormDialog({ title, fields, save = 'Save', intro, onSave, onClose, before, groups: below = [] }: Props) {
   const list = (v: Values) => (typeof fields === 'function' ? fields(v) : fields)
+  const parts = (v: Values) => (typeof below === 'function' ? below(v) : below)
   const [values, setValues] = useState<Values>(() =>
-    Object.fromEntries([...list({}), ...groups.flatMap((g) => g.fields)].map((f) => [f.name, f.type === 'check' ? !!f.value : String(f.value ?? '')])),
+    Object.fromEntries([...list({}), ...parts({}).flatMap((g) => g.fields)].map((f) => [f.name, f.type === 'check' ? !!f.value : String(f.value ?? '')])),
   )
+  const groups = parts(values)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
   const set = (name: string, v: string | boolean) => setValues((old) => ({ ...old, [name]: v }))
@@ -69,7 +72,7 @@ export function FormDialog({ title, fields, save = 'Save', intro, onSave, onClos
             {f.type === 'check' ? (
               <Check label={f.label} checked={!!values[f.name]} onChange={(e) => set(f.name, e.target.checked)} />
             ) : f.type === 'select' ? (
-              <Select {...common} onChange={(e) => set(f.name, e.target.value)}>
+              <Select {...common} onChange={(e) => { set(f.name, e.target.value); if (f.clears) set(f.clears, '') }}>
                 {f.options!.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
               </Select>
             ) : f.type === 'area' ? (

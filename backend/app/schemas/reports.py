@@ -1,0 +1,73 @@
+"""The page Reports (Stage 13). Only counts: nothing here may ever carry a name, an ID or a mark."""
+from app.schemas.common import OutModel
+
+
+class SessionName(OutModel):
+    id: int
+    name: str
+    running: bool
+
+
+class Studying(OutModel):
+    """Today, whatever session is chosen."""
+
+    total: int
+    women: int
+    men: int
+    other: int
+    unknown: int  # the gender is not filled in
+    on_break: int  # not in the total
+    no_class: int  # in the total, but not in a class until now, so not "added" in any session
+
+
+class SessionCounts(OutModel):
+    id: int
+    name: str
+    added: int
+    dropped_out: int
+    passed_out: int
+
+
+class PlaceCount(OutModel):
+    name: str
+    count: int
+
+
+class Province(PlaceCount):
+    kind: str  # nepal / abroad (its places are countries) / unknown (not filled in)
+    places: list[PlaceCount]  # the districts, the largest first
+
+
+class SectionCounts(OutModel):
+    name: str | None  # None = no section yet
+    studying: int
+    added: int
+    dropped_out: int
+    passed_out: int
+
+
+class ProgramCounts(OutModel):
+    id: int
+    code: str
+    name: str
+    sections: list[SectionCounts]
+
+
+class ReportOut(OutModel):
+    sessions: list[SessionName]  # to choose from, the newest first
+    programs: list["ProgramName"]
+    session_id: int | None  # the chosen one; None = the college has no session yet
+    program_id: int | None  # None = all programs
+    studying: Studying
+    by_session: list[SessionCounts]  # up to five, the chosen one is the last
+    provinces: list[Province]
+    by_program: list[ProgramCounts]
+
+
+class ProgramName(OutModel):
+    id: int
+    code: str
+    name: str
+
+
+ReportOut.model_rebuild()

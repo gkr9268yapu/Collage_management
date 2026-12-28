@@ -9,6 +9,8 @@ present address. They keep their names, so the older app and the change history 
 """
 from dataclasses import dataclass
 
+from app.core.nepal import PROVINCES
+
 IN_USERS = ("phone", "email")
 
 # what a student is now (student_profiles.study_status), see app/services/student_status.py
@@ -43,8 +45,8 @@ def _place(prefix: str, first: str, *, district: bool = True, bare: bool = False
         Detail(first, "Address line 1", 255),
         Detail(f"{prefix}_line2", "Address line 2", 150, also=also("address line 2")),
         Detail(f"{prefix}_city", "City", also=also("city")),
-        *((Detail(f"{prefix}_district", "District", also=also("district")),) if district else ()),
         Detail(f"{prefix}_province", "Province", also=(*also("province"), *also("state"))),
+        *((Detail(f"{prefix}_district", "District", also=also("district")),) if district else ()),
         Detail(f"{prefix}_country", "Country", also=also("country")),
         Detail(f"{prefix}_postal_code", "Postal code", 20, also=(*also("postal code"), *also("zip code"))),
     )
@@ -107,7 +109,12 @@ GROUPS: tuple[Group, ...] = (
     )),
 )
 
+PROVINCE_NAMES = tuple(PROVINCES)
 DETAILS: dict[str, Detail] = {f.key: f for g in GROUPS for f in g.fields}
+# The boxes that belong together: province, district, country. In Nepal the first two come from the list (app/core/nepal.py)
+PLACES: tuple[tuple[str, str | None, str], ...] = tuple(
+    (f"{p}_province", f"{p}_district" if f"{p}_district" in DETAILS else None, f"{p}_country")
+    for p in ("address", "permanent", "contact1", "contact2", "enrolled"))
 # the name of a detail when its group is not next to it: "City" -> "Present address: City"
 LONG_LABELS: dict[str, str] = {f.key: f"{g.title}: {f.label}" if g.repeats else f.label for g in GROUPS for f in g.fields}
 # the names an import file may use for a column, besides our own ("national_id")

@@ -29,6 +29,8 @@ A mobile app for a college with three separate roles: Student, Teacher and Admin
 
 **Absent today, for Reception (Stage 12b part 3, added 2026-12-28):** Reception calls students who are absent without an approved leave, once a day, also when all classes are missed. While a leave request waits nobody calls; when it is refused the student comes on the list. Reception sees the name, section, phone numbers and missed classes, no marks. It writes the reason or "No answer" and can correct it on the same day; old texts stay in the history. Reception and the admin can open earlier days. Website only.
 
+**Reports (Stage 13 part 1, added 2026-12-29):** a page with numbers only, without names, for the founder, management with this right, the admin and Level 1: students studying now with women and men, added, dropped out and passed out for the last five sessions, provinces and districts (permanent address), and each program with its sections. A student counts as added in the first session in which they are in a class. Province and district of a student are chosen from the list of Nepal; for another country they are typed. Website only, with an Excel download.
+
 Access is enforced on the server, not just hidden in the UI. A teacher must never be able to fetch data for a subject they are not assigned to.
 
 ## Login and session

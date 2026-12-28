@@ -15,6 +15,7 @@ const ITEMS: Record<Page, Item> = {
   chats: { to: '/chats', icon: 'chat', label: 'Announcements', on: CHAT },
   requests: { to: '/requests', icon: 'mail', label: 'Requests' },
   absent: { to: '/absent', icon: 'phone', label: 'Absent today' },
+  reports: { to: '/reports', icon: 'pie', label: 'Reports' },
   approvals: { to: '/approvals', icon: 'approve', label: 'Approvals' },
   access: { to: '/access', icon: 'key', label: 'People and access' },
   changes: { to: '/changes', icon: 'history', label: 'Change history' },

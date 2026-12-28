@@ -1033,6 +1033,33 @@ React + TypeScript, built with Vite).
 - **Migration 0028.**
 - **Tests:** `backend/tests/test_absent.py`, `portal/src/test/absent.test.tsx`.
 
+## 8zp. Reports, and the lists of provinces and districts (Stage 13, part 1)
+
+The page Reports (website only) shows how many students study, came and left, and where they come from.
+
+- **Who:** the founder, management with the tick `see_reports`, the admin, and Level 1 (`numbers`). `require_reports` checks it on the server.
+- **Only counts:** `GET /reports` sends numbers, names of programs, sections, sessions and places. It never sends a name, an ID or a mark
+  of a student, so Level 1 can't find one behind the page either.
+- **Studying now** is today's status, whatever session is chosen. "Other" and "Not filled in" are shown, so the numbers add up. A study
+  break is a separate number.
+- **Added** counts in the first session in which the student is in a class. A planned session does not count. Who has no class yet is
+  studying, but not added anywhere; the page says how many.
+- **Dropped out, passed out** count in the session of the day the admin wrote. A day between two sessions belongs to the one before.
+  Somebody who came back still counts there. A mistake that was reverted is gone, because its row is gone.
+- **Program and section** are the ones the student has today, also for older sessions.
+- **Where from:** the permanent address of who studies now: province, then district. Another country shows its countries.
+- **Download Excel** is made in the browser from the same numbers (`lib/xlsx.ts`, now with more than one sheet).
+
+**Provinces and districts** (`app/core/nepal.py`): 7 provinces, 77 districts. In the form a district is chosen after its province, in the
+website and in the app. The server checks every address that is changed: the names must be in the list and fit together, and a district
+alone gives its province. An empty country means Nepal; with another country both are typed. The import follows the same rules, accepts big
+and small letters and a few other spellings (Kavre, "Province 3"), and says "Did you mean Kathmandu?" for a typing mistake. "Rukum" and
+"Nawalparasi" alone are refused, because there are two of each.
+
+- **No migration.** Names that were typed before stay as they are until that address is changed.
+- **Tests:** `backend/tests/test_reports.py`, `backend/tests/test_student_details.py`, `portal/src/test/reports.test.tsx`,
+  `mobile/test/detail_boxes_test.dart`.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

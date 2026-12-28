@@ -19,6 +19,11 @@ class DetailBoxesState extends State<DetailBoxes> {
   };
   late final _open = {for (final g in widget.groups) g.key: ExpansibleController()};
 
+  late final _countries = {
+    for (final g in widget.groups)
+      for (final f in g.fields) ?f.country,
+  };
+
   @override
   void dispose() {
     for (final c in _text.values) {
@@ -69,7 +74,39 @@ class DetailBoxesState extends State<DetailBoxes> {
     if (day != null) setState(() => _text[f.key]!.text = day.toIso8601String().substring(0, 10));
   }
 
+  static final _nepal = RegExp(r'^(nepal|np)?$', caseSensitive: false);
+
+  /// A province or a district in Nepal: chosen from the list, a district only after its province. Null = typed.
+  Widget? _place(DetailField f) {
+    if (f.country == null || !_nepal.hasMatch(_text[f.country]?.text.trim() ?? '')) return null;
+    final province = f.within == null ? null : _text[f.within]?.text.trim() ?? '';
+    final names = province == null ? f.options : f.districts[province] ?? const <String>[];
+    final now = _now(f);
+    return KeyedSubtree(
+      key: Key('f_${f.key}'),
+      child: DropdownButtonFormField<String>(
+        key: ValueKey('$province $now'), // a new province: start again
+        isExpanded: true,
+        initialValue: now,
+        decoration: InputDecoration(labelText: f.label),
+        items: [
+          DropdownMenuItem(value: '', child: Text(province == '' ? 'Choose the province first' : 'Not known')),
+          for (final o in names) DropdownMenuItem(value: o, child: Text(o)),
+          if (now.isNotEmpty && !names.contains(now))
+            DropdownMenuItem(value: now, child: Text('$now (not in the list)')),
+        ],
+        onChanged: (v) => setState(() {
+          _text[f.key]!.text = v ?? '';
+          for (final d in widget.groups.expand((g) => g.fields)) {
+            if (d.within == f.key) _text[d.key]!.text = ''; // its district is in the old province
+          }
+        }),
+      ),
+    );
+  }
+
   Widget _box(DetailField f) {
+    if (_place(f) case final box?) return box;
     if (f.kind == 'choice') {
       return DropdownButtonFormField<String>(
         key: Key('f_${f.key}'),
@@ -97,6 +134,7 @@ class DetailBoxesState extends State<DetailBoxes> {
       decoration: InputDecoration(
         labelText: f.label,
         hintText: f.kind == 'date' ? 'YYYY-MM-DD' : null,
+        helperText: _countries.contains(f.key) ? 'Empty means Nepal' : null,
         suffixIcon: f.kind != 'date'
             ? null
             : IconButton(

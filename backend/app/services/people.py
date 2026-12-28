@@ -253,8 +253,8 @@ def create_teacher(db: Session, data: TeacherCreate) -> tuple[User, str]:
     return user, temp
 
 
-def _checked_details(raw: dict) -> dict:
-    values, wrong = student_details.clean(raw)
+def _checked_details(raw: dict, known: StudentProfile | None = None) -> dict:
+    values, wrong = student_details.clean(raw, known)
     if wrong:
         raise _http(status.HTTP_422_UNPROCESSABLE_CONTENT, "; ".join(wrong))
     return values
@@ -320,7 +320,7 @@ def update_student(db: Session, user: User, changes: dict) -> User:
         raise _http(status.HTTP_409_CONFLICT, "The section can be changed only with a request that the founder or management "
                     "agrees to. Ask for it on the page Requests")
     check_section_in_program(db, section_id, program_id)
-    details = _checked_details(changes.pop("details", None) or {})
+    details = _checked_details(changes.pop("details", None) or {}, profile)
     typed_name = changes["full_name"] if changes.get("full_name") not in (None, user.full_name) else None
     student_details.put(user, details)
     if typed_name is None:

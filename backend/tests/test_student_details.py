@@ -7,7 +7,8 @@ import pytest
 from sqlalchemy import select
 
 from app.core.college import IMPORT_FIELDS
-from app.core.student_fields import DETAILS, GROUPS, IN_USERS, LONG_LABELS
+from app.core.nepal import PROVINCE_OF, PROVINCES, find
+from app.core.student_fields import DETAILS, GROUPS, IN_USERS, LONG_LABELS, PLACES
 from app.models import StudentProfile, User
 from app.services.table_import import norm
 from tests.conftest import auth
@@ -232,3 +233,59 @@ def test_the_list_fits_the_database():
         if d.kind not in ("date", "year"):
             assert column.type.length >= d.max, key
     assert len(DETAILS) == sum(len(g.fields) for g in GROUPS)  # no key twice
+
+
+# ---------- provinces and districts of Nepal (Stage 13) ----------
+def test_the_list_of_nepal():
+    assert len(PROVINCES) == 7 and len(PROVINCE_OF) == 77 == sum(len(d) for d in PROVINCES.values())
+    assert [find("province", x) for x in ("KOSHI", "Province No. 3", "Gandaki Pradesh", "province 7")] == ["Koshi", "Bagmati", "Gandaki", "Sudurpashchim"]
+    assert [find("district", x) for x in ("kaski", "Kavre", "Morang District", "rukum west")] == ["Kaski", "Kavrepalanchok", "Morang", "Rukum West"]
+
+
+@pytest.mark.parametrize("details, says", [
+    ({"address_district": "Ktm"}, "Present address: District “Ktm” is not a district of Nepal"),
+    ({"permanent_district": "Kathmndu"}, "Did you mean Kathmandu?"),
+    ({"permanent_district": "Rukum"}, "is not a district of Nepal"),  # there are two, so nobody guesses
+    ({"contact1_province": "Bihar"}, "Emergency contact 1: Province “Bihar” is not a province of Nepal"),
+    ({"address_province": "Bagmati", "address_district": "Morang"}, "Present address: District Morang is in Koshi, not in Bagmati"),
+    ({"address_province": "x", "address_district": "Morang", "address_country": "Nepal"}, "Province “x”"),
+])
+def test_a_place_that_is_not_in_the_list_is_refused(client, admin_headers, url, details, says):
+    r = put(client, url, admin_headers, **details)
+    assert r.status_code == 422 and says in r.json()["detail"], r.text
+
+
+def test_province_and_district_fit_together(client, admin_headers, url):
+    v = values(put(client, url, admin_headers, permanent_district="morang").json()["details"])
+    assert (v["permanent_province"], v["permanent_district"]) == ("Koshi", "Morang")  # the district gives the province
+    r = put(client, url, admin_headers, permanent_province="Bagmati")  # looks at what is saved
+    assert "Morang is in Koshi" in r.json()["detail"]
+    v = values(put(client, url, admin_headers, permanent_province="Bagmati", permanent_district=None).json()["details"])
+    assert (v["permanent_province"], v["permanent_district"]) == ("Bagmati", None)
+    # another country: typed freely; back to Nepal: the list again
+    v = values(put(client, url, admin_headers, permanent_country="India", permanent_province="Bihar", permanent_district="Patna").json()["details"])
+    assert (v["permanent_province"], v["permanent_district"]) == ("Bihar", "Patna")
+    assert put(client, url, admin_headers, permanent_country=None).status_code == 422
+    assert put(client, url, admin_headers, address_city="Butwal").status_code == 200  # another address is not looked at
+
+
+def test_the_form_gets_the_lists(client, admin_headers):
+    fields = {f["key"]: f for g in client.get(f"{API}/admin/student-details", headers=admin_headers).json() for f in g["fields"]}
+    assert fields["address_province"]["options"] == list(PROVINCES) and fields["address_province"]["country"] == "address_country"
+    d = fields["permanent_district"]
+    assert (d["within"], d["country"], d["districts"]["Gandaki"][0]) == ("permanent_province", "permanent_country", "Baglung")
+    assert fields["address_city"]["country"] is None and fields["address_city"]["districts"] == {}
+    assert all(k in DETAILS for places in PLACES for k in places if k)
+
+
+def test_import_with_places(client, admin_headers, db):
+    def send(*rows):
+        text = "student_no,full_name,program_code,Permanent address: District,Permanent address: Country\n" + "\n".join(rows)
+        return client.post(f"{API}/admin/students/import", headers=admin_headers, files={"file": ("s.csv", text.encode(), "text/csv")})
+    r = send("P1,One Rai,BIT,KASKI,", "P2,Two Rai,BIT,Ktm,")
+    assert r.status_code == 422 and "Ktm" in r.text and "3" in r.text  # the row in the file
+    assert db.scalar(select(StudentProfile).where(StudentProfile.student_no == "P1")) is None
+    assert send("P1,One Rai,BIT,KASKI,", "P2,Two Rai,BIT,Patna,India").status_code in (200, 201)
+    db.rollback()
+    saved = {p.student_no: (p.permanent_province, p.permanent_district) for p in db.scalars(select(StudentProfile).where(StudentProfile.student_no.in_(("P1", "P2"))))}
+    assert saved == {"P1": ("Gandaki", "Kaski"), "P2": (None, "Patna")}

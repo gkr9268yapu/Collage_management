@@ -10,13 +10,19 @@ class DetailField {
     this.max = 255,
     this.options = const [],
     this.value,
+    this.country,
+    this.within,
+    this.districts = const {},
   });
   final String key;
   final String label;
   final String kind; // text, phone, email, date, year, choice
   final int max; // letters
-  final List<String> options; // of a choice
+  final List<String> options; // of a choice, or the provinces of Nepal
   final String? value; // a date is yyyy-mm-dd; null = nothing known
+  final String? country; // province and district: the box with the country. Empty or Nepal = choose from the list
+  final String? within; // district: the box with the province
+  final Map<String, List<String>> districts; // district: the names in each province
 
   factory DetailField.fromJson(Map<String, dynamic> j) => DetailField(
     key: j['key'] as String,
@@ -25,6 +31,11 @@ class DetailField {
     max: j['max'] as int,
     options: [for (final o in j['options'] as List) o as String],
     value: j['value'] as String?,
+    country: j['country'] as String?,
+    within: j['within'] as String?,
+    districts: {
+      for (final e in (j['districts'] as Map? ?? const {}).entries) e.key as String: (e.value as List).cast<String>(),
+    },
   );
 }
 

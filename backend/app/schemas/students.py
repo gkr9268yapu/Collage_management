@@ -18,7 +18,10 @@ class DetailField(OutModel):
     column: str  # its name in an import file, clear without the group: "Permanent address: City"
     kind: Literal["text", "phone", "email", "date", "year", "choice"]
     max: int  # letters
-    options: list[str]  # of a choice
+    options: list[str]  # of a choice, or the provinces of Nepal
+    country: str | None = None  # province and district: the box with the country. Empty or Nepal = choose from the list
+    within: str | None = None  # district: the box with the province
+    districts: dict[str, list[str]] = {}  # district: the names in each province
     value: str | None  # a date is 2006-05-14; None = nothing known
 
 

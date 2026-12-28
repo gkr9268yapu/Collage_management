@@ -7,6 +7,8 @@ export const isTeacher = (me: MeOut) => me.role === 'teacher'
 export const givesAccess = (me: MeOut) => me.rights.includes('decide_access')
 /** The page Approvals: section changes and study breaks. The founder, or management with this tick. */
 export const answersRequests = (me: MeOut) => me.rights.includes('decide_section')
+/** The page Reports (only numbers): the founder, management with this tick, the admin and Level 1. */
+export const seesReports = (me: MeOut) => me.rights.includes('see_reports') || isAdmin(me) || me.levels.includes('numbers')
 /** The page Absent today: Reception and the admin. */
 export const makesCalls = (me: MeOut) => isAdmin(me) || me.levels.includes('reception')
 /** The page Change history: each of these levels sees its own changes, the founder all. A teacher finds the
@@ -37,7 +39,7 @@ export function roleName(me: MeOut): string {
 }
 
 type Shape = Pick<MeOut, 'role' | 'levels' | 'rights'>
-export type Page = 'home' | 'students' | 'teachers' | 'courses' | 'attendance' | 'work' | 'grades' | 'chats' | 'requests' | 'absent' | 'approvals' | 'access' | 'changes'
+export type Page = 'home' | 'students' | 'teachers' | 'courses' | 'attendance' | 'work' | 'grades' | 'chats' | 'requests' | 'absent' | 'reports' | 'approvals' | 'access' | 'changes'
 /** The pages in the side menu. More come with the next stages; a page that isn't built is not promised here. */
 export function pagesOf({ role, levels, rights }: Shape): Page[] {
   const classes: Page[] = levels.includes('admin') ? ['students', 'teachers', 'courses', 'attendance', 'work', 'grades', 'chats', 'requests']
@@ -45,5 +47,6 @@ export function pagesOf({ role, levels, rights }: Shape): Page[] {
   const may = (right: string) => levels.includes('founder') || (levels.includes('management') && rights.includes(right))
   const access = may('decide_access'), answers = may('decide_section')
   const calls = levels.includes('admin') || levels.includes('reception')
-  return ['home', ...classes, ...(calls ? ['absent' as Page] : []), ...(answers ? ['approvals' as Page] : []), ...(access ? ['access' as Page] : []), ...(access || answers || levels.includes('admin') ? ['changes' as Page] : [])]
+  const reports = may('see_reports') || levels.includes('admin') || levels.includes('numbers')
+  return ['home', ...classes, ...(calls ? ['absent' as Page] : []), ...(reports ? ['reports' as Page] : []), ...(answers ? ['approvals' as Page] : []), ...(access ? ['access' as Page] : []), ...(access || answers || levels.includes('admin') ? ['changes' as Page] : [])]
 }

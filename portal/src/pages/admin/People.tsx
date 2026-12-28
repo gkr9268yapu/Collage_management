@@ -226,9 +226,17 @@ interface FormProps { kind: Kind; person: PersonOut | null; programs: ProgramOut
 
 /** A detail of a student as a box of the form. */
 const TYPES = { text: 'text', phone: 'tel', email: 'email', date: 'date', year: 'number', choice: 'select' } as const
-const box = (f: DetailField): FieldSpec => ({
+/** Nepal, or empty: then province and district come from the list. */
+const inNepal = (country: unknown) => /^\s*(nepal|np)?\s*$/i.test(String(country ?? ''))
+const choose = (names: string[], now: unknown, none: string): FieldSpec['options'] =>
+  [['', none], ...names.map((o): [string, string] => [o, o]), ...(now && !names.includes(String(now)) ? [[String(now), `${now} (not in the list)`] as [string, string]] : [])]
+const box = (f: DetailField, v: Values): FieldSpec => ({
   name: f.key, label: f.label, type: TYPES[f.kind], value: f.value, maxLength: f.max, half: true,
   ...(f.kind === 'year' && { step: 1, min: 1900, max: 2200 }),
+  ...(f.country?.endsWith('_country') && inNepal(v[f.country]) && (f.within
+    ? { type: 'select', options: choose(f.districts[String(v[f.within])] ?? [], v[f.key], v[f.within] ? 'Not known' : 'Choose the province first') }
+    : { type: 'select', options: choose(f.options, v[f.key], 'Not known'), clears: f.key.replace('_province', '_district') })),
+  ...(f.key.endsWith('_country') && f.key !== 'mobile_country' && { hint: 'Empty means Nepal' }),
   ...(f.kind === 'choice' && { options: [['', 'Not known'], ...f.options.map((o) => [o, o] as [string, string])] }),
 })
 
@@ -268,7 +276,7 @@ function PersonBoxes({ kind, person, programs, program, section, details, onClos
   ]
   return (
     <FormDialog title={person ? `Edit ${person.full_name}` : `Add ${ONE[kind]}`} save={person ? 'Save' : 'Add'} fields={fields} onClose={onClose}
-      groups={details.map((g) => ({ title: g.title, fields: g.fields.map(box) }))}
+      groups={(v) => details.map((g) => ({ title: g.title, fields: g.fields.map((f) => box(f, v)) }))}
       onSave={async (v) => { const r = await save.mutateAsync(v); onSaved?.(r) }}
       before={
         <div className="field">
@@ -297,7 +305,7 @@ function ImportPeople({ kind, onClose }: { kind: Kind; onClose: () => void }) {
       columns={student ? 'student_no, full_name, email, phone, program_code, section_name, batch_year' : 'employee_no, full_name, email, phone, program_code, designation'}
       example={student ? '115472, Asha Rai, , , BIT, N, 2026' : 'T001, Sita Sharma, , , BIT, Lecturer'}
       help={<p>One row per {ONE[kind]}, up to 1000 rows. The ID, name and program are needed, the rest can be empty. Names like “Roll No” or “Student Name” work too. If one row is wrong, nobody is added and you see every problem.</p>}
-      more={student && <><p>Every other detail (address, emergency contacts, national ID …) can be a column too.</p><Button small icon="save" disabled={!details.data} onClick={emptyFile}>Empty Excel file with all columns</Button></>}
+      more={student && <><p>Every other detail (address, emergency contacts, national ID …) can be a column too. A province and a district must be names of Nepal, like Bagmati and Kathmandu, unless the country is another one.</p><Button small icon="save" disabled={!details.data} onClick={emptyFile}>Empty Excel file with all columns</Button></>}
       preview={(r) => <><p><b>{many(r.created.length, ONE[kind])} will be added</b></p><People list={r.created} /></>}
       result={(r) => (
         <>

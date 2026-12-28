@@ -368,3 +368,18 @@ def test_only_the_office_changes_the_phone_and_email_of_a_student(client, db, w,
     ok(client.put(f"{ADMIN}/students/{w.student1.id}", headers=admin_headers, json={"phone": "9800000009"}))
     assert client.get(f"{API}/me", headers=s1).json()["phone"] == "9800000009"
     ok(client.put(f"{API}/me/contact", headers=t1, json={"phone": "9800000008"}))
+
+
+def test_reports_count_leaving_a_revert_and_coming_back(client, db, w, admin_headers):
+    def numbers():
+        r = ok(client.get(f"{API}/reports", headers=admin_headers)).json()
+        return r["studying"]["total"], r["by_session"][-1]["added"], r["by_session"][-1]["dropped_out"]
+
+    total, added, dropped = numbers()
+    ok(mark(client, admin_headers, w.student1))
+    assert numbers() == (total - 1, added, dropped + 1)
+    ok(revert(client, admin_headers, last(client, admin_headers)["id"]))
+    assert numbers() == (total, added, dropped)  # a mistake: it never happened
+    ok(mark(client, admin_headers, w.student1))
+    ok(back(client, admin_headers, w.student1, w.sec_n))
+    assert numbers() == (total, added, dropped + 1)  # studies again, and did drop out

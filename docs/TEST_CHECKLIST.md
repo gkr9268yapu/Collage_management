@@ -124,6 +124,16 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Open an earlier day; the next day Reception can't correct the old result, the admin can
 - [ ] Founder: Change history, "Calls of Reception", revert one
 
+## Reports (website: founder, management with the tick, admin, Level 1)
+- [ ] Give somebody Level 1: their menu has only Home, Reports and Settings, and no name of a student is anywhere
+- [ ] Women, men, other and not filled in together are the number of students studying now
+- [ ] Write a student as dropped out: Studying now goes down by 1, Dropped out goes up by 1. Revert it: both are as before
+- [ ] Choose a program and an older session: the numbers and the last bar change
+- [ ] Click a province: its districts. Click a program: its sections. The last line adds everything up
+- [ ] Download Excel: the same numbers, without names
+- [ ] Student form (website and app): choose a province, then only its districts can be chosen. Write India as country: both can be typed
+- [ ] Import a file with a wrong district: nobody is added, and you see the row
+
 ## Files inside the app
 - [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.

@@ -28,7 +28,7 @@ const _about = {
 };
 
 /// These levels can be given already, but their own pages come with the next stages.
-const _later = {'numbers', 'records', 'inquiry', 'admission', 'enrollment', 'hr'};
+const _later = {'records', 'inquiry', 'admission', 'enrollment', 'hr'};
 const _see = {
   'see_reports': 'Reports and charts',
   'see_students': 'Student records',

@@ -9,12 +9,15 @@ from datetime import date
 from pydantic import TypeAdapter, ValidationError
 from pydantic.networks import EmailStr
 
-from app.core.student_fields import DETAILS, GROUPS, IN_USERS, LONG_LABELS, Detail
+from app.core import nepal
+from app.core.student_fields import DETAILS, GROUPS, IN_USERS, LONG_LABELS, PLACES, PROVINCE_NAMES, Detail
 from app.models import StudentProfile, User
 from app.schemas.students import DetailField, DetailGroup
 
 _EMAIL = TypeAdapter(EmailStr)
 _NAME_PARTS = ("first_name", "middle_name", "last_name")
+_COUNTRY_OF = {key: country for *places, country in PLACES for key in places if key}
+_PROVINCE_OF = {district: province for province, district, _ in PLACES if district}
 
 
 def _norm(text: str) -> str:
@@ -50,8 +53,36 @@ def _value(d: Detail, text: str):
     return text
 
 
-def clean(raw: Mapping[str, str | None]) -> tuple[dict, list[str]]:
-    """({key: value to save}, [what is wrong]). Empty text means: nothing known."""
+def _places(out: dict, known: StudentProfile | None) -> list[str]:
+    """In Nepal a province and a district come from the list, and they fit together. A district alone gives the province.
+    Only an address that is being changed is looked at. `known` is what is saved now."""
+    wrong = []
+    for keys in PLACES:
+        province, district, country = keys
+        if not any(k in out for k in keys if k):
+            continue
+        now = {k: out[k] if k in out else getattr(known, k, None) for k in keys if k}
+        if not nepal.is_nepal(now[country]):
+            continue
+        for key, kind in ((province, "province"), (district, "district")):
+            if key and now[key]:
+                try:
+                    now[key] = out[key] = nepal.find(kind, now[key])
+                except ValueError as e:
+                    wrong.append(f"{LONG_LABELS[key]} {e}")
+                    now[key] = None
+        if district and now[district]:
+            right = nepal.PROVINCE_OF[now[district]]
+            if not now[province]:
+                if not any(w.startswith(LONG_LABELS[province]) for w in wrong):
+                    out[province] = right
+            elif now[province] != right:
+                wrong.append(f"{LONG_LABELS[district]} {now[district]} is in {right}, not in {now[province]}")
+    return wrong
+
+
+def clean(raw: Mapping[str, str | None], known: StudentProfile | None = None) -> tuple[dict, list[str]]:
+    """({key: value to save}, [what is wrong]). Empty text means: nothing known. `known`: the student as saved now."""
     out, wrong = {}, []
     for key, text in raw.items():
         if key not in DETAILS:
@@ -62,7 +93,7 @@ def clean(raw: Mapping[str, str | None]) -> tuple[dict, list[str]]:
             out[key] = _value(DETAILS[key], text) if text else None
         except ValueError as e:
             wrong.append(f"{LONG_LABELS[key]} {e}")
-    return out, wrong
+    return out, wrong + _places(out, known)
 
 
 def put(user: User, values: Mapping[str, object]) -> None:
@@ -84,5 +115,7 @@ def groups(user: User | None) -> list[DetailGroup]:
 
     return [DetailGroup(key=g.key, title=g.title, fields=[
         DetailField(key=f.key, label=f.label, column=LONG_LABELS[f.key], kind=f.kind, max=f.max,
-                    options=list(f.options), value=value(f.key))
+                    options=list(PROVINCE_NAMES if f.key.endswith("_province") else f.options), value=value(f.key),
+                    country=_COUNTRY_OF.get(f.key), within=(province := _PROVINCE_OF.get(f.key)),
+                    districts={p: list(ds) for p, ds in nepal.PROVINCES.items()} if province else {})
         for f in g.fields]) for g in GROUPS]

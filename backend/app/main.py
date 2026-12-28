@@ -12,7 +12,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from app.core.config import BACKEND_DIR, get_settings
 from app.portal import add_portal
 from app.routers import (absent, access, admin, announcements, assignments, attendance, auth, changes, college, grades, history, me, offerings, privacy,
-                         photos, requests, resources, search, students, web_auth)
+                         photos, reports, requests, resources, search, students, web_auth)
 
 settings = get_settings()
 if settings.is_production and settings.problems():
@@ -59,6 +59,7 @@ api.include_router(announcements.router)
 api.include_router(resources.router)
 api.include_router(requests.router)
 api.include_router(absent.router)
+api.include_router(reports.router)
 api.include_router(search.router)
 api.include_router(photos.router)
 api.include_router(access.router)
