@@ -170,6 +170,7 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Passwords (Students and Teachers): the Excel has new passwords, the old ones stop working, people with their own password are not listed
 - [ ] A class shows when each student joined and their class days; attendance before "Start session" shows a warning
 - [ ] A new class shows all weeks of its session; a DQ added in week 3 appears for students under Week 3, a draft does not
+- [ ] On a computer at 100% zoom: login and every page look compact, text is easy to read, nothing is cut off; also on a small laptop and a very wide screen
 - [ ] On a phone: the menu opens, tables scroll sideways, nothing is cut off
 
 ## A new college (before handing it over)

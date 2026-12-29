@@ -8,7 +8,7 @@ import {
 import { Link, NavLink } from 'react-router-dom'
 import { blob, type ApiError } from '../lib/api'
 import { STATUS, initials } from '../lib/format'
-import { Icon, type IconName } from './icons'
+import { Icon, rem, type IconName } from './icons'
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ')
 
@@ -148,7 +148,7 @@ export function useBlobUrl(path: string | null) {
 export function Avatar({ person, size = 36 }: { person: { id: number; full_name: string; photo_id?: number | null }; size?: number }) {
   const { url } = useBlobUrl(person.photo_id ? `/users/${person.id}/photo?v=${person.photo_id}` : null)
   return (
-    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.38 }} aria-hidden="true">
+    <span className="avatar" style={{ width: rem(size), height: rem(size), fontSize: `max(11px, ${rem(size * 0.38)})` }} aria-hidden="true">
       {url ? <img src={url} alt="" /> : initials(person.full_name)}
     </span>
   )

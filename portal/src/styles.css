@@ -1,6 +1,15 @@
 /* The look of the portal. --c is the college's own colour (from colleges/<code>/college.json); everything
    that should follow the college uses it. pages.css has the parts that belong to one kind of page. */
-:root { --c: #1f3b6f; --top: 70px; --side: 246px; --r: 6px; font-family: 'Source Sans 3 Variable', 'Segoe UI', sans-serif; font-size: 17px; line-height: 1.45; background: var(--page); }
+:root { --c: #1f3b6f; --top: 70px; --side: 246px; --r: 6px; font-family: 'Source Sans 3 Variable', 'Segoe UI', sans-serif; line-height: 1.45; background: var(--page); }
+/* How large everything is (scale.ts turns every px below into a part of this). A phone: 16px, so 1 px stays 1 px. On a computer all
+   is smaller, so that more fits on the page; a small laptop a little less, and a very wide window grows with its width.
+   --paper: the same for the paper of an answer, where 12 pt is written as in Word. */
+html { --paper: 1; font-size: 16px; }
+@media (min-width: 761px) and (pointer: fine) { html { --paper: .9; font-size: 14px; } }
+@media (min-width: 1241px) { html { --paper: .85; font-size: 13px; } }
+@media (min-width: 1441px) { html { font-size: 12px; } }
+@media (min-width: 1800px) { html { font-size: clamp(12px, .667vw, 20px); } }
+@media print { html { --paper: 1; font-size: 16px; } }
 
 /* Light. .on-paper parts stay light in dark mode too: the login picture page, and answers, because a student
    may have chosen text colours for a white page. */
@@ -28,7 +37,7 @@
   [data-theme='dark'] :is(.pop, .dialog) { --page: #1a212c; --soft: #242d3a; background: var(--page); }
 }
 * { box-sizing: border-box; }
-body { margin: 0; }
+body { margin: 0; font-size: 17px; }
 h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; border: 0; }
 h1 { font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
 h2 { font-size: 20px; line-height: 1.3; font-weight: 650; }
@@ -138,13 +147,13 @@ main { padding: 26px 34px 60px; }
 
 /* students: a narrow bar of icons */
 .shell.student { font-family: 'Figtree Variable', 'Segoe UI', sans-serif; font-size: 16px; }
-.rail { position: fixed; z-index: 15; top: var(--top); bottom: 0; left: 0; width: 90px; display: flex; flex-direction: column; gap: 6px; padding: 16px 6px; border-right: 1px solid var(--line); background: var(--page); overflow-y: auto; }
+.rail { position: fixed; z-index: 15; top: var(--top); bottom: 0; left: 0; width: 112px; display: flex; flex-direction: column; gap: 6px; padding: 16px 6px; border-right: 1px solid var(--line); background: var(--page); overflow-y: auto; }
 .rail a { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 11px 2px 9px; border-radius: 10px; color: var(--mute); font-size: 13px; font-weight: 600; text-decoration: none; }
 .rail a:hover { background: var(--soft); }
 .rail a.on { background: var(--tint); color: var(--link); }
 .rail .corner { margin-top: auto; }
 .rail .count { position: absolute; top: 4px; right: 14px; }
-.student > main { margin-left: 90px; max-width: 1640px; }
+.student > main { margin-left: 112px; max-width: 2300px; }
 .student > .top { box-shadow: 0 1px 8px rgb(15 23 42 / .07); }
 .student .btn, .student .field input, .student .field select, .student .field textarea { border-radius: 8px; }
 
@@ -222,7 +231,7 @@ details[open] > summary.week-head::before { transform: rotate(45deg); }
 .rows { border-top: 1px solid var(--line); }
 .rows > * { display: flex; align-items: center; gap: 15px; width: 100%; padding: 12px 6px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; text-align: left; text-decoration: none; }
 .rows > *:hover { background: var(--soft); }
-.block > .mute + .rows { margin-top: .75rem; }
+.block > .mute + .rows { margin-top: 12.75px; }
 .rows.devices { padding: 0; list-style: none; }
 .rows.devices > li:hover { background: none; }
 .rows.devices .icon { flex: none; color: var(--mute); }

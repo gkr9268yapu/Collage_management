@@ -250,7 +250,7 @@ function Composer({ base, canPoll, onPoll, onSent }: { base: string; canPoll: bo
           onFiles={([f]) => (f!.size > MAX_BYTES ? toast(`${f!.name} is bigger than 10 MB.`, 'bad') : setFile(f!))} />
         {canPoll && <Button kind="quiet" icon="poll" aria-label="New poll" title="New poll" onClick={onPoll} />}
         <textarea aria-label="Message" placeholder={file ? 'Caption (optional)' : 'Write a message'} rows={1} value={text} maxLength={4000}
-          onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(160, e.target.scrollHeight + 2)}px` }} onKeyDown={key} />
+          onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `min(10rem, ${e.target.scrollHeight + 2}px)` }} onKeyDown={key} />
         <Button type="submit" kind="main" icon="send" busy={send.isPending} disabled={!ready}>Send</Button>
       </div>
     </form>

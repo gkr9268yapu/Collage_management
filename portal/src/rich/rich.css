@@ -25,6 +25,7 @@
 @font-face { font-family: 'Courier New'; font-weight: 400; font-style: italic; font-display: swap; src: local('Courier New Italic'), url('../../../mobile/assets/answer_fonts/Cousine-Italic.ttf') format('truetype'); }
 @font-face { font-family: 'Courier New'; font-weight: 700; font-style: italic; font-display: swap; src: local('Courier New Bold Italic'), url('../../../mobile/assets/answer_fonts/Cousine-BoldItalic.ttf') format('truetype'); }
 
+.answer, .rich .ql-container { zoom: var(--paper); }
 .answer { font-size: 12pt; line-height: 1.45; overflow-wrap: anywhere; }
 .answer.plain { white-space: pre-wrap; }
 .answer p { margin: 0; white-space: pre-wrap; }
@@ -36,7 +37,7 @@
 .rich { border: 1px solid var(--line-strong); border-radius: 6px; background: var(--page); }
 .rich:focus-within { border-color: var(--link); box-shadow: 0 0 0 3px var(--tint-strong); }
 .rich-bar { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); background: var(--soft); border-radius: 6px 6px 0 0; position: sticky; top: var(--top); z-index: 3; }
-.rich-bar select { height: 34px; border: 1px solid var(--line); border-radius: 5px; background: var(--page); padding: 0 6px; font-size: 14.5px; max-width: 160px; }
+.rich-bar select { height: 34px; border: 1px solid var(--line); border-radius: 5px; background: var(--page); padding: 0 6px; font-size: 14.5px; max-width: 190px; }
 .rich-bar > button { min-width: 34px; height: 34px; padding: 0 8px; border: 1px solid transparent; border-radius: 5px; background: none; font-size: 15px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .rich-bar > button:hover { background: var(--page); border-color: var(--line); }
 .rich-bar > button.on { background: var(--fill); color: #fff; }

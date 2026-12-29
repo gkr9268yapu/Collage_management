@@ -145,10 +145,11 @@ function JumpBar({ items, beside, children }: { items: (readonly [string, string
   const ids = items.map(([id]) => id).join(' ')
   useEffect(() => {
     const look = () => {
+      const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1
       // for a teacher the few details stand next to the subjects in a wide window, not below them
       const parts = ids.split(' ').filter((x) => !beside || x !== 'details' || window.innerWidth <= 1240).map((x) => document.getElementById(x)).filter((x) => x !== null)
       const end = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4
-      const part = end ? parts.at(-1) : (parts.filter((x) => x.getBoundingClientRect().top < 190).at(-1) ?? parts[0])
+      const part = end ? parts.at(-1) : (parts.filter((x) => x.getBoundingClientRect().top < 190 * scale).at(-1) ?? parts[0])
       if (part) setHere(part.id)
     }
     window.addEventListener('scroll', look, { passive: true })

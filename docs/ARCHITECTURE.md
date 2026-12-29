@@ -1094,6 +1094,19 @@ and small letters and a few other spellings (Kavre, "Province 3"), and says "Did
 - **Nothing to revert:** nothing can be changed here. No migration.
 - **Tests:** `backend/tests/test_records.py`, `test_permission_table.py` (who-word `records`), `portal/src/test/records.test.tsx`.
 
+## 8zr. One scale for the whole website
+
+The website looked too large at 100% (the user liked it at 75%). Now one number decides how large everything is.
+
+- **Where:** `html { font-size }` in `portal/src/styles.css`. The style files are still written in px, as the size on a phone;
+  `portal/scale.ts` turns every px into a part of that number while the website is built (16 px = 1 rem). Icons, pictures of
+  people and the logo use `rem()` from `ui/icons.tsx`.
+- **How large:** phone 16 (nothing changed there); a narrow window with a mouse 14; from 1241 px 13; from 1441 px 12 (= the old 75%);
+  from 1800 px it grows with the window, so a very wide screen is filled and still easy to read.
+- **Text never gets smaller than 12 px** (unless the style file itself says 11), and lines of 1 or 2 px stay sharp.
+- **The paper of an answer** keeps the sizes of Word (12 pt), and is only shown a little smaller (`--paper`).
+- To make everything larger or smaller, change only those numbers. Test: `portal/src/test/scale.test.ts`.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

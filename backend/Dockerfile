@@ -4,7 +4,7 @@ FROM node:24-slim AS website
 WORKDIR /src/portal
 COPY --from=portal package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY --from=portal index.html tsconfig.json vite.config.ts ./
+COPY --from=portal index.html tsconfig.json vite.config.ts scale.ts ./
 COPY --from=portal src ./src
 COPY --from=portal public ./public
 # the website uses the same answer fonts as the app

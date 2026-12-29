@@ -9,7 +9,7 @@ import { useAuth, useMe } from '../lib/session'
 import { setLook, useDark } from '../lib/theme'
 import type { ChatOut, MeOut, NotificationsOut, SearchOut, UnreadOut } from '../lib/types'
 import { useToast } from '../ui/feedback'
-import { Icon } from '../ui/icons'
+import { Icon, rem } from '../ui/icons'
 import { Avatar, IconButton, useAway, useSettled } from '../ui/kit'
 import { hitLink, KIND_NAME } from '../pages/shared/Search'
 import { NotificationRows } from '../pages/shared/Notifications'
@@ -30,7 +30,7 @@ export function Logo({ height = 34, light, paper }: { height?: number; light?: b
   const b = useBrand()
   const dark = useDark() && !paper
   const src = light || dark ? (b.logo_light ?? (light ? null : b.logo)) : b.logo
-  return src ? <img className={dark && !b.logo_light ? 'logo on-white' : 'logo'} src={src} alt={b.short_name} style={{ height }} /> : <b className="logo-text" style={{ fontSize: height * 0.8 }}>{b.short_name}</b>
+  return src ? <img className={dark && !b.logo_light ? 'logo on-white' : 'logo'} src={src} alt={b.short_name} style={{ height: rem(height) }} /> : <b className="logo-text" style={{ fontSize: rem(height * 0.8) }}>{b.short_name}</b>
 }
 
 /** The header on top of every page. Students: a narrow bar of icons (at the bottom on phones). Teachers and admins: the side menu. */

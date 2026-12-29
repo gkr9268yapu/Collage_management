@@ -42,10 +42,12 @@ const PATHS = {
   approve: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.500l2.800 2.800L16 9.500',
 } as const
 
+/** A size in px, following the scale of the whole website (scale.ts, `html` in styles.css). */
+export const rem = (px: number) => `${px / 16}rem`
 export type IconName = keyof typeof PATHS
 
 export const Icon = ({ name, size = 20 }: { name: IconName; size?: number }) => (
-  <svg className="icon" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+  <svg className="icon" viewBox="0 0 24 24" width={rem(size)} height={rem(size)} aria-hidden="true">
     <path d={PATHS[name]} />
   </svg>
 )
