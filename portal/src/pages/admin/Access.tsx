@@ -29,7 +29,7 @@ const ABOUT: Record<Level, string> = {
   hr: 'Employees, leave, times and salary',
 }
 /** These levels can be given already, but their own pages come with the next stages. */
-const LATER = new Set<string>(['records', 'inquiry', 'admission', 'enrollment', 'hr'])
+const LATER = new Set<string>(['inquiry', 'admission', 'enrollment', 'hr'])
 const SEE: [Right, string][] = [['see_reports', 'Reports and charts'], ['see_students', 'Student records'], ['see_employees', 'Employees'], ['see_salaries', 'Salaries'], ['see_ratings', 'Teacher ratings, also who wrote them']]
 const DECIDE: [Right, string][] = [['decide_leave', 'Leave, after HR checked it'], ['decide_section', 'Section change and study break'], ['decide_salaries', 'Salaries'], ['decide_access', 'Access and new logins']]
 const TICKS: [Tick, string][] = [['see', 'See all classes and students'], ['correct', 'Correct marks and attendance'], ['teachers', 'Choose the teachers of classes'], ['move', 'Move classes and choose substitutes']]

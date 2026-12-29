@@ -613,17 +613,21 @@ main:has(> .report) { min-height: calc(100vh - var(--top)); padding-bottom: 26px
 .track { display: block; height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; }
 .track i { display: block; height: 100%; border-radius: 5px; background: var(--bar); }
 .hbars { flex: 1; display: flex; flex-direction: column; justify-content: space-around; padding: 0; margin: 8px -8px 0; list-style: none; }
-.hbars button, .hbars .inside li { display: grid; grid-template-columns: 140px 1fr 34px 16px; align-items: center; gap: 12px; width: 100%; padding: 4px 8px; border: 0; border-radius: 8px; background: none; line-height: 1.4; text-align: left; }
-.hbars button:hover:enabled, .hbars button[aria-expanded='true'] { background: var(--ground); }
+.hbars .place, .hbars .inside li { display: grid; grid-template-columns: 1fr 40px; align-items: center; gap: 12px; padding-right: 8px; border-radius: 8px; }
+.hbars button { display: grid; grid-template-columns: 16px 126px 1fr; align-items: center; gap: 8px; padding: 4px 0 4px 8px; border: 0; border-radius: 8px; background: none; line-height: 1.4; text-align: left; }
+.hbars .place:has(button:hover:enabled), .hbars .place:has([aria-expanded='true']) { background: var(--ground); }
 .hbars button:disabled { color: var(--mute); }
 .hbars button:disabled .icon { visibility: hidden; }
 .hbars b { text-align: right; font-variant-numeric: tabular-nums; }
 .hbars .unknown .track i { background: var(--none); }
 .hbars .inside { padding: 2px 0 8px; margin: 0; list-style: none; }
-.hbars .inside li { padding-left: 24px; font-size: 15.5px; grid-template-columns: 124px 1fr 34px 16px; }
+.hbars .inside li { padding: 3px 8px 3px 32px; font-size: 15.5px; grid-template-columns: 122px 1fr 40px; column-gap: 12px; }
 .hbars .inside .track { height: 7px; }
 .hbars .inside .track i { background: var(--before); }
-.hbars p.inside { padding: 4px 24px 8px; }
+.hbars p.inside { padding: 4px 24px 8px 32px; }
+/* a number that opens the list of these students */
+.report .count-link, .programs td .count-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.programs td .count-link:hover, .report .count-link:hover { color: var(--link); text-decoration-color: currentColor; }
 .by-program .scroll { margin: 6px -8px 0; }
 .programs th, .programs td { padding-inline: 8px; }
 .programs th:first-child { width: 34%; }
@@ -646,7 +650,7 @@ main:has(> .report) { min-height: calc(100vh - var(--top)); padding-bottom: 26px
 @media (max-width: 760px) {
   .report-grid, .report-grid > .four { gap: 12px; }
   .report-grid > :is(.who-now, .filled) { grid-column: 1 / -1; }
-  .hbars button { grid-template-columns: 112px 1fr 30px 16px; } .hbars .inside li { grid-template-columns: 96px 1fr 30px 16px; }
+  .hbars button { grid-template-columns: 16px 114px 1fr; } .hbars .inside li { grid-template-columns: 110px 1fr 40px; }
   .with-bar .track { display: none; }
 }
 @media (max-width: 560px) { .report-grid > .four { grid-template-columns: minmax(0, 1fr); } .plot li small { width: 58px; font-size: 12px; } }
@@ -655,3 +659,12 @@ main:has(> .report) { min-height: calc(100vh - var(--top)); padding-bottom: 26px
 .request-board .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
 @media (max-width: 560px) { .request-board .avatar { display: none; } .request-board .table td { padding-inline: 6px; } }
 @media (max-width: 1100px) { .request-board .pair { grid-template-columns: minmax(0, 1fr); } }
+/* ---------- Student records: the list of Level 2 ---------- */
+.filters .filter select { max-width: 300px; }
+.records .person a { font-weight: 600; }
+.records .att-cell { width: 190px; }
+.records .with-bar .bar { flex: 1; margin: 0; }
+.records .with-bar b { width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
+.filter-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 8px 0 12px; border: 0; border-radius: 17px; background: var(--tint); color: var(--link); font-size: 15.5px; font-weight: 600; }
+.filter-chip:hover { background: var(--soft); }
+@media (max-width: 760px) { .records .avatar { display: none; } .records .att-cell { width: 84px; } .records th, .records td { padding-inline: 5px; } .records .with-bar .bar { display: none; } }

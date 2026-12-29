@@ -7,7 +7,7 @@ import { base, open, person, serve } from './server'
 
 const find = (role: string, name: string | RegExp) => screen.findByRole(role, { name }, { timeout: 5000 })
 const level1 = person('staff', { levels: ['numbers'], full_name: 'Maya Numbers' })
-const n = (name: string | null, studying: number, added = 0, dropped_out = 0, passed_out = 0) => ({ name, studying, added, dropped_out, passed_out })
+const n = (name: string | null, studying: number, added = 0, dropped_out = 0, passed_out = 0) => ({ id: name === null ? null : name.charCodeAt(0), name, studying, added, dropped_out, passed_out })
 const REPORT: ReportOut = {
   sessions: [{ id: 5, name: 'Nov-Dec 2026', running: true }, { id: 4, name: 'Sep-Oct 2026', running: false }], programs: [{ id: 1, code: 'BIT', name: 'Bachelor of IT' }, { id: 2, code: 'MBA', name: 'Master of Business' }],
   session_id: 5, program_id: null, studying: { total: 10, women: 6, men: 3, other: 0, unknown: 1, on_break: 2, no_class: 1 },
@@ -39,6 +39,34 @@ describe('Reports', () => {
     expect(rows('Students over time')).toEqual(['7Sep-Oct 2026', '9Nov-Dec 2026'])
     expect(screen.getByText('Studying at the end of each session (1 more not in a class yet)')).toBeVisible()
     expect(within(screen.getAllByRole('navigation')[0]!).getAllByRole('link').map((x) => x.textContent)).toEqual(['Home', 'Reports', 'Settings'])
+  })
+  it('for Level 1 no number is a link', async () => {
+    serve({ ...base(level1), 'GET /reports': REPORT })
+    open('/reports')
+    await find('region', 'Studying now')
+    expect(screen.queryAllByTitle('See these students')).toHaveLength(0)
+  })
+  it('who may see the records can click a number', async () => {
+    const boss = person('staff', { levels: ['founder'], rights: ['see_reports', 'see_students'] })
+    serve({ ...base(boss), 'GET /reports': { ...REPORT, program_id: 1 } })
+    open('/reports?program=1')
+    const to = (name: string) => screen.getByRole('link', { name: `${name}: see these students` }).getAttribute('href')
+    await find('region', 'Studying now')
+    expect(to('10, Studying now')).toBe('/records?program=1')
+    expect(to('2, Dropped out')).toBe('/records?program=1&event=dropped_out&session=5')
+    expect(to('6, Women')).toBe('/records?program=1&gender=Female')
+    expect(to('1, Not filled in')).toBe('/records?program=1&gender=none')
+    expect(to('2, on a study break')).toBe('/records?program=1&status=on_break')
+    expect(to('1, not in a class yet')).toBe('/records?program=1&no_class=1')
+    expect(to('2, Not yet')).toBe('/records?program=1&province=none')
+    expect(to('6, Koshi')).toBe('/records?program=1&province=Koshi')
+    expect(to('1, Another country')).toBe('/records?program=1&province=abroad')
+    expect(to('3, BIT N, added')).toBe('/records?program=1&section=78&event=added&session=5')
+    expect(to('1, BIT no section yet, studying')).toBe('/records?program=1&section=0')
+    await userEvent.click(screen.getByRole('button', { name: /^Koshi/ }))
+    expect(to('4, Koshi, Morang')).toBe('/records?program=1&province=Koshi&district=Morang')
+    expect(to('2, Koshi, Not filled in')).toBe('/records?program=1&province=Koshi&district=none')
+    expect(within(screen.getByRole('region', { name: 'Passed out' })).queryByTitle('See these students')).toBeNull() // 0 students
   })
   it('a province shows its districts', async () => {
     serve({ ...base(level1), 'GET /reports': REPORT })

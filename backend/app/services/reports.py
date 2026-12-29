@@ -8,6 +8,7 @@
   starts, so the numbers always fit to added, dropped out and passed out). For the newest session: today.
 - Program and section are the ones the student has today.
 - Where from: the permanent address of who studies now.
+The list of names behind a number uses the same functions (app/services/records.py).
 """
 from bisect import bisect_right
 from collections import Counter, defaultdict
@@ -37,7 +38,13 @@ EMPTY = "Not filled in"
 _GENDER = {"Female": "women", "Male": "men", "Other": "other"}
 
 
-def _first_sessions(db: Session) -> dict[int, int]:
+def sessions_of(db: Session) -> list[AcademicSession]:
+    """Oldest first, without planned ones; with the same first day the older row first, as everywhere."""
+    return list(db.scalars(select(AcademicSession).where(AcademicSession.status != "planned")
+                           .order_by(AcademicSession.start_date, AcademicSession.id)))
+
+
+def first_sessions(db: Session) -> dict[int, int]:
     """student -> the first session with a class. A planned session does not count until it starts."""
     order = func.row_number().over(partition_by=Enrollment.student_id, order_by=(AcademicSession.start_date, AcademicSession.id))
     rows = (select(Enrollment.student_id, AcademicSession.id.label("session"), order.label("no"))
@@ -56,6 +63,16 @@ def _left(db: Session, sessions: list[AcademicSession]) -> set[tuple[int, str, i
         if at := bisect_right(starts, day):
             out.add((student, what, sessions[at - 1].id))
     return out
+
+
+def who(db: Session, what: str, session_id: int | None) -> set[int]:
+    """The students who were added, dropped out or passed out in this session."""
+    sessions = sessions_of(db)
+    if session_id not in {s.id for s in sessions}:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
+    if what == "added":
+        return {u for u, s in first_sessions(db).items() if s == session_id}
+    return {u for u, w, s in _left(db, sessions) if (w, s) == (what, session_id)}
 
 
 def _studying_at_end(db: Session, sessions: list[AcademicSession], shown: list[AcademicSession], rows: dict, first: dict[int, int]) -> dict[int, int]:
@@ -79,15 +96,20 @@ def _studying_at_end(db: Session, sessions: list[AcademicSession], shown: list[A
     return out
 
 
+def place_of(r) -> tuple[str, str, str]:
+    """(kind, province, district or country) of a permanent address."""
+    if not nepal.is_nepal(r.permanent_country):
+        return "abroad", "Another country", r.permanent_country.strip().title()
+    if r.permanent_province:
+        return "nepal", r.permanent_province, r.permanent_district or EMPTY
+    return "unknown", EMPTY, EMPTY
+
+
 def _provinces(rows) -> list[Province]:
     found: dict[tuple[str, str], Counter] = defaultdict(Counter, {("nepal", p): Counter() for p in nepal.PROVINCES})
     for r in rows:
-        if not nepal.is_nepal(r.permanent_country):
-            found["abroad", "Another country"][r.permanent_country.strip().title()] += 1
-        elif r.permanent_province:
-            found["nepal", r.permanent_province][r.permanent_district or EMPTY] += 1
-        else:
-            found["unknown", EMPTY][EMPTY] += 1
+        kind, name, place = place_of(r)
+        found[kind, name][place] += 1
     out = [Province(kind=kind, name=name, count=places.total(), places=[
         PlaceCount(name=n, count=c) for n, c in sorted(places.items(), key=lambda x: (x[0] == EMPTY, -x[1], x[0]))])
         for (kind, name), places in found.items()]
@@ -95,9 +117,7 @@ def _provinces(rows) -> list[Province]:
 
 
 def report(db: Session, session_id: int | None, program_id: int | None) -> ReportOut:
-    # oldest first; with the same first day the older row first, as everywhere
-    sessions = list(db.scalars(select(AcademicSession).where(AcademicSession.status != "planned")
-                               .order_by(AcademicSession.start_date, AcademicSession.id)))
+    sessions = sessions_of(db)
     programs = list(db.scalars(select(Program).order_by(Program.code)))
     if session_id is not None and session_id not in {s.id for s in sessions}:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
@@ -110,7 +130,7 @@ def report(db: Session, session_id: int | None, program_id: int | None) -> Repor
     stmt = select(p.user_id, p.program_id, p.section_id, p.study_status, p.gender, p.permanent_country, p.permanent_province, p.permanent_district)
     rows = {r.user_id: r for r in db.execute(stmt if program_id is None else stmt.where(p.program_id == program_id))}
     now = [r for r in rows.values() if r.study_status == STUDYING]
-    first = _first_sessions(db)
+    first = first_sessions(db)
     # what happened: (student, what, session)
     events = {(u, "added", s) for u, s in first.items() if u in rows} | {e for e in _left(db, sessions) if e[0] in rows}
     totals = Counter((what, s) for _, what, s in events)
@@ -145,6 +165,6 @@ def _by_program(db: Session, programs: list[Program], rows: dict, now: list, eve
         mine = sections[x.id] + ([(None, None)] if (x.id, None) in counts else [])
         if x.is_active or mine:
             out.append(ProgramCounts(id=x.id, code=x.code, name=x.name, sections=[SectionCounts(
-                name=name, studying=(c := counts[x.id, key])["studying"], added=c["added"], dropped_out=c[DROPPED_OUT], passed_out=c[PASSED_OUT])
+                id=key, name=name, studying=(c := counts[x.id, key])["studying"], added=c["added"], dropped_out=c[DROPPED_OUT], passed_out=c[PASSED_OUT])
                 for key, name in mine]))
     return out

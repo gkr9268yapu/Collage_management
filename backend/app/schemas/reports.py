@@ -40,6 +40,7 @@ class Province(PlaceCount):
 
 
 class SectionCounts(OutModel):
+    id: int | None
     name: str | None  # None = no section yet
     studying: int
     added: int

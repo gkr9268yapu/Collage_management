@@ -16,7 +16,7 @@ from app.services import files
 
 router = APIRouter(tags=["privacy"])
 
-LAST_UPDATED = "27 December 2026"  # change when the text below changes
+LAST_UPDATED = "29 December 2026"  # change when the text below changes
 
 _PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -60,6 +60,9 @@ advertising, or tracking and analytics tools.</p>
 <li><b>Students</b> see only their own records, and the announcements of their own classes.</li>
 <li><b>Teachers</b> see only the students and records of the classes they teach.</li>
 <li><b>College administrators</b> can see and manage all records, to run the college.</li>
+<li><b>People of the office</b> see only what the founder of the college allows them, for their work. The founder, and
+those who are allowed to, can read the records of all students without changing them. The reception sees the names,
+phone numbers and missed classes of students who are absent.</li>
 </ul>
 <p>Your data is <b>not sold</b> and not shared for advertising. It is stored on the college's server.
 Notifications are delivered by Google Firebase Cloud Messaging, which receives the notification text

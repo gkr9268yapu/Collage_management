@@ -11,6 +11,7 @@ Who:  public = no login · any = any logged-in user · admin · staff = admin or
       approvals = the founder, or management with the right to decide section changes and study breaks ·
       calls = Reception and the admin ·
       reports = Level 1, the founder, management with that right and the admin ·
+      records = Level 2, the founder, management with the right for student records and the admin ·
       changes = the admin, the founder, management with one of these two rights, and a teacher (only the work in their
       own classes)
 Scope (what the ids in the path belong to, for the "other person" test):
@@ -152,6 +153,8 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("GET", "/admin/students/{user_id}/section-moves"): ("admin", None),
     ("GET", "/absent"): ("calls", None),
     ("GET", "/reports"): ("reports", None),
+    **{("GET", f"/records/{p}"): ("records", None) for p in (  # only to look (tests/test_records.py)
+        "choices", "students", "students/{student_id}", "students/{student_id}/history", "students/{student_id}/history/pdf")},
     ("PUT", "/absent/{student_id}/call"): ("calls", None),
     ("DELETE", "/absent/{student_id}/call"): ("calls", None),
     ("GET", "/approvals"): ("approvals", None),
@@ -229,6 +232,7 @@ ALLOWED_ROLES = {
     "approvals": set(),
     "calls": {"admin"},
     "reports": {"admin"},
+    "records": {"admin"},
     "changes": {"admin", "teacher"},
 }
 ALL_IDS = ["offering_id", "assignment_id", "submission_id", "reply_id", "file_id", "student_id", "session_id",
@@ -401,8 +405,8 @@ OFFICE = ["none", "founder", "management", "access", "numbers", "records", "inqu
 
 @pytest.mark.parametrize("level", OFFICE)
 def test_every_address_with_every_level(client, db, world, records, level):
-    """A person of the office reaches no class, no student and no page of the admin. Only the founder, and
-    management with the right "access", reach People and access."""
+    """A person of the office reaches no class, no page of the admin, and a student only on
+    the pages of the level (reports, records, calls). Only the founder, and management with the right "access", reach People and access."""
     levels = {"none": (), "access": ("management",)}.get(level, (level,))
     user = make_user(db, "staff", "X1", levels=levels)
     if level in ("access", "management"):
@@ -415,7 +419,8 @@ def test_every_address_with_every_level(client, db, world, records, level):
             continue
         status = ask(client, headers, records, world, method, path).status_code
         opens = {"access": ("founder", "access"), "changes": ("founder", "access", "management"),
-                 "approvals": ("founder", "access", "management"), "calls": ("reception",), "reports": ("founder", "access", "management", "numbers")}.get(who, ())
+                 "approvals": ("founder", "access", "management"), "calls": ("reception",), "reports": ("founder", "access", "management", "numbers"),
+                 "records": ("founder", "access", "management", "records")}.get(who, ())
         if (method, path) in FOR_EVERYBODY or level in opens:
             if status in (401, 403) and not (level == "access" and who == "access" and method != "GET"):
                 wrong.append((method, path, status, "should be open"))

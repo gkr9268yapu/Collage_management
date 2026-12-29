@@ -1077,6 +1077,23 @@ and small letters and a few other spellings (Kavre, "Province 3"), and says "Did
 - **Tests:** `backend/tests/test_reports.py`, `backend/tests/test_student_details.py`, `portal/src/test/reports.test.tsx`,
   `mobile/test/reports_test.dart`, `mobile/test/detail_boxes_test.dart`.
 
+## 8zq. Student records, only to look (Stage 13, part 2)
+
+- **Who:** Level 2 (`records`), the founder, management with the tick `see_students`, and the admin (`may_see_records`, checked by
+  `require_records`). A teacher with Level 2 sees every student here; the class pages of the teacher stay as they are.
+- **Separate addresses, all of them GET:** `/records/students` (the list, 10 on a page, `X-Total-Count`), `/records/choices` (what the
+  filters offer), `/records/students/{id}`, `.../history` and `.../history/pdf`. The rules for teachers on `/students/{id}` were not touched.
+- **One student** is the record the admin sees (`students.detail(full=True)`), without sessions that are only planned. A leave shows only
+  "approved leave", never the reason or a file. Classes, chats and answers stay closed, so the page has no links to them.
+- **The list counts like Reports.** The filters use the functions of `services/reports.py` (`first_sessions`, `who`, `place_of`), so a click
+  on a number opens a list with that many names. A test compares every number of the page with its list.
+- **Clicks in Reports** are links only for people who may see the records (`Count` in `Reports.tsx`). Level 1 sees plain numbers.
+- **Attendance now** in the list is the number on the student's page: present days of the days taken so far, in the running session.
+- **The website:** `Records.tsx`. All filters stand in the address, so Back leads to the list as it was. The search on top finds
+  students for them too. Photos of students are open to them, photos of employees are not.
+- **Nothing to revert:** nothing can be changed here. No migration.
+- **Tests:** `backend/tests/test_records.py`, `test_permission_table.py` (who-word `records`), `portal/src/test/records.test.tsx`.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

@@ -7,13 +7,15 @@ Who may open a student (checked here, on the server):
   Teachers never get the private details (date of birth, contacts, addresses, ID numbers ...), and of a student
   who dropped out or passed out only that and the date, not the reason.
 - Head of program with the tick "see": also the students of the classes of that program.
+- Level 2, the founder and management with the tick "student records" (app/routers/records.py, `full`): any student and
+  everything the admin sees, without planned sessions, only to look.
 - Students: never (they see their own data in their tiles).
 """
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.access import SEE, in_academic_session, visible_offerings_stmt
+from app.core.access import SEE, VISIBLE_SESSION_STATUSES, in_academic_session, visible_offerings_stmt
 from app.core.levels import is_admin
 from app.core.student_fields import STUDYING
 from app.models import AcademicSession, Assignment, ClassOffering, Enrollment, StudentStatus, Submission, User
@@ -42,13 +44,18 @@ def _student(db: Session, student_id: int) -> User:
     return student
 
 
-def _classes_of(db: Session, user: User, student: User) -> list[ClassOffering]:
+def without_moved(classes: list[ClassOffering], how: dict[int, str]) -> list[ClassOffering]:
+    """After a section change in the middle of a session the new class has everything, so the old one is not shown twice."""
+    now = {(o.subject_id, o.academic_session_id) for o in classes if how[o.id] != "moved"}
+    return [o for o in classes if how[o.id] != "moved" or (o.subject_id, o.academic_session_id) not in now]
+
+
+def _classes_of(db: Session, user: User, student: User, full: bool) -> list[ClassOffering]:
     """Classes the student is (or was) in that `user` may see."""
     theirs = dict(db.execute(select(Enrollment.class_offering_id, Enrollment.status).where(Enrollment.student_id == student.id)).all())
-    every = list(db.scalars(visible_offerings_stmt(user, SEE).where(ClassOffering.id.in_(theirs))).unique())
-    # after a section change in the middle of a session the new class has everything, so the old one is not shown twice
-    now = {(o.subject_id, o.academic_session_id) for o in every if theirs[o.id] != "moved"}
-    return [o for o in every if theirs[o.id] != "moved" or (o.subject_id, o.academic_session_id) not in now]
+    seen = select(ClassOffering).join(AcademicSession).where(AcademicSession.status.in_(VISIBLE_SESSION_STATUSES)) if full \
+        else visible_offerings_stmt(user, SEE)
+    return without_moved(list(db.scalars(seen.where(ClassOffering.id.in_(theirs))).unique()), theirs)
 
 
 def _status(db: Session, s: StudentStatus) -> StudentStatusOut:
@@ -57,11 +64,11 @@ def _status(db: Session, s: StudentStatus) -> StudentStatusOut:
                             made_by=db.get(User, s.made_by).full_name, made_at=s.created_at)
 
 
-def profile(db: Session, user: User, student: User) -> StudentProfile:
+def profile(db: Session, user: User, student: User, full: bool = False) -> StudentProfile:
     p = student.student_profile
     changes = student_status.rows_of(db, student.id)
     private = None
-    if is_admin(user):
+    if full or is_admin(user):
         private = StudentPrivate(date_of_birth=p.date_of_birth, guardian_name=p.guardian_name,
                                  guardian_phone=p.guardian_phone, address=p.address,
                                  details=student_details.groups(student), statuses=[_status(db, s) for s in changes],
@@ -104,10 +111,11 @@ def _class_detail(db: Session, offering: ClassOffering, student: User) -> Studen
     )
 
 
-def detail(db: Session, user: User, student_id: int, academic_session: str) -> StudentDetail:
+def detail(db: Session, user: User, student_id: int, academic_session: str, *, full: bool = False) -> StudentDetail:
+    """full = the caller has checked that this person may see every student record."""
     student = _student(db, student_id)
-    every = _classes_of(db, user, student)
-    if not is_admin(user) and not every:
+    every = _classes_of(db, user, student, full)
+    if not (full or is_admin(user)) and not every:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This student is not in any of your classes")
 
     sessions = {o.academic_session_id: o.academic_session for o in every}
@@ -119,7 +127,7 @@ def detail(db: Session, user: User, student_id: int, academic_session: str) -> S
     session_id = shown[0].academic_session_id if shown else (
         int(academic_session) if academic_session.isdigit() else None)
     return StudentDetail(
-        student=profile(db, user, student),
+        student=profile(db, user, student, full),
         sessions=[AcademicSessionBrief.model_validate(s) for s in ordered],
         academic_session_id=session_id,
         classes=[_class_detail(db, o, student) for o in shown],

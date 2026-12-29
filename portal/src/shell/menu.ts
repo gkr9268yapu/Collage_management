@@ -6,7 +6,8 @@ export interface Item { to: string; icon: IconName; label: string; on?: RegExp }
 export const CHAT = /\/chat/
 const ITEMS: Record<Page, Item> = {
   home: { to: '/', icon: 'home', label: 'Home', on: /^\/$/ },
-  students: { to: '/students', icon: 'cap', label: 'Students' },
+  students: { to: '/students', icon: 'cap', label: 'Students', on: /^\/(students|records)/ },
+  records: { to: '/records', icon: 'cap', label: 'Students', on: /^\/(students|records)/ },
   teachers: { to: '/teachers', icon: 'users', label: 'Teachers' },
   courses: { to: '/courses', icon: 'book', label: 'Courses', on: /^\/courses|^\/classes\/\d+$|^\/students/ },
   attendance: { to: '/attendance', icon: 'check', label: 'Attendance', on: /\/attendance/ },
@@ -22,4 +23,4 @@ const ITEMS: Record<Page, Item> = {
 }
 export const menuLabel = (page: Page, admin: boolean) => (page === 'grades' && admin ? 'Grades' : ITEMS[page].label)
 /** With a page Students of its own, a student belongs to that link and not to Courses. */
-export const menuItem = (page: Page, admin: boolean): Item => ({ ...ITEMS[page], label: menuLabel(page, admin), ...(page === 'courses' && admin && { on: /^\/courses|^\/classes\/\d+$/ }) })
+export const menuItem = (page: Page, admin: boolean, students = admin): Item => ({ ...ITEMS[page], label: menuLabel(page, admin), ...(page === 'courses' && students && { on: /^\/courses|^\/classes\/\d+$/ }) })

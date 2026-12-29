@@ -59,7 +59,7 @@ class BreaksOut(OutModel):
 
 
 class StudentPrivate(OutModel):
-    """Admin only: never sent to teachers."""
+    """For the admin and Level 2 (student records): never sent to teachers."""
 
     breaks: BreaksOut
 

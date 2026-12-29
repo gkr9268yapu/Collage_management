@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { answersRequests, givesAccess, makesCalls, roleName, seesReports } from '../../lib/access'
+import { answersRequests, givesAccess, makesCalls, roleName, seesRecords, seesReports } from '../../lib/access'
 import { useGet } from '../../lib/data'
 import { ago, isoDay, kindName, longDay, many, when } from '../../lib/format'
 import { useMe } from '../../lib/session'
@@ -80,6 +80,13 @@ export function OfficeHomePage() {
           <p className="office-link"><LinkButton kind="main" icon="phone" to="/absent">Open Absent today</LinkButton></p>
         </section>
       )}
+      {seesRecords(me) && (
+        <section className="block">
+          <h2>Students</h2>
+          <p>The record of every student: details, attendance, marks, grades and history. Only to look.</p>
+          <p className="office-link"><LinkButton kind="main" icon="cap" to="/records">Open Students</LinkButton></p>
+        </section>
+      )}
       {seesReports(me) && (
         <section className="block">
           <h2>Reports</h2>
@@ -94,7 +101,7 @@ export function OfficeHomePage() {
           <p className="office-link"><LinkButton kind="main" icon="key" to="/access">Open People and access</LinkButton></p>
           <p className="mute">The other pages for your work come with the next stages.</p>
         </section>
-      ) : answersRequests(me) || makesCalls(me) || seesReports(me) ? null : me.levels.length ? <Empty>Your login works. The pages for {roleName(me)} come with the next stages.</Empty>
+      ) : answersRequests(me) || makesCalls(me) || seesReports(me) || seesRecords(me) ? null : me.levels.length ? <Empty>Your login works. The pages for {roleName(me)} come with the next stages.</Empty>
         : <Empty>Your login works, but you have no access yet. Ask the founder to choose what you may do.</Empty>}
     </>
   )

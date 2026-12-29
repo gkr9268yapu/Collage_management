@@ -882,6 +882,29 @@ export interface Province {
 export interface ReadIn {
   last_message_id: number
 }
+export interface RecordChoices {
+  programs: RecordProgram[]
+  sessions: SessionName[]
+  provinces: string[]
+}
+export interface RecordProgram {
+  id: number
+  code: string
+  name: string
+  sections: SectionBrief[]
+}
+export interface RecordRow {
+  id: number
+  student_no: string
+  full_name: string
+  photo_id: number | null
+  program: ProgramBrief
+  section: SectionBrief | null
+  batch_year: number | null
+  study_status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
+  place: string | null
+  attendance: number | null
+}
 export interface RefreshIn {
   refresh_token: string
 }
@@ -1047,6 +1070,7 @@ export interface SectionChangeIn {
   reason: string
 }
 export interface SectionCounts {
+  id: number | null
   name: string | null
   studying: number
   added: number

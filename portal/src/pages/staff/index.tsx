@@ -1,7 +1,7 @@
 import { lazy } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { NotFound } from '../../App'
-import { answersRequests, givesAccess, isAdmin, isTeacher, makesCalls, seesChanges, seesReports } from '../../lib/access'
+import { answersRequests, givesAccess, isAdmin, isTeacher, makesCalls, seesChanges, seesRecords, seesReports } from '../../lib/access'
 import { useMe } from '../../lib/session'
 import { ChatPage } from '../shared/Chat'
 import { ResourcesPage } from '../shared/Resources'
@@ -17,6 +17,7 @@ const AbsentPage = lazy(() => import('../admin/Absent'))
 const AccessPage = lazy(() => import('../admin/Access'))
 const ApprovalsPage = lazy(() => import('../admin/Approvals'))
 const ChangesPage = lazy(() => import('../admin/Changes'))
+const RecordsPage = lazy(() => import('../admin/Records'))
 const ReportsPage = lazy(() => import('../admin/Reports'))
 const RequestsPage = lazy(() => import('../admin/Requests'))
 const StudentsPage = lazy(() => import('../admin/Students'))
@@ -27,9 +28,9 @@ const ProgramPage = lazy(() => import('../admin/Program'))
 export default function StaffPages() {
   const me = useMe()
   const admin = isAdmin(me)
-  const access = <>{makesCalls(me) && <Route path="absent" element={<AbsentPage />} />}{seesReports(me) && <Route path="reports" element={<ReportsPage />} />}{answersRequests(me) && <Route path="approvals" element={<ApprovalsPage />} />}{givesAccess(me) && <Route path="access" element={<AccessPage />} />}{seesChanges(me) && <Route path="changes" element={<ChangesPage />} />}</>
+  const access = <>{seesRecords(me) && <Route path="records" element={<RecordsPage />} />}{makesCalls(me) && <Route path="absent" element={<AbsentPage />} />}{seesReports(me) && <Route path="reports" element={<ReportsPage />} />}{answersRequests(me) && <Route path="approvals" element={<ApprovalsPage />} />}{givesAccess(me) && <Route path="access" element={<AccessPage />} />}{seesChanges(me) && <Route path="changes" element={<ChangesPage />} />}</>
   // the office: no classes, so none of the class pages
-  if (!admin && !isTeacher(me)) return <Routes><Route index element={<OfficeHomePage />} />{access}<Route path="*" element={<NotFound />} /></Routes>
+  if (!admin && !isTeacher(me)) return <Routes><Route index element={<OfficeHomePage />} />{seesRecords(me) && <Route path="students/:id" element={<StudentPage />} />}{access}<Route path="*" element={<NotFound />} /></Routes>
   return (
     <Routes>
       <Route index element={<HomePage />} />

@@ -24,7 +24,7 @@ describe('People and access', () => {
   it('gives a person of management their ticks, and never lets one person make and agree', async () => {
     const sent = serve({ ...base(founder), 'GET /access': all([worker(2)]), 'PUT /access/people/2/levels': worker(2, { levels: ['management', 'hr'] }) })
     open('/access')
-    expect(await menu()).toEqual(['Home', 'Reports', 'Approvals', 'People and access', 'Change history', 'Settings'])
+    expect(await menu()).toEqual(['Home', 'Students', 'Reports', 'Approvals', 'People and access', 'Change history', 'Settings'])
     await userEvent.click(await find('button', /Person 2/))
     const save = await find('button', 'Save access')
     expect(save).toBeDisabled()

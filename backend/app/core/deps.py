@@ -10,7 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.levels import ADMIN, FOUNDER, MANAGEMENT, RECEPTION, is_admin, is_founder, may_call, may_decide_section, may_manage_access, may_see_reports
+from app.core.levels import ADMIN, FOUNDER, MANAGEMENT, RECEPTION, is_admin, is_founder, may_call, may_decide_section, may_manage_access, may_see_records, may_see_reports
 from app.core.security import decode_access_token
 from app.core.student_fields import ON_BREAK, PASSED_OUT
 from app.models import User
@@ -108,6 +108,13 @@ def require_approvals(user: User = Depends(get_current_user), db: Session = Depe
 def require_reports(user: User = Depends(get_current_user)) -> User:
     """The page Reports: only counts, and only to look."""
     if not may_see_reports(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def require_records(user: User = Depends(get_current_user)) -> User:
+    """The student records of Level 2: every student, only to look."""
+    if not may_see_records(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
     return user
 

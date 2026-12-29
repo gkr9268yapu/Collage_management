@@ -9,11 +9,12 @@ What a person may do comes from the levels, never from the role or from a teache
 from app.models.levels import ProgramHead
 from app.models.users import User
 
-FOUNDER, MANAGEMENT, ADMIN, HEAD, NUMBERS, RECEPTION, HR = "founder", "management", "admin", "head", "numbers", "reception", "hr"
+FOUNDER, MANAGEMENT, ADMIN, HEAD, NUMBERS, RECORDS, RECEPTION, HR = (
+    "founder", "management", "admin", "head", "numbers", "records", "reception", "hr")
 # key -> name on the page
 LEVELS: dict[str, str] = {
     FOUNDER: "Founder", MANAGEMENT: "Management", ADMIN: "Admin", HEAD: "Head of program",
-    NUMBERS: "Level 1: numbers", "records": "Level 2: student records", "inquiry": "Inquiry department",
+    NUMBERS: "Level 1: numbers", RECORDS: "Level 2: student records", "inquiry": "Inquiry department",
     "admission": "Admission department", "enrollment": "Enrollment department", RECEPTION: "Reception",
     HR: "HR department",
 }
@@ -24,7 +25,7 @@ HEAD_TICKS = ("see", "correct", "teachers", "move")
 
 # What a person in management must have before they can give a level (1.9: nobody gives more than they have).
 _NEEDS = {
-    NUMBERS: ("see_reports",), "records": ("see_students",), "inquiry": ("see_students",),
+    NUMBERS: ("see_reports",), RECORDS: ("see_students",), "inquiry": ("see_students",),
     "admission": ("see_students",), "enrollment": ("see_students",), RECEPTION: ("see_students",),
     HR: ("see_employees", "see_salaries"),
 }
@@ -70,6 +71,11 @@ def may_decide_section(user: User) -> bool:
 def may_see_reports(user: User) -> bool:
     """The page Reports: counts without names. The founder, management with this tick, the admin and Level 1."""
     return "see_reports" in rights_of(user) or is_admin(user) or NUMBERS in user.levels
+
+
+def may_see_records(user: User) -> bool:
+    """Every student's record, only to look: Level 2, the founder, management with this tick, and the admin."""
+    return "see_students" in rights_of(user) or is_admin(user) or RECORDS in user.levels
 
 
 def may_call(user: User) -> bool:

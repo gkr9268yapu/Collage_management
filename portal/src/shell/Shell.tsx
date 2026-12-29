@@ -4,7 +4,7 @@ import { useBrand } from '../lib/brand'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, query, request, type ApiError } from '../lib/api'
 import { keyOf, useGet } from '../lib/data'
-import { answersRequests, everything, isAdmin, isTeacher, pagesOf, roleName } from '../lib/access'
+import { answersRequests, everything, isAdmin, isTeacher, pagesOf, roleName, seesRecords } from '../lib/access'
 import { useAuth, useMe } from '../lib/session'
 import { setLook, useDark } from '../lib/theme'
 import type { ChatOut, MeOut, NotificationsOut, SearchOut, UnreadOut } from '../lib/types'
@@ -51,7 +51,7 @@ export function Shell() {
     window.scrollTo(0, 0)
   }, [pathname])
 
-  const links = (student ? STUDENT : pagesOf(me).map((x) => menuItem(x, isAdmin(me)))).map((m) => {
+  const links = (student ? STUDENT : pagesOf(me).map((x) => menuItem(x, isAdmin(me), seesRecords(me)))).map((m) => {
     const on = m.on ? m.on.test(pathname) : pathname.startsWith(m.to)
     return (
       <Link key={m.to} to={m.to} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined}>
@@ -121,7 +121,7 @@ function useFreshMe() {
   }, [data, setUser])
 }
 
-const searchHint = (me: MeOut) => me.role === 'student' ? 'Search subjects and work' : isAdmin(me) ? 'Search students, teachers, subjects' : 'Search students, subjects, assignments'
+const searchHint = (me: MeOut) => me.role === 'student' ? 'Search subjects and work' : isAdmin(me) ? 'Search students, teachers, subjects' : me.role === 'staff' ? 'Search students' : 'Search students, subjects, assignments'
 
 function TopSearch() {
   const me = useMe()

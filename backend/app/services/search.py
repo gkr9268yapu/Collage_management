@@ -5,6 +5,7 @@
 | student | my classes (current and past), their published assignments and DQs                   |
 | teacher | my classes, their assignments and DQs, the students enrolled in them (name/number)   |
 | admin   | students, teachers (name, login ID, number, email), subjects, classes                |
+| office  | the students, for who may see the student records (Level 2, founder, a tick)         |
 
 Classes always come from access.visible_offerings_stmt, so the permission rules are the same as the
 rest of the app (teachers and students: no planned sessions, only their own classes; a head of program
@@ -15,7 +16,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.access import SEE, my_offerings_stmt, visible_offerings_stmt
-from app.core.levels import is_admin
+from app.core.levels import is_admin, may_see_records
 from app.core.student_fields import STUDY_STATUS, STUDYING
 from app.models import (
     AcademicSession,
@@ -95,10 +96,12 @@ def _my_students(db: Session, teacher: User, pattern: str, everything: bool) -> 
     return [_person_hit(u, p.student_no, None) for u, p in db.execute(stmt).all()]
 
 
-def _admin_people(db: Session, pattern: str) -> list[SearchHit]:
+def _people(db: Session, pattern: str, roles: tuple[str, ...] = ("student", "teacher")) -> list[SearchHit]:
     hits = []
     for role, profile, number in (("student", StudentProfile, StudentProfile.student_no),
                                   ("teacher", TeacherProfile, TeacherProfile.employee_no)):
+        if role not in roles:
+            continue
         stmt = (select(User, profile).outerjoin(profile, profile.user_id == User.id)
                 .where(User.role == role, or_(User.full_name.like(pattern), User.login_id.like(pattern),
                                               User.email.like(pattern), number.like(pattern)))
@@ -124,7 +127,9 @@ def search(db: Session, user: User, q: str, everything: bool = False) -> SearchO
         return SearchOut(query=q, hits=[])
     pattern = _like(q)
     if user.role == "admin" or (everything and is_admin(user)):
-        hits = _admin_people(db, pattern) + _subjects(db, pattern) + _classes(db, user, pattern, True)
+        hits = _people(db, pattern) + _subjects(db, pattern) + _classes(db, user, pattern, True)
+    elif user.role == "staff":  # the office has no classes
+        hits = _people(db, pattern, ("student",)) if may_see_records(user) else []
     else:
         hits = _classes(db, user, pattern, everything) + _work(db, user, pattern, everything)
         if user.role == "teacher":

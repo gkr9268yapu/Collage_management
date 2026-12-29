@@ -1,16 +1,17 @@
 /** One student on a full page: numbers, subjects, attendance day by day, academic history and personal details.
- * A teacher sees only their own classes, without GPA, history and private details: the server sends nothing else. */
+ * A teacher sees only their own classes, without GPA, history and private details: the server sends nothing else.
+ * Level 2 (student records) sees what the admin sees, but has no button that changes anything. */
 import { Fragment, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { isAdmin, isTeacher, seesMore } from '../../lib/access'
-import { query } from '../../lib/api'
-import { useGet } from '../../lib/data'
+import { isAdmin, isTeacher, mayOpen, seesMore, seesRecords } from '../../lib/access'
+import { download, query } from '../../lib/api'
+import { useGet, useSave } from '../../lib/data'
 import { day, dayMonth, fullDate, kindName, many, num, STUDY, toDate } from '../../lib/format'
 import { useMe } from '../../lib/session'
 import { schoolWeeks } from '../../lib/weeks'
 import type { HistoryOut, HistorySession, StudentClass, StudentDetail, StudentStatusOut } from '../../lib/types'
 import { Icon } from '../../ui/icons'
-import { Avatar, Back, Bar, Empty, Filter, Load, Mark, Note, Status, Tag } from '../../ui/kit'
+import { Avatar, Back, Bar, Button, Empty, Filter, Load, Mark, Note, Status, Tag } from '../../ui/kit'
 import { goodness, lateNote, PartsTable } from '../shared/parts'
 import { DetailGroups, Facts } from '../shared/Profile'
 import { Breaks } from '../shared/requests'
@@ -35,9 +36,10 @@ const notHandedIn = (classes: StudentClass[]) =>
 function Student({ id }: { id: number }) {
   const me = useMe()
   const admin = isAdmin(me)
+  const full = seesRecords(me)
   const [session, setSession] = useState('')
-  const q = useGet<StudentDetail>(`/students/${id}${query({ academic_session: session })}`, { keep: true })
-  const history = useGet<HistoryOut>(admin ? `/admin/students/${id}/history` : null)
+  const q = useGet<StudentDetail>(`${full && !admin ? '/records' : ''}/students/${id}${query({ academic_session: session })}`, { keep: true })
+  const history = useGet<HistoryOut>(full ? `/${admin ? 'admin' : 'records'}/students/${id}/history` : null)
   return (
     <>
       <BackLink />
@@ -55,14 +57,15 @@ function Student({ id }: { id: number }) {
                   <p className="mute">{s.student_no}, {s.program.code}{s.section && ` section ${s.section.name}`}{s.batch_year && `, batch ${s.batch_year}`} {s.study_status !== 'studying' && <Tag kind={s.study_status === 'dropped_out' ? 'bad' : s.study_status === 'on_break' ? 'warn' : 'good'}>{STUDY[s.study_status]}{s.status_on && ` ${s.study_status === 'on_break' ? 'since' : 'on'} ${fullDate(s.status_on)}`}</Tag>} {!s.is_active && s.study_status !== 'dropped_out' && <Tag kind="bad">Login is off</Tag>}</p>
                 </div>
                 {admin && <Suspense fallback={null}><StudentTools id={id} /></Suspense>}
+                {full && !admin && <SavePdf id={id} />}
               </header>
               <dl className="numbers">
-                {admin && <Figure name="GPA" value={h?.gpa?.toFixed(2)} />}
-                {admin && <Figure name="Credits" value={h && num(h.credits)} more={h?.program.total_credits && `of ${num(h.program.total_credits)}`} />}
+                {full && <Figure name="GPA" value={h?.gpa?.toFixed(2)} />}
+                {full && <Figure name="Credits" value={h && num(h.credits)} more={h?.program.total_credits && `of ${num(h.program.total_credits)}`} />}
                 <Figure name={ended ? 'Attendance' : 'Attendance now'} value={now.percent !== null && `${now.percent}%`} />
                 <Figure name="Work not handed in" value={classes.length > 0 && String(notHandedIn(classes))} />
               </dl>
-              <JumpBar items={[['subjects', 'Subjects'], ['attendance', 'Attendance'], ...(admin ? [['history', 'Academic history'] as const] : []), ['details', 'Details']]} beside={!s.private}>
+              <JumpBar items={[['subjects', 'Subjects'], ['attendance', 'Attendance'], ...(full ? [['history', 'Academic history'] as const] : []), ['details', 'Details']]} beside={!s.private}>
                 {(sessions.length > 1 || (sessions.length === 1 && academic_session_id !== sessions[0]!.id)) && (
                   <Filter label="Session" value={academic_session_id ?? ''} onChange={(e) => setSession(e.target.value)}>
                     {!sessions.some((x) => x.id === academic_session_id) && <option value={academic_session_id ?? ''}>Current session</option>}
@@ -75,11 +78,11 @@ function Student({ id }: { id: number }) {
                   <section id="subjects" className="part" key={`s${academic_session_id}`}>
                     <h2>Subjects</h2>
                     {classes.length === 0
-                      ? <Empty>{isTeacher(me) && !seesMore(me) ? 'None of your classes in this session.' : 'No classes in this session.'}</Empty>
+                      ? <Empty>{isTeacher(me) && !seesMore(me) && !full ? 'None of your classes in this session.' : 'No classes in this session.'}</Empty>
                       : <Subjects classes={classes} student={id} ended={ended} />}
                   </section>
                   {classes.length > 0 && <section id="attendance" className="part" key={`a${academic_session_id}`}><h2>Attendance</h2><Days classes={classes} /></section>}
-                  {admin && <section id="history" className="part"><h2>Academic history</h2><Load q={history}>{(x) => <Timeline h={x} />}</Load></section>}
+                  {full && <section id="history" className="part"><h2>Academic history</h2><Load q={history}>{(x) => <Timeline h={x} admin={admin} />}</Load></section>}
                 </div>
                 <aside id={s.private ? undefined : 'details'} className="part">
                   <div className={s.private ? 'wide-window' : undefined}>
@@ -102,7 +105,12 @@ function Student({ id }: { id: number }) {
   )
 }
 
-/** Dropped out, passed out, study break, came back: the newest first. Only for the admin. */
+const SavePdf = ({ id }: { id: number }) => {
+  const pdf = useSave(() => download(`/records/students/${id}/history/pdf`))
+  return <div className="actions"><Button icon="save" busy={pdf.isPending} title="Academic history as a PDF" onClick={() => pdf.mutate()}>Save as PDF</Button></div>
+}
+
+/** Dropped out, passed out, study break, came back: the newest first. Not for teachers. */
 const StatusChanges = ({ list }: { list: StudentStatusOut[] }) => (
   <>
     <h2>Changes of the status</h2>
@@ -122,8 +130,8 @@ const StatusChanges = ({ list }: { list: StudentStatusOut[] }) => (
 function BackLink() {
   const go = useNavigate()
   const { state, key } = useLocation() as { state: { list?: string } | null; key: string }
-  const admin = isAdmin(useMe())
-  if (state?.list !== undefined || key === 'default') return admin ? <Back to={`/students${state?.list ?? ''}`}>Students</Back> : <Back to="/courses">Courses</Back>
+  const me = useMe()
+  if (state?.list !== undefined || key === 'default') return seesRecords(me) ? <Back to={`/${isAdmin(me) ? 'students' : 'records'}${state?.list ?? ''}`}>Students</Back> : <Back to="/courses">Courses</Back>
   return <button type="button" className="back" onClick={() => go(-1)}><Icon name="left" size={16} />Back</button>
 }
 
@@ -214,6 +222,7 @@ function Subjects({ classes, student, ended }: { classes: StudentClass[]; studen
 }
 
 function SubjectMarks({ c, student }: { c: StudentClass; student: number }) {
+  const open = mayOpen(useMe(), c.offering)
   return (
     <div className="subject-marks">
       <div>
@@ -223,7 +232,7 @@ function SubjectMarks({ c, student }: { c: StudentClass; student: number }) {
             <tbody>
               {c.work.map((w) => (
                 <tr key={w.assignment_id}>
-                  <td><Link to={`/work/${w.assignment_id}?student=${student}`}><b>{w.title}</b></Link><small>{kindName(w.kind)}, week {w.week_no}</small></td>
+                  <td>{open ? <Link to={`/work/${w.assignment_id}?student=${student}`}><b>{w.title}</b></Link> : <b>{w.title}</b>}<small>{kindName(w.kind)}, week {w.week_no}</small></td>
                   <td><Status value={w.result.status} /></td><td className="n">{num(w.result.final_marks)} / {num(w.max_marks)}</td>
                 </tr>
               ))}
@@ -233,8 +242,8 @@ function SubjectMarks({ c, student }: { c: StudentClass; student: number }) {
       </div>
       <div>
         <PartsTable parts={c.parts} soFar={c.so_far} grade={c.grade} />
-        <p><Link to={`/classes/${c.offering.id}/grades/${student}`}>All marks, week by week</Link></p>
-        <p><Link to={`/classes/${c.offering.id}`}>Open the class</Link></p>
+        {open && <p><Link to={`/classes/${c.offering.id}/grades/${student}`}>All marks, week by week</Link></p>}
+        {open && <p><Link to={`/classes/${c.offering.id}`}>Open the class</Link></p>}
       </div>
     </div>
   )
@@ -309,11 +318,11 @@ function Weeks({ c }: { c: StudentClass }) {
 }
 
 // ---------- academic history ----------
-function Timeline({ h }: { h: HistoryOut }) {
+function Timeline({ h, admin }: { h: HistoryOut; admin: boolean }) {
   if (!h.sessions.length) return <Empty>No sessions yet.</Empty>
   return (
     <>
-      {h.credits_missing && <Note>Courses without credits are not in the GPA. You can add the credits of a course on the page Courses.</Note>}
+      {h.credits_missing && <Note>Courses without credits are not in the GPA. {admin ? 'You' : 'The admin'} can add the credits of a course on the page Courses.</Note>}
       <ol className="timeline">
         {[...h.sessions].reverse().map((s) => <TimelineSession key={s.name + s.start_date} s={s} />)}
       </ol>

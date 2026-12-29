@@ -141,6 +141,15 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Student form (website and app): choose a province, then only its districts can be chosen. Write India as country: both can be typed
 - [ ] Import a file with a wrong district: nobody is added, and you see the row
 
+## Student records (website: Level 2, founder, management with the tick)
+- [ ] Give somebody Level 2: their menu has Home, Students and Settings. Students shows everybody who studies, ten on a page
+- [ ] Try the search and each filter, also "Added in" with a session. "Clear all" brings everybody back
+- [ ] Open a student: details, GPA, history, days and marks are there, "Save as PDF" works, and there is no button to change anything
+- [ ] Back: the list is as you left it
+- [ ] Founder: Reports, click some numbers (Women, a province, a district, Added, a section): the list has exactly that many students
+- [ ] Management with only the tick for reports, and Level 1: the numbers in Reports can't be clicked, and /portal/records says the page does not exist
+- [ ] A student with an approved leave: Level 2 sees "approved leave" on the day, not the reason
+
 ## Files inside the app
 - [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.
