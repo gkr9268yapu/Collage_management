@@ -207,56 +207,58 @@ function OnePerson({ a, p, onDirty, onAccount, onBack }: PersonProps) {
   const waits = [...levels].filter((x) => LATER.has(x))
   return (
     <>
-      <div className="person-head">
-        <Button small icon="left" className="access-back" onClick={onBack}>People</Button>
-        <div><h2>{p.full_name}</h2><p className="mute">{[p.job_title ?? (p.role === 'teacher' ? 'Teacher' : null), p.login_id].filter(Boolean).join(', ')}</p></div>
-        {p.role !== 'teacher' && (!locked || p.id === me.id) && <IconButton icon="edit" label="Edit name and position" onClick={() => setEditing(true)} />}
-      </div>
-      {locked && <Note>{p.why_not_change}.</Note>}
-      <div className={levels.has('management') || levels.has('head') || pages.length > 1 ? 'access-form two' : 'access-form'}>
-        <fieldset>
-          <legend>Access levels</legend>
-          {a.levels.map(({ key, name, why_not }) => {
-            const why = why_not ?? (key === 'head' && p.role !== 'teacher' ? 'Only for a teacher' : null)
-            return (
-              <Check key={key} checked={levels.has(key)} disabled={locked || !!why} onChange={(e) => setLevel(key, e.target.checked)}
-                label={<><b>{name}</b><small>{ABOUT[key as Level]}</small>{why && !locked && <small className="why">{why}</small>}</>} />
-            )
-          })}
-        </fieldset>
-        <div>
-          {levels.has('management') && (
-            <>
-              <fieldset><legend>May see</legend>{SEE.map(rightCheck)}</fieldset>
-              <fieldset><legend>May decide</legend>{DECIDE.map(rightCheck)}</fieldset>
-            </>
-          )}
-          {levels.has('head') && (
-            <>
-              <fieldset>
-                <legend>Head of which program?</legend>
-                {a.programs.map((x) => (
-                  <label key={x.id} className="check"><input type="radio" name="program" checked={program === x.id} disabled={locked || !founder} onChange={() => { touch(); setProgram(x.id) }} /><span>{x.code}<small>{x.name}</small></span></label>
-                ))}
-              </fieldset>
-              <fieldset>
-                <legend>May do there</legend>
-                {TICKS.map(([key, label]) => <Check key={key} checked={ticks.has(key)} disabled={locked || !founder} onChange={(e) => setTick(key, e.target.checked)} label={<>{label}{key === 'move' && <small>Saved now, works when the timetable is built</small>}</>} />)}
-              </fieldset>
-            </>
-          )}
-          <h3>The menu this person sees</h3>
-          <ul className="menu-preview">{pages.map((x) => <li key={x}>{menuLabel(x, levels.has('admin'))}</li>)}</ul>
-          {waits.length > 0 && <p className="mute small-top">The pages for {waits.map((x) => SHORT[x]).join(', ')} come with the next stages.</p>}
+      <section className="block">
+        <div className="person-head">
+          <Button small icon="left" className="access-back" onClick={onBack}>People</Button>
+          <div><h2>{p.full_name}</h2><p className="mute">{[p.job_title ?? (p.role === 'teacher' ? 'Teacher' : null), p.login_id].filter(Boolean).join(', ')}</p></div>
+          {p.role !== 'teacher' && (!locked || p.id === me.id) && <IconButton icon="edit" label="Edit name and position" onClick={() => setEditing(true)} />}
         </div>
-      </div>
-      {!locked && (
-        <div className="actions left save-access">
-          <Button kind="main" busy={save.isPending} disabled={!touched || (levels.has('head') && program === null)} onClick={() => void submit()}>Save access</Button>
-          <span className="mute">{levels.has('head') && program === null ? 'Choose the program first' : !p.email_step && ['founder', 'management', 'admin', 'hr'].some((x) => levels.has(x)) ? 'After saving this person logs in again, with a code by email' : touched ? 'Not saved yet' : 'Works at once'}</span>
+        {locked && <Note>{p.why_not_change}.</Note>}
+        <div className={levels.has('management') || levels.has('head') || pages.length > 1 ? 'access-form two' : 'access-form'}>
+          <fieldset>
+            <legend>Access levels</legend>
+            {a.levels.map(({ key, name, why_not }) => {
+              const why = why_not ?? (key === 'head' && p.role !== 'teacher' ? 'Only for a teacher' : null)
+              return (
+                <Check key={key} checked={levels.has(key)} disabled={locked || !!why} onChange={(e) => setLevel(key, e.target.checked)}
+                  label={<><b>{name}</b><small>{ABOUT[key as Level]}</small>{why && !locked && <small className="why">{why}</small>}</>} />
+              )
+            })}
+          </fieldset>
+          <div>
+            {levels.has('management') && (
+              <>
+                <fieldset><legend>May see</legend>{SEE.map(rightCheck)}</fieldset>
+                <fieldset><legend>May decide</legend>{DECIDE.map(rightCheck)}</fieldset>
+              </>
+            )}
+            {levels.has('head') && (
+              <>
+                <fieldset>
+                  <legend>Head of which program?</legend>
+                  {a.programs.map((x) => (
+                    <label key={x.id} className="check"><input type="radio" name="program" checked={program === x.id} disabled={locked || !founder} onChange={() => { touch(); setProgram(x.id) }} /><span>{x.code}<small>{x.name}</small></span></label>
+                  ))}
+                </fieldset>
+                <fieldset>
+                  <legend>May do there</legend>
+                  {TICKS.map(([key, label]) => <Check key={key} checked={ticks.has(key)} disabled={locked || !founder} onChange={(e) => setTick(key, e.target.checked)} label={<>{label}{key === 'move' && <small>Saved now, works when the timetable is built</small>}</>} />)}
+                </fieldset>
+              </>
+            )}
+            <h3>The menu this person sees</h3>
+            <ul className="menu-preview">{pages.map((x) => <li key={x}>{menuLabel(x, levels.has('admin'))}</li>)}</ul>
+            {waits.length > 0 && <p className="mute small-top">The pages for {waits.map((x) => SHORT[x]).join(', ')} come with the next stages.</p>}
+          </div>
         </div>
-      )}
-      <section className="block login-of">
+        {!locked && (
+          <div className="actions left save-access">
+            <Button kind="main" busy={save.isPending} disabled={!touched || (levels.has('head') && program === null)} onClick={() => void submit()}>Save access</Button>
+            <span className="mute">{levels.has('head') && program === null ? 'Choose the program first' : !p.email_step && ['founder', 'management', 'admin', 'hr'].some((x) => levels.has(x)) ? 'After saving this person logs in again, with a code by email' : touched ? 'Not saved yet' : 'Works at once'}</span>
+          </div>
+        )}
+      </section>
+      <section className="block">
         <h3>Login</h3>
         {p.why_not_login ? <p className="mute">{p.why_not_login}.</p> : (
           <div className="actions left">
