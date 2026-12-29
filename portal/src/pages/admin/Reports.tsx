@@ -222,7 +222,7 @@ function Programs({ r }: { r: ReportOut }) {
     const what = COUNTS[i]!
     const count = <Count n={n} of={`${of}, ${what === 'studying' ? 'studying' : WHAT.find(([k]) => k === what)![1].toLowerCase()}`} find={{ ...find, ...(what !== 'studying' && { event: what, session: r.session_id }) }} />
     return (
-      <td key={what} className="n">{bar && i === 0 ? <span className="with-bar"><span className="track"><i style={{ width: `${(n / most) * 100}%` }} /></span>{count}</span> : count}</td>
+      <td key={what} className="n">{bar && i === 0 ? <span className="with-bar">{count}<span className="track"><i style={{ width: `${(n / most) * 100}%` }} /></span></span> : count}</td>
     )
   })
   return (

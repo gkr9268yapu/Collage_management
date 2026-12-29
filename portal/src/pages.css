@@ -629,15 +629,18 @@ main:has(> .report) { min-height: calc(100vh - var(--top)); padding-bottom: 26px
 .report .count-link, .programs td .count-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 .programs td .count-link:hover, .report .count-link:hover { color: var(--link); text-decoration-color: currentColor; }
 .by-program .scroll { margin: 6px -8px 0; }
-.programs th, .programs td { padding-inline: 8px; }
-.programs th:first-child { width: 34%; }
-.programs th:nth-child(3) { width: 24%; }
+.programs { table-layout: fixed; min-width: 560px; }
+.programs th, .programs td { padding-inline: 6px; }
+.programs .n { text-align: center; }
+.programs th:first-child { width: 29%; }
+.programs th:nth-child(n+5) { width: 16.5%; }
 .programs .name { display: inline-flex; align-items: center; gap: 4px; margin-left: -4px; }
 .programs td:first-child small { padding-left: 18px; }
 .programs .sub td { padding-top: 7px; padding-bottom: 7px; background: var(--ground); }
 .programs .sub td:first-child { padding-left: 30px; }
 .with-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
-.with-bar .track { flex: 1; min-width: 40px; max-width: 260px; }
+.programs .with-bar { flex-direction: column; justify-content: center; gap: 7px; }
+.programs .track { width: min(100%, 90px); height: 7px; }
 @media (min-width: 2100px) { .report { --grow: 1.2; } }
 @media (min-width: 2700px) { .report { --grow: 1.4; } }
 @media (max-width: 1240px) {
@@ -651,7 +654,6 @@ main:has(> .report) { min-height: calc(100vh - var(--top)); padding-bottom: 26px
   .report-grid, .report-grid > .four { gap: 12px; }
   .report-grid > :is(.who-now, .filled) { grid-column: 1 / -1; }
   .hbars button { grid-template-columns: 16px 114px 1fr; } .hbars .inside li { grid-template-columns: 110px 1fr 40px; }
-  .with-bar .track { display: none; }
 }
 @media (max-width: 560px) { .report-grid > .four { grid-template-columns: minmax(0, 1fr); } .plot li small { width: 58px; font-size: 12px; } }
 @media print { .report { zoom: 1; min-height: 0; } }
