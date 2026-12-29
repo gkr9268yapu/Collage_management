@@ -1107,6 +1107,18 @@ The website looked too large at 100% (the user liked it at 75%). Now one number 
 - **The paper of an answer** keeps the sizes of Word (12 pt), and is only shown a little smaller (`--paper`).
 - To make everything larger or smaller, change only those numbers. Test: `portal/src/test/scale.test.ts`.
 
+## 8zs. Lists and cards look the same on every page
+
+- **Lists:** the first column (a name) is on the left; every other column stands in the middle under its title. Before, numbers
+  were on the right and words on the left, so "Credits" and "Grade" touched and a big hole came after them. The rule is once in
+  `portal/src/styles.css` (`.table`). `id-first` = the ID comes before the name, so the first two columns are on the left.
+- **Cards:** every part of a page is a soft card on a grey ground, as in Reports (last part of `portal/src/pages.css`).
+- **Home of the office people:** Students, Reports, People and access (and Absent today) are cards side by side.
+- **Student:** Attendance shows the days of each subject under its numbers (a computer only; a phone shows them on the page of
+  the subject). Grades shows what each total is made of. Nothing new comes from the server: the same addresses as before.
+- **A crash was found and fixed:** leaving the marking page made the whole website white in new versions of Chrome. The function
+  in `useEffect` gave back what `scrollIntoView` returns, and React called it. Always write `useEffect(() => { ... })` with braces.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

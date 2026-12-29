@@ -87,7 +87,7 @@ export function ChangeEmail({ onClose }: { onClose: () => void }) {
   const [codes, setCodes] = useState({ new_code: '', old_code: '' })
   const [error, setError] = useState<string | null>(null)
   const form = useRef<HTMLFormElement>(null)
-  useEffect(() => form.current?.querySelector('input')?.focus(), [step])
+  useEffect(() => { form.current?.querySelector('input')?.focus() }, [step])
   const sent = useRef(false) // the first window closes itself after sending; then the second one comes
   const save = useSave(() => api<MeOut>('/me/email/confirm', { json: { ticket: step!.ticket, new_code: codes.new_code, old_code: step!.first ? null : codes.old_code } }), { again: ['/me/logins'], quiet: true })
   if (!step)

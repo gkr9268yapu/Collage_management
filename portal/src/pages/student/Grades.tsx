@@ -4,7 +4,7 @@ import { useGet, useSave } from '../../lib/data'
 import { num } from '../../lib/format'
 import { SessionPicker, useSessions } from '../../lib/sessions'
 import type { HistoryOut, MyGradeSummary, StudentGrades } from '../../lib/types'
-import { Button, Empty, Load, Note, PageHead } from '../../ui/kit'
+import { Button, Empty, Load, Note, PageHead, Tag } from '../../ui/kit'
 import { History } from '../shared/History'
 import { PartsTable } from '../shared/parts'
 import { WeekMarks } from '../shared/WeekMarks'
@@ -18,24 +18,43 @@ export function GradesPage() {
       <PageHead title="My grades"><SessionPicker /></PageHead>
       <Load q={q}>
         {(rows) => rows.length === 0 ? <Empty>You have no classes in this session yet.</Empty> : (
+          <>
           <div className="scroll">
-            <table className="table">
-              <thead><tr><th>Subject</th><th className="n">Total</th><th className="n">Percent</th><th>Grade</th></tr></thead>
+            <table className="table same-width">
+              <thead><tr><th>Subject</th><th className="n">Total</th><th className="n">Percent</th><th>Grade</th><th>Status</th></tr></thead>
               <tbody>
                 {rows.map(({ offering: o, grade: g, so_far: now }) => (
                   <tr key={o.id}>
                     <td><Link to={`/classes/${o.id}/grades`}><b>{o.subject.name}</b></Link><small>{o.subject.code}</small></td>
-                    {g ? <><td className="n">{num(g.total)} / {num(g.max_total)}</td><td className="n">{num(g.percent)}%</td><td><b>{g.letter ?? '–'}</b></td></> : <><td className="n">{num(now.total)} / {num(now.max_total)}</td><td colSpan={2} className="mute">So far. The final grade comes after the session.</td></>}
+                    <td className="n"><Total of={g ?? now} /></td>
+                    <td className="n">{g ? `${num(g.percent)}%` : '–'}</td>
+                    <td><b>{g?.letter ?? '–'}</b></td>
+                    <td>{g ? <Tag kind="good">Final</Tag> : <Tag>So far</Tag>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {rows.some((r) => !r.grade) && <p className="under-list">So far: the total grows with every mark and every class day. Percent and final grade come after the session.</p>}
+          <div className="parts-of">
+            {rows.map(({ offering: o }) => <PartsOf key={o.id} id={o.id} name={o.subject.name} />)}
+          </div>
+          </>
         )}
       </Load>
     </>
   )
 }
+
+/** What the total of one subject is made of. */
+function PartsOf({ id, name }: { id: number; name: string }) {
+  const q = useGet<StudentGrades>(`/me/grades/${id}`)
+  return <section className="block"><h2>{name}</h2><Load q={q} lines={3}>{(g) => <PartsTable parts={g.parts} soFar={g.so_far} grade={g.grade} />}</Load></section>
+}
+
+const Total = ({ of: t }: { of: { total: number | null; max_total: number } }) => (
+  <span className="under"><b>{num(t.total)} / {num(t.max_total)}</b><span className="track"><i style={{ width: `${t.max_total ? Math.min(100, ((t.total ?? 0) / t.max_total) * 100) : 0}%` }} /></span></span>
+)
 
 export function ClassGradesPage() {
   const { id } = useParams()

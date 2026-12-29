@@ -8,11 +8,15 @@ const STATE = { enrolled: 'Studying now', waiting: 'Waiting for grade', complete
 export function History({ h }: { h: HistoryOut }) {
   return (
     <>
-      <div className="gpa">
-        <p className="big">{h.gpa === null ? 'No GPA yet' : `${h.gpa.toFixed(2)} GPA`}{h.letter && <span className="tag">{h.letter}</span>}</p>
-        <p className="mute">{num(h.credits)}{h.program.total_credits !== null && ` of ${num(h.program.total_credits)}`} credits, {h.program.name}{h.program.started && `. Started ${fullDate(h.program.started)}`}{h.program.status_on && `. ${STUDY[h.program.status]} on ${fullDate(h.program.status_on)}`}</p>
-        {h.program.total_credits !== null && <Bar percent={(h.credits / h.program.total_credits) * 100} color="var(--link)" />}
-      </div>
+      <dl className="numbers">
+        <div><dt>GPA</dt><dd>{h.gpa === null ? '–' : h.gpa.toFixed(2)}{h.letter && <span className="tag">{h.letter}</span>}</dd></div>
+        <div>
+          <dt>Credits</dt><dd>{num(h.credits)}{h.program.total_credits !== null && <small> of {num(h.program.total_credits)}</small>}</dd>
+          {h.program.total_credits !== null && <Bar percent={(h.credits / h.program.total_credits) * 100} color="var(--link)" />}
+        </div>
+        <div><dt>Program</dt><dd className="text">{h.program.name}</dd></div>
+        <div><dt>{h.program.status_on ? STUDY[h.program.status] : 'Started'}</dt><dd className="text">{h.program.status_on ? fullDate(h.program.status_on) : h.program.started ? fullDate(h.program.started) : '–'}{h.program.status_on && h.program.started && <small> started {fullDate(h.program.started)}</small>}</dd></div>
+      </dl>
       {h.credits_missing && <Note>Courses without credits are not in the GPA. The college office can add the credits.</Note>}
       {h.sessions.length === 0 && <Empty>No sessions yet.</Empty>}
       {[...h.sessions].reverse().map((s) => (

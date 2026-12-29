@@ -48,7 +48,7 @@ export function ManageClass({ o }: { o: OfferingOut }) {
             <>
               <div className="filters"><SearchBox value={find} onChange={setFind} placeholder="Find a student" /><span className="mute total">{many(enrolled.length, 'student')}</span></div>
               <div className="scroll">
-                <table className="table">
+                <table className="table id-first">
                   <thead><tr><th>ID</th><th>Student</th><th>Joined</th><th className="n">Present so far</th><th /></tr></thead>
                   <tbody>
                     {enrolled.filter((s) => `${s.full_name} ${s.student_no}`.toLowerCase().includes(find.trim().toLowerCase())).map((s) => (

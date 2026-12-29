@@ -6,6 +6,7 @@ import { useMe } from '../../lib/session'
 import { useSessions, weekOf } from '../../lib/sessions'
 import type { AssignmentOut, ChatOut, HomeOut, OfferingOut } from '../../lib/types'
 import { Bar, Empty, LinkButton, Load, PageHead, Tag } from '../../ui/kit'
+import { Icon, type IconName } from '../../ui/icons'
 import { RequestBoard } from '../admin/Board'
 import { useQueries } from '@tanstack/react-query'
 import { api } from '../../lib/api'
@@ -69,40 +70,30 @@ export function HomePage() {
 /** Somebody of the office (founder, management, HR, ...). Their own pages come with the next stages. */
 export function OfficeHomePage() {
   const me = useMe()
+  const doors: { may: boolean; title: string; text: string; icon: IconName; to: string }[] = [
+    { may: makesCalls(me), title: 'Absent today', text: 'Students who are absent without an approved leave. Call them, and write what you hear.', icon: 'phone' as const, to: '/absent' },
+    { may: seesRecords(me), title: 'Students', text: 'The record of every student: details, attendance, marks, grades and history. Only to look.', icon: 'cap' as const, to: '/records' },
+    { may: seesReports(me), title: 'Reports', text: 'How many students study here, how many came and left, and where they come from. Only numbers.', icon: 'pie' as const, to: '/reports' },
+    { may: givesAccess(me), title: 'People and access', text: 'Add the people who work at the college, and choose what each of them may see and change.', icon: 'key' as const, to: '/access' },
+  ].filter((d) => d.may)
   return (
     <>
       <PageHead title={longDay(isoDay(new Date()))} sub={`Welcome, ${me.full_name}`} />
       {answersRequests(me) && <RequestBoard />}
-      {makesCalls(me) && (
-        <section className="block">
-          <h2>Absent today</h2>
-          <p>Students who are absent without an approved leave. Call them, and write what you hear.</p>
-          <p className="office-link"><LinkButton kind="main" icon="phone" to="/absent">Open Absent today</LinkButton></p>
-        </section>
+      {doors.length > 0 && (
+        <div className="doors">
+          {doors.map((d) => (
+            <section key={d.to} className="door">
+              <h2><span className="round"><Icon name={d.icon} /></span>{d.title}</h2>
+              <p>{d.text}</p>
+              <LinkButton kind="main" icon={d.icon} to={d.to}>Open {d.title}</LinkButton>
+            </section>
+          ))}
+        </div>
       )}
-      {seesRecords(me) && (
-        <section className="block">
-          <h2>Students</h2>
-          <p>The record of every student: details, attendance, marks, grades and history. Only to look.</p>
-          <p className="office-link"><LinkButton kind="main" icon="cap" to="/records">Open Students</LinkButton></p>
-        </section>
-      )}
-      {seesReports(me) && (
-        <section className="block">
-          <h2>Reports</h2>
-          <p>How many students study here, how many came and left, and where they come from. Only numbers.</p>
-          <p className="office-link"><LinkButton kind="main" icon="pie" to="/reports">Open Reports</LinkButton></p>
-        </section>
-      )}
-      {givesAccess(me) ? (
-        <section className="block">
-          <h2>People and access</h2>
-          <p>Add the people who work at the college, and choose what each of them may see and change.</p>
-          <p className="office-link"><LinkButton kind="main" icon="key" to="/access">Open People and access</LinkButton></p>
-          <p className="mute">The other pages for your work come with the next stages.</p>
-        </section>
-      ) : answersRequests(me) || makesCalls(me) || seesReports(me) || seesRecords(me) ? null : me.levels.length ? <Empty>Your login works. The pages for {roleName(me)} come with the next stages.</Empty>
-        : <Empty>Your login works, but you have no access yet. Ask the founder to choose what you may do.</Empty>}
+      {givesAccess(me) ? <p className="mute">The other pages for your work come with the next stages.</p>
+        : answersRequests(me) || doors.length ? null : me.levels.length ? <Empty>Your login works. The pages for {roleName(me)} come with the next stages.</Empty>
+          : <Empty>Your login works, but you have no access yet. Ask the founder to choose what you may do.</Empty>}
     </>
   )
 }

@@ -42,8 +42,10 @@ export function ClassTable({ list, part, teachers = true }: { list: OfferingOut[
   const link = (o: OfferingOut) => `/classes/${o.id}${part && `/${part}`}`
   const status = (o: OfferingOut) => {
     const c = today?.classes_today.find((x) => x.offering_id === o.id)
-    if (c) return c.taken ? <Tag kind="good">Taken today</Tag> : <Tag kind="warn">Not taken today</Tag>
-    return null
+    // the admin gets only the classes that are still open; when every class of the list has class today, the others are done
+    const done = c?.taken || (!c && !!today && today.classes_total > 0 && today.classes_total === list.length)
+    if (done) return <Tag kind="good">Taken today</Tag>
+    return c ? <Tag kind="warn">Not taken today</Tag> : '–'
   }
   return (
     <>
@@ -115,7 +117,7 @@ export function ClassStudents({ o }: { o: OfferingOut }) {
             <>
               <div className="filters"><SearchBox value={find} onChange={setFind} placeholder="Find a student" /><span className="mute total">{many(rows.length, 'student')}</span></div>
               <div className="scroll">
-                <table className="table">
+                <table className="table id-first">
                   <thead><tr><th>ID</th><th>Student</th><th>Joined</th><th className="n">Present so far</th></tr></thead>
                   <tbody>
                     {rows.map((x) => (

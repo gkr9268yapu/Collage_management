@@ -171,6 +171,9 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] A class shows when each student joined and their class days; attendance before "Start session" shows a warning
 - [ ] A new class shows all weeks of its session; a DQ added in week 3 appears for students under Week 3, a draft does not
 - [ ] On a computer at 100% zoom: login and every page look compact, text is easy to read, nothing is cut off; also on a small laptop and a very wide screen
+- [ ] In every list the numbers and words stand in the middle under their titles; the name is on the left
+- [ ] Student: Attendance shows the days of each subject, Grades shows the parts of each total
+- [ ] Marking: open the answer of a student, then click another page in the menu: the page opens (it was white before)
 - [ ] On a phone: the menu opens, tables scroll sideways, nothing is cut off
 
 ## A new college (before handing it over)

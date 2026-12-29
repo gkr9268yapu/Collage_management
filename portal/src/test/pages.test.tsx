@@ -249,6 +249,19 @@ describe('teacher', () => {
     expect(await screen.findByText(/College Office set this mark, so it stays/)).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Save marks' })).toBeNull()
   })
+  it('leaves the marking page without a crash, also where scrolling returns a promise', async () => {
+    const student = { id: 11, login_id: '1', full_name: 'Asha Rai', role: 'student', photo_id: null }
+    const old = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = () => Promise.resolve() as unknown as void // new Chrome does this
+    try {
+      serve({ ...base(me), 'GET /assignments/30': work({ kind: 'assignment', counts: { students: 1, submitted: 0, late: 0, graded: 0 }, mine: null }), 'GET /offerings/7': CLASS, 'GET /assignments/30/submissions': [{ student, enrolled: true, submission_id: null, result: RESULT }] })
+      open('/work/30?student=11')
+      expect(await screen.findByLabelText('Marks out of 10', {}, { timeout: 5000 })).toBeVisible()
+      await userEvent.click(screen.getByRole('tab', { name: 'The task' }))
+      expect(screen.queryByLabelText('Marks out of 10')).toBeNull()
+      expect(screen.getByRole('tab', { name: 'The task' })).toBeVisible()
+    } finally { Element.prototype.scrollIntoView = old }
+  })
   it('marks an answer, and must give a reason to remove the late cut', async () => {
     const student = { id: 11, login_id: '1', full_name: 'Asha Rai', role: 'student', photo_id: null }
     const result = { ...RESULT, status: 'late' as const, submitted_at: '2026-12-20T00:00:00', late_days: 2, penalty_percent: 20 }

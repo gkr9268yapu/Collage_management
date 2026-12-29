@@ -20,16 +20,25 @@ export function AttendancePage() {
         {(rows) => rows.length === 0 ? <Empty>You have no classes in this session yet.</Empty> : (
           <div className="att-list">
             {rows.map((r, i) => (
-              <Link key={r.offering.id} to={`/classes/${r.offering.id}/attendance`}>
-                <AttendanceBar title={r.offering.subject.name} score={r.score} color={subjectColor(i)[0]} />
-                <div className="counts"><span><b className="P-text">{r.score.present}</b> present</span><span><b className="LP-text">{r.score.late}</b> late</span><span><b className="A-text">{r.score.absent}</b> absent</span></div>
-              </Link>
+              <section key={r.offering.id} className="att-card">
+                <Link to={`/classes/${r.offering.id}/attendance`}>
+                  <AttendanceBar title={r.offering.subject.name} score={r.score} color={subjectColor(i)[0]} />
+                  <div className="counts"><span><b className="P-text">{r.score.present}</b> present</span><span><b className="LP-text">{r.score.late}</b> late</span><span><b className="A-text">{r.score.absent}</b> absent</span></div>
+                </Link>
+                <Days id={r.offering.id} />
+              </section>
             ))}
           </div>
         )}
       </Load>
     </>
   )
+}
+
+/** The days of one subject under its numbers. A phone shows them on the page of the subject. */
+function Days({ id }: { id: number }) {
+  const q = useGet<MyClassDetail>(`/me/attendance/${id}`)
+  return <div className="phone-hide"><Load q={q} lines={4}>{(d) => <Calendar d={d} />}</Load></div>
 }
 
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']

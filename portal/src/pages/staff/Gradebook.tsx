@@ -45,7 +45,7 @@ function Book({ g }: { g: Gradebook }) {
       {parts && <ClassPartsDialog id={id} onClose={() => setParts(false)} />}
       {g.students.length === 0 ? <Empty>No students are in this class yet.</Empty> : (
         <div className="scroll">
-          <table className="table grades">
+          <table className="table grades id-first">
             <thead>
               <tr>
                 <th>ID</th><th>Student</th>

@@ -104,7 +104,7 @@ function Answer({ a, row, again, canMark, running, onNext, onBack }: { a: Assign
   const r = row.result
   const inPortal = row.submission_id !== null && !r.outside_app
   const sub = useGet<SubmissionOut>(inPortal ? `/submissions/${row.submission_id}` : null)
-  useEffect(() => top.current?.scrollIntoView?.({ block: 'nearest' }), [])
+  useEffect(() => { top.current?.scrollIntoView?.({ block: 'nearest' }) }, []) // braces: new browsers return a promise here, and React would call it when the page closes
   const state = !inPortal ? (r.outside_app ? 'Marked for work outside the app' : 'Nothing handed in') : `Handed in ${whenIn(r.submitted_at!)}${r.late_days ? `, ${many(r.late_days, 'day')} late` : ''}`
   return (
     <div ref={top}>

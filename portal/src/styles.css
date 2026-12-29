@@ -95,7 +95,7 @@ code { font-size: 14.5px; background: var(--soft); padding: 2px 6px; border-radi
 .actions.left { justify-content: flex-start; margin-top: 16px; }
 
 /* teachers and admins: top bar and side menu */
-.shell { min-height: 100vh; }
+.shell { min-height: 100vh; background: var(--ground); }
 .top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 14px; height: var(--top); padding: 0 26px; background: var(--page); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 14px; width: calc(var(--side) - 40px); flex: none; font-size: 20px; font-weight: 650; color: var(--ink); text-decoration: none; }
 .logo { display: block; width: auto; max-width: 100%; }
@@ -248,9 +248,12 @@ details[open] > summary.week-head::before { transform: rotate(45deg); }
 .table th { padding: 9px 12px; border-bottom: 1px solid var(--line); color: var(--mute); font-size: 15.5px; font-weight: 600; text-align: left; white-space: nowrap; vertical-align: bottom; }
 .table td { padding: 11px 12px; border-bottom: 1px solid var(--line); }
 .table td small, .table th small { display: block; font-weight: 400; }
-.table .n { text-align: right; font-variant-numeric: tabular-nums; }
-.table .c { text-align: center; }
-.table .end { text-align: right; }
+/* One layout for every list: the name on the left, everything else centered under its title, buttons on the right.
+   Lists without titles (tbody only) stay on the left. .id-first: an ID stands before the name. */
+.table .n { font-variant-numeric: tabular-nums; }
+.table .c, .table .n, .table:has(> thead):not(.inputs) > * > tr > * + *, .table.inputs .n, .table.inputs .n input { text-align: center; }
+.table.id-first > * > tr > :nth-child(2), .table.changes > * > tr > :nth-child(2), .table > * > tr > .tick + * { text-align: left !important; }
+.table .end, .table:has(> thead) > * > tr > .end { text-align: right; }
 .table .btn, .table .icon-btn, .table .seg { vertical-align: middle; }
 .scroll + .block, .scroll + h2 { margin-top: 28px; }
 .table.history { table-layout: fixed; min-width: 560px; }
@@ -285,11 +288,11 @@ details[open] > summary.week-head::before { transform: rotate(45deg); }
 .table.same th:first-child { width: 38%; }
 .table.same th:nth-child(2) { width: 22%; }
 .name { padding: 0; border: 0; background: none; font-weight: 600; text-align: left; }
-.table.grades th .btn { display: flex; margin: 6px 0 0 auto; }
+.table.grades th .btn { display: flex; margin: 6px auto 0; }
 .table.inputs { min-width: 500px; }
 .table.inputs td { padding: 6px 8px; }
 .table.inputs input, .table.inputs select, input.cell, .holiday-row input { width: 100%; height: 38px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--page); }
-.table input.cell { width: 82px; text-align: right; }
+.table input.cell { width: 82px; text-align: center; }
 .table input.cell.wrong { border-color: var(--bad); background: var(--no-bg); }
 .bulk { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; padding: 10px 14px; border-radius: var(--r); background: var(--tint); }
 .bulk > span { display: flex; flex-wrap: wrap; gap: 8px; }

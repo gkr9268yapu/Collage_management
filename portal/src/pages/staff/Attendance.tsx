@@ -58,7 +58,7 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
   // approved leave and not marked yet: A is chosen already, and the teacher can change it
   const ready = (): Record<number, P> => ({ ...saved(), ...Object.fromEntries(d.students.filter((s) => s.on_leave && !s.status && open(s)).map((s) => [s.student_id, 'A' as P])) })
   const [marks, setMarks] = useState(ready)
-  useEffect(() => setMarks(ready()), [d.updated_at])
+  useEffect(() => { setMarks(ready()) }, [d.updated_at])
   const roster = d.students.filter((s) => s.enrolled)
   const differs = (from: Record<number, P>) => d.students.some((s) => marks[s.student_id] !== from[s.student_id])
   const dirty = differs(ready()) // what this person changed
@@ -92,7 +92,7 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
         {d.can_edit && <Button kind="main" busy={save.isPending} disabled={left > 0 || !differs(saved())} onClick={() => save.mutate()}>Save attendance</Button>}
       </div>
       <div className="scroll">
-        <table className="table attendance">
+        <table className="table attendance id-first">
           <thead>
             <tr>
               <th className="wide-only">ID</th><th>Student</th>
@@ -145,7 +145,7 @@ export function AttendanceSummaryPage() {
             <Load q={q}>
               {(s) => (
                 <div className="scroll">
-                  <table className="table">
+                  <table className="table id-first">
                     <thead><tr><th>ID</th><th>Student</th><th>Joined</th><th className="n">P</th><th className="n">LP</th><th className="n">A</th><th className="n">Present so far</th><th className="n">Of the session</th>{s.students.some((x) => x.marks !== null) && <th className="n">Marks of {num(s.rule.max_marks)}</th>}</tr></thead>
                     <tbody>
                       {s.students.map((x) => (
