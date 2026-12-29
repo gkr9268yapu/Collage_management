@@ -239,6 +239,17 @@ class FileInfo {
   factory FileInfo.fromJson(Map<String, dynamic> j) =>
       FileInfo(j['id'] as int, j['name'] as String, j['mime_type'] as String, j['size_bytes'] as int);
 
+  /// "PDF", "Word", "Excel"
+  String get kindName => switch (name.split('.').last.toLowerCase()) {
+    'pdf' => 'PDF',
+    'doc' || 'docx' => 'Word',
+    'xls' || 'xlsx' => 'Excel',
+    'ppt' || 'pptx' => 'PowerPoint',
+    'txt' => 'Text',
+    'zip' => 'ZIP',
+    _ => 'Photo',
+  };
+
   /// "1.2 MB", "340 KB"
   String get sizeText => sizeBytes >= 1024 * 1024
       ? '${(sizeBytes / 1024 / 1024).toStringAsFixed(1)} MB'

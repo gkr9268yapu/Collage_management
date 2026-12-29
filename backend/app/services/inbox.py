@@ -65,6 +65,16 @@ def mark_all_read(db: Session, user: User) -> None:
     db.commit()
 
 
+def chat_was_read(db: Session, user_id: int, offering_id: int, up_to: int) -> None:
+    """This person read the class chat up to message `up_to`: its notifications are read too. Newer ones stay."""
+    rows = db.execute(select(Notification.id, Notification.data).where(
+        Notification.user_id == user_id, Notification.read_at.is_(None), Notification.kind == "messages",
+        Notification.data.contains(f'"offering_id": "{offering_id}"', autoescape=True))).all()
+    seen = [i for i, data in rows if int(json.loads(data).get("message_id", 0)) <= up_to]  # older ones have no message_id
+    if seen:
+        db.execute(update(Notification).where(Notification.id.in_(seen)).values(read_at=utcnow()))
+
+
 def get_settings(db: Session, user: User) -> NotificationSettingsOut:
     row = db.get(NotificationSettings, user.id)
     if row is None:

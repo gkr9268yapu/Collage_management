@@ -65,6 +65,32 @@ describe('student', () => {
     all.push(message(2, 'In room 4'))
     expect(await screen.findByText('In room 4', {}, { timeout: 3000 })).toBeVisible()
   }, 10_000)
+  it('reading a chat takes its notification off the bell', async () => {
+    let unread = 1
+    let arrived = false
+    const message = { id: 1, offering_id: 7, sender: { id: 9, login_id: 'T1', full_name: 'Hari Thapa', role: 'teacher', photo_id: null }, type: 'text', body: 'Exam on Friday', file: null, poll: null, created_at: '2026-12-23T05:01:00', removed: false, removed_by: null, can_delete: false }
+    serve({ ...base(me), 'GET /me/notifications/unread': () => ({ unread }), 'GET /announcements': [{ offering: CLASS, unread: 1, last_message: null, can_post: true }], 'POST /offerings/7/messages/read': () => { unread = 0; return {} }, 'GET /offerings/7/messages': () => ({ messages: arrived ? [message] : [], has_more: false, can_post: true, can_poll: false, read_only_reason: null }) })
+    open('/classes/7/chat')
+    expect(await find('button', 'Notifications, 1 new')).toBeVisible()
+    arrived = true
+    await screen.findByText('Exam on Friday', {}, { timeout: 4000 })
+    expect(await find('button', 'Notifications')).toBeVisible()
+  }, 15_000)
+  it('a document in a message shows its first page and opens on a click; a Word file downloads', async () => {
+    const message = (id: number, name: string, mime_type: string) => ({ id, offering_id: 7, sender: { id: 9, login_id: 'T1', full_name: 'Hari Thapa', role: 'teacher', photo_id: null }, type: 'file', body: null, file: { id: 40 + id, name, mime_type, size_bytes: 204800 }, poll: null, created_at: `2026-12-23T05:0${id}:00`, removed: false, removed_by: null, can_delete: false })
+    const messages = [message(1, 'Week 4.pdf', 'application/pdf'), message(2, 'Locked.pdf', 'application/pdf'), message(3, 'Essay.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')]
+    const sent = serve({ ...base(me), 'GET /announcements': [{ offering: CLASS, unread: 0, last_message: null, can_post: true }], 'POST /offerings/7/messages/read': {}, 'GET /files/41/preview': 'picture', 'GET /files/41': 'the pdf', 'GET /offerings/7/messages': { messages, has_more: false, can_post: true, can_poll: false, read_only_reason: null } })
+    open('/classes/7/chat')
+    const card = await find('button', 'Open Week 4.pdf, PDF, 200 KB')
+    await waitFor(() => expect(card.querySelector('img')).toBeInTheDocument())
+    const locked = await find('button', 'Open Locked.pdf, PDF, 200 KB')
+    await waitFor(() => expect(locked.querySelector('.doc-page')).toBeNull()) // no picture: no empty white box
+    expect(await find('button', 'Download Essay.docx, Word, 200 KB')).toBeVisible()
+    expect(sent.some((s) => s.path === '/files/43/preview')).toBe(false)
+    expect(sent.some((s) => s.path === '/files/41')).toBe(false) // the whole file only when somebody opens it
+    await userEvent.click(card)
+    expect(await screen.findByTitle('Week 4.pdf')).toBeInTheDocument()
+  })
   it('removes a message for me or for everyone, like in WhatsApp', async () => {
     const message = (id: number, body: string, can_delete: boolean) => ({ id, offering_id: 7, sender: { id: can_delete ? 1 : 9, login_id: 'x', full_name: can_delete ? 'Asha Rai' : 'Hari Thapa', role: can_delete ? 'student' : 'teacher', photo_id: null }, type: 'text', body, file: null, poll: null, created_at: `2026-12-23T05:0${id}:00`, removed: false, removed_by: null, can_delete })
     const all = [message(1, 'From the teacher', false), message(2, 'My own', true)]

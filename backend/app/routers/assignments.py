@@ -22,7 +22,7 @@ from app.schemas.assignments import (
     SubmissionOut,
 )
 from app.services import assignments as svc
-from app.services import notify
+from app.services import notify, previews
 
 router = APIRouter(tags=["assignments"])
 
@@ -240,3 +240,11 @@ def put_reply_back(reply_id: int, user: User = Depends(get_current_user), db: Se
 def download_file(file_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     f, path = svc.readable_file(db, user, file_id)
     return FileResponse(path, media_type=f.mime_type, filename=f.original_name)
+
+
+@router.get("/files/{file_id}/preview")
+def preview_file(file_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """A small picture of the first page of a PDF; X-Pages says how many pages it has. 404 for other files."""
+    data, pages = previews.first_page(*svc.readable_file(db, user, file_id))
+    # a file never changes, so the browser may keep its picture for a day
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400", "X-Pages": str(pages)})

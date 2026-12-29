@@ -33,6 +33,7 @@ from app.models import ManagementRight, ProgramHead, UserLevel
 from app.services import assignments as assignment_svc
 from app.services import attendance as attendance_svc
 from tests.conftest import PASSWORD, auth, make_user
+from tests.test_previews import pdf
 
 API = "/api/v1"
 
@@ -110,6 +111,7 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("POST", "/replies/{reply_id}/restore"): ("any", "reply"),
     ("POST", "/submissions/{submission_id}/give-back"): ("staff", "sub"),
     ("GET", "/files/{file_id}"): ("any", "file"),
+    ("GET", "/files/{file_id}/preview"): ("any", "file"),
     # ---- grades ----
     ("GET", "/grade-scale"): ("any", None),
     ("GET", "/offerings/{offering_id}/grade-parts"): ("any", "class"),
@@ -298,7 +300,7 @@ def records(client, db, world, admin_headers, monkeypatch, tmp_path):
         "kind": "discussion", "week_no": 1, "title": "DQ", "max_marks": 10,
         "due_at": "2027-01-25T10:00:00Z", "publish": True}).json()
     sub = client.post(f"{API}/assignments/{dq['id']}/submission", headers=s1, data={"answer_text": "my view"},
-                      files=[("files", ("notes.txt", b"hello", "text/plain"))]).json()
+                      files=[("files", ("notes.pdf", pdf(), "application/pdf"))]).json()
     reply = client.post(f"{API}/submissions/{sub['id']}/replies", headers=s1, json={"body": "more"}).json()
     message = client.post(f"{API}/offerings/{world.it_n.id}/messages", headers=s1, data={"body": "hello"}).json()
     poll = client.post(f"{API}/offerings/{world.it_n.id}/polls", headers=t1,

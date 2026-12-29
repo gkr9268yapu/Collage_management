@@ -17,7 +17,7 @@ import '../assignments/class_assignments_screen.dart' show roleOf;
 import '../attendance/attendance_providers.dart' show classInfoProvider;
 import '../attendance/classes_screen.dart' show SessionPicker;
 import '../auth/auth_controller.dart';
-import '../files/file_viewer_screen.dart' show openFile;
+import '../files/file_viewer_screen.dart' show FileKind, kindOf, openFile;
 import '../profile/person_avatar.dart';
 
 final announcementRepositoryProvider = Provider((ref) => AnnouncementRepository(ref.watch(apiClientProvider)));
@@ -31,6 +31,13 @@ final chatsProvider = FutureProvider.autoDispose.family<List<Chat>, int?>(
 final photoProvider = FutureProvider.autoDispose.family<Uint8List, int>(
   (ref, fileId) async => Uint8List.fromList(await ref.read(assignmentRepositoryProvider).download(fileId)),
 );
+
+/// The first page of a PDF in a message. It is small, so it stays in memory: scrolling doesn't load it again.
+final previewProvider = FutureProvider.autoDispose.family<({Uint8List picture, int pages})?, int>((ref, fileId) async {
+  final preview = await ref.read(assignmentRepositoryProvider).preview(fileId);
+  ref.keepAlive();
+  return preview;
+});
 
 /// How often an open chat asks the server for its newest messages. A small question (the last 10); every
 /// fifth time the whole page, for votes and removed messages further up. A phone that gets notifications
@@ -676,34 +683,87 @@ class MessageBubble extends ConsumerWidget {
   }
 }
 
+/// A document in a message: the top of its first page (only a PDF has one), its kind, pages and size.
 class _FileCard extends ConsumerWidget {
   const _FileCard(this.f);
   final FileInfo f;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => InkWell(
-    key: Key('chat_file_${f.id}'),
-    onTap: () => openFile(context, f),
-    child: Padding(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final kind = kindOf(f.mimeType);
+    final preview = kind == FileKind.pdf ? ref.watch(previewProvider(f.id)) : null;
+    final pages = preview?.value?.pages ?? 0;
+    // the place is kept while the picture loads, so the messages don't jump
+    final showPage = preview != null && (preview.isLoading || preview.value != null);
+    return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.insert_drive_file_outlined, size: 32),
-          const SizedBox(width: 8),
-          Flexible(
+      child: SizedBox(
+        width: 250,
+        child: Material(
+          color: scheme.surface,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: scheme.outlineVariant),
+          ),
+          child: InkWell(
+            key: Key('chat_file_${f.id}'),
+            onTap: () => openFile(context, f),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(f.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                Text('${f.sizeText} · tap to open', style: Theme.of(context).textTheme.bodySmall),
+                if (showPage)
+                  Container(
+                    key: Key('chat_page_${f.id}'),
+                    height: 140,
+                    color: Colors.white,
+                    child: preview.value == null
+                        ? null
+                        : Image.memory(
+                            preview.value!.picture,
+                            fit: BoxFit.cover,
+                            alignment: Alignment.topCenter,
+                            excludeFromSemantics: true,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Row(
+                    children: [
+                      Icon(switch (kind) {
+                        FileKind.pdf => Icons.picture_as_pdf_outlined,
+                        FileKind.image => Icons.image_outlined,
+                        _ => Icons.description_outlined,
+                      }, size: 28),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(f.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                            Text(
+                              [
+                                f.kindName,
+                                if (pages > 0) pages == 1 ? '1 page' : '$pages pages',
+                                f.sizeText,
+                              ].join(' · '),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _Photo extends ConsumerWidget {

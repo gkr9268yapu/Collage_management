@@ -129,9 +129,9 @@ export const Mark = ({ value }: { value: 'P' | 'LP' | 'A' | null }) =>
 
 /** A picture that needs the login. Kept in memory while it is on a page. */
 export function useBlobUrl(path: string | null) {
-  const q = useQuery<Blob, ApiError>({
+  const q = useQuery<Awaited<ReturnType<typeof blob>>, ApiError>({
     queryKey: ['blob', path],
-    queryFn: async () => (await blob(path!)).blob,
+    queryFn: () => blob(path!),
     enabled: path !== null,
     staleTime: Infinity,
     retry: false,
@@ -139,11 +139,11 @@ export function useBlobUrl(path: string | null) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     if (!q.data) return setUrl(null)
-    const u = URL.createObjectURL(q.data)
+    const u = URL.createObjectURL(q.data.blob)
     setUrl(u)
     return () => URL.revokeObjectURL(u)
   }, [q.data])
-  return { url, error: q.error, data: q.data }
+  return { url, error: q.error, data: q.data?.blob, pages: q.data?.pages }
 }
 export function Avatar({ person, size = 36 }: { person: { id: number; full_name: string; photo_id?: number | null }; size?: number }) {
   const { url } = useBlobUrl(person.photo_id ? `/users/${person.id}/photo?v=${person.photo_id}` : null)

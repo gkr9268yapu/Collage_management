@@ -35,6 +35,7 @@ from app.schemas.announcements import (
     VoterOut,
 )
 from app.services import assignments as assignment_svc
+from app.services import inbox
 from app.services.files import note_use
 
 MAX_TEXT = 4000
@@ -286,6 +287,7 @@ def _mark_read(db: Session, user: User, offering: ClassOffering, message_id: int
         db.add(ChatRead(user_id=user.id, class_offering_id=offering.id, last_read_message_id=message_id))
     elif message_id > row.last_read_message_id:
         row.last_read_message_id = message_id
+    inbox.chat_was_read(db, user.id, offering.id, message_id)  # the bell too
 
 
 def mark_read(db: Session, user: User, offering: ClassOffering, message_id: int) -> None:

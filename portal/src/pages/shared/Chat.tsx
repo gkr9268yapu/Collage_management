@@ -8,7 +8,7 @@ import { useMe } from '../../lib/session'
 import { SessionPicker, useSessions } from '../../lib/sessions'
 import type { ChatOut, MessageOut, MessagesPage, PollOut, VoterOut } from '../../lib/types'
 import { useToast } from '../../ui/feedback'
-import { FILE_KINDS, FileList, MAX_BYTES } from '../../ui/files'
+import { DocCard, FILE_KINDS, FileList, MAX_BYTES } from '../../ui/files'
 import { Icon } from '../../ui/icons'
 import { Avatar, Bar, Button, Check, Dialog, Empty, FileButton, IconButton, Input, Load, Note, PageHead, SearchBox, useBlobUrl } from '../../ui/kit'
 
@@ -85,7 +85,10 @@ function Room({ id, title }: { id: number; title?: ChatOut['offering'] }) {
   useEffect(() => {
     if (!last) return
     void api(`${base}/read`, { json: { last_message_id: last } })
-      .then(() => cache.invalidateQueries({ queryKey: keyOf('/announcements') }))
+      .then(() => {
+        void cache.invalidateQueries({ queryKey: keyOf('/announcements') })
+        void cache.invalidateQueries({ queryKey: keyOf('/me/notifications/unread') }) // the bell too
+      })
       .catch(() => {})
   }, [last, base, cache])
 
@@ -165,7 +168,7 @@ function Message({ m, mine, follows, onChange, onGone }: { m: MessageOut; mine: 
         {m.removed ? <p className="mute">Message removed{m.removed_by && ` by ${m.removed_by}`}</p> : (
           <>
             {m.type === 'image' && m.file && <Photo m={m} />}
-            {m.file && <FileList files={[m.file]} />}
+            {m.file && (m.type === 'image' ? <FileList files={[m.file]} /> : <DocCard file={m.file} />)}
             {m.poll && <Poll poll={m.poll} onChange={onChange} />}
             {m.body && !m.poll && <p className="pre"><Linked text={m.body} /></p>}
           </>

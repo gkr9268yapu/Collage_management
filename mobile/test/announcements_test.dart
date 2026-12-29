@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +11,7 @@ import 'package:mit_college/features/assignments/assignment_providers.dart';
 
 import 'admin_test.dart' show offering, tap;
 import 'assignments_test.dart' show FakeAttachments, person;
+import 'file_viewer_test.dart' show png;
 import 'grades_test.dart' show go;
 import 'push_test.dart' show FakePush, chatTap;
 import 'support.dart';
@@ -241,6 +244,31 @@ void main() {
       expect(find.byKey(const Key('chat_pending_file')), findsNothing);
       expect(find.byKey(const Key('chat_photo_9')), findsOneWidget);
       expect(server.calls('POST', '/offerings/21/messages'), hasLength(1));
+    });
+
+    testWidgets('a document shows its first page and its facts; one without a picture shows only the facts', (
+      tester,
+    ) async {
+      Map<String, dynamic> doc(int id, String name, String type) =>
+          msg(id, type: 'file', body: null, file: {'id': 40 + id, 'name': name, 'mime_type': type, 'size_bytes': 2048});
+      final server = chatServer(
+        Role.teacher,
+        page: pageJson([
+          doc(1, 'Week 4.pdf', 'application/pdf'),
+          doc(2, 'Locked.pdf', 'application/pdf'),
+          doc(3, 'Essay.docx', 'application/msword'),
+        ]),
+      )..on('GET', '/files/41/preview', (_) => (200, Uint8List.fromList(png)));
+      await openChat(tester, Role.teacher, server: server);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chat_page_41')), findsOneWidget);
+      expect(find.byKey(const Key('chat_page_42')), findsNothing); // no picture: no empty white box
+      expect(find.text('PDF · 2 KB'), findsNWidgets(2));
+      expect(find.text('Word · 2 KB'), findsOneWidget);
+      expect(server.calls('GET', '/files/43/preview'), isEmpty);
+      expect(server.calls('GET', '/files/41'), isEmpty); // the whole file only when somebody opens it
+      await tap(tester, find.byKey(const Key('chat_file_43')));
+      expect(find.byKey(const Key('viewer_save')), findsOneWidget);
     });
 
     testWidgets('a completed session is read-only', (tester) async {

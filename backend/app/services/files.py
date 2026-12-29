@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import utcnow
 from app.models import Message, Resource, StoredFile, StudentRequest, SubmissionVersion, User, submission_files, version_files
+from app.services.previews import picture_of
 from app.services.settings import get_int
 
 log = logging.getLogger(__name__)
@@ -57,6 +58,7 @@ def forget_old(db: Session) -> int:
     for path in paths:  # after the save: a file without its row does no harm, a row without its file does
         try:
             path.unlink(missing_ok=True)
+            picture_of(path).unlink(missing_ok=True)
         except OSError:
             log.warning("Could not delete an old file: %s", path.name)
     return len(ids)

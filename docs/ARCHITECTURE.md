@@ -1119,6 +1119,23 @@ The website looked too large at 100% (the user liked it at 75%). Now one number 
 - **A crash was found and fixed:** leaving the marking page made the whole website white in new versions of Chrome. The function
   in `useEffect` gave back what `scrollIntoView` returns, and React called it. Always write `useEffect(() => { ... })` with braces.
 
+## 8zt. The first page of a PDF in a message
+
+- A document in a class chat is a card: the top of its first page, its name, kind, number of pages and size. A click opens it.
+  Word, Excel, PowerPoint and ZIP have the card without a picture: nothing on a phone or in a browser can draw them.
+- **`GET /files/{id}/preview`** gives the picture (JPEG, at most about 480 x 680) and the number of pages in the header `X-Pages`.
+  It asks the same rule as `GET /files/{id}`: who may not open the file doesn't get its picture. 404 = this file has no picture.
+- **Made once:** at the first look, then kept beside the file (`<file>.preview.jpg`). An empty one means "this PDF can't be drawn"
+  (broken, or it has a password). It is deleted together with the file.
+- **Safe:** a PDF comes from a user and may be broken or made to be slow. So the package `pypdfium2` draws it in a small program of
+  its own (`services/pdf_page.py`), which is stopped after 8 seconds, and only one runs at a time in each server process.
+- Database: no change.
+
+**The bell and the chat know the same.** A message is counted in two places: in the chat (`chat_reads`) and in the bell
+(`notifications`). `POST /offerings/{id}/messages/read` now clears both, up to the message that was really seen, only for the person
+who reads. For this the data of a message's notification has its `message_id`. The other way round stays: opening the bell clears the bell, but
+not the chat, because a title in the bell is not the whole message.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

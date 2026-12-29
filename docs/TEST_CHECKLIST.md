@@ -53,6 +53,8 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Course: subjects and marks.
 - [ ] Announcement: unread badge, reply, vote, change the vote, remove own message.
 - [ ] A completed session's chat is read-only.
+- [ ] A new message: open the class chat directly, not from the bell → the red number on the bell goes away too.
+- [ ] Send a PDF in a chat: its first page, pages and size show in the message (website and app); a click opens it. A Word file shows a card without a picture.
 - [ ] Home (student): the blue card shows DQs and Assignments not handed in; swipe between them; SUBMIT opens the work; due within 24 h is red. After handing in, it disappears.
 - [ ] Home (teacher): today's classes with TAKE ATTENDANCE; after saving attendance it shows a green TAKEN.
 - [ ] Home (admin): "Attendance today · X of Y classes taken" and "Work due this week".

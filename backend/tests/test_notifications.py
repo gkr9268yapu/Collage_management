@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from app.core import push
 from app.core.database import utcnow
-from app.models import Notification
+from app.models import ChatRead, Notification
 from app.services import inbox, reminders
 from tests.conftest import auth
 from tests.test_announcements import send
@@ -204,3 +204,43 @@ def test_the_grades_switch_stops_the_marked_pop_up_not_the_bell(client, world, p
     mark(client, t1, sub["id"], 50)
     assert sender.sent == []
     assert bell(client, s1)["items"][0]["title"] == "Your work was marked: Essay"
+
+
+# ---------- reading the chat itself ----------
+def read_chat(client, headers, offering, message_id: int) -> None:
+    r = client.post(f"{API}/offerings/{offering.id}/messages/read", json={"last_message_id": message_id}, headers=headers)
+    assert r.status_code == 204, r.text
+
+
+def test_reading_a_chat_clears_its_notifications_only_for_me(client, db, world, phones, sender, s3_in_it_n, admin_headers):
+    t1, s1, s3 = phones["T001"], phones["S001"], phones["S003"]
+    first = send(client, t1, world.it_n, "One").json()["id"]
+    second = send(client, t1, world.it_n, "Two").json()["id"]
+    new(client, t1, world.it_n, title="Essay")
+    send(client, phones["T002"], world.py_m, "Another class")
+    assert (unread(client, s1), unread(client, admin_headers)) == (3, 3)
+
+    read_chat(client, s1, world.it_n, first)
+    assert [(n["title"], n["read"]) for n in bell(client, s1)["items"]] == [
+        ("New assignment in IT101", False), ("IT101 · N", False), ("IT101 · N", True)]  # "Two" was not seen yet
+    read_chat(client, s1, world.it_n, second)
+    assert unread(client, s1) == 1  # the assignment stays
+    assert unread(client, s3) == 3  # a classmate keeps their own
+    read_chat(client, admin_headers, world.it_n, second)
+    assert unread(client, admin_headers) == 1  # the other class stays
+
+
+def test_a_notification_from_before_this_change_is_cleared_too(client, db, world, phones, sender):
+    m = send(client, phones["T001"], world.it_n, "Old").json()["id"]
+    db.query(Notification).update({"data": f'{{"type": "chat", "offering_id": "{world.it_n.id}"}}'})
+    db.commit()
+    read_chat(client, phones["S001"], world.it_n, m)
+    assert unread(client, phones["S001"]) == 0
+
+
+def test_a_message_read_before_the_bell_got_it_does_not_stay_new(client, db, world, phones, sender):
+    m = send(client, phones["T001"], world.it_n, "Quick").json()["id"]
+    db.add(ChatRead(user_id=world.student1.id, class_offering_id=world.it_n.id, last_read_message_id=m + 1))
+    db.commit()
+    assert send(client, phones["T001"], world.it_n, "Quicker").json()["id"] == m + 1
+    assert [n["read"] for n in bell(client, phones["S001"])["items"]] == [True, True]

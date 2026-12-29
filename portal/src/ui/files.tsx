@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { blob, saveBlob, type ApiError } from '../lib/api'
-import { fileSize } from '../lib/format'
+import { fileSize, many } from '../lib/format'
 import type { FileOut } from '../lib/types'
 import { useToast } from './feedback'
 import { Icon } from './icons'
@@ -40,6 +40,35 @@ function Viewer({ file, onClose }: { file: FileOut; onClose: () => void }) {
         <Button icon="save" disabled={!data} onClick={() => saveBlob(data!, file.name)}>Download</Button>
       </div>
     </Dialog>
+  )
+}
+
+const KIND_NAMES: Record<string, string> = { pdf: 'PDF', doc: 'Word', docx: 'Word', xls: 'Excel', xlsx: 'Excel', ppt: 'PowerPoint', pptx: 'PowerPoint', txt: 'Text', zip: 'ZIP' }
+
+/** A document in a message: the top of its first page (only a PDF has one), its kind, pages and size. */
+export function DocCard({ file }: { file: FileOut }) {
+  const { show, viewer } = useFileViewer()
+  const pdf = file.mime_type === 'application/pdf'
+  const { url, pages, error } = useBlobUrl(pdf ? `/files/${file.id}/preview` : null)
+  const kind = KIND_NAMES[file.name.split('.').pop()!.toLowerCase()] ?? 'Photo'
+  const act = canShow(file.mime_type) ? 'Open' : 'Download'
+  const facts = [kind, pages ? many(pages, 'page') : '', fileSize(file.size_bytes)].filter(Boolean).join(', ')
+  return (
+    <>
+      <button type="button" className="doc-card" aria-label={`${act} ${file.name}, ${facts}`} onClick={() => show(file)}>
+        {/* the place is kept while the picture loads, so the messages don't jump */}
+        {pdf && !error && <span className="doc-page">{url && <img src={url} alt="" />}</span>}
+        <span className="doc-foot">
+          <Icon name="doc" size={24} />
+          <span>
+            <b>{file.name}</b>
+            <small>{facts}</small>
+          </span>
+          <span className="doc-do">{act === 'Download' && <Icon name="save" size={16} />}{act}</span>
+        </span>
+      </button>
+      {viewer}
+    </>
   )
 }
 

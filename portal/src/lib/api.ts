@@ -124,12 +124,12 @@ export async function api<T = void>(path: string, options: Options = {}): Promis
   return (r.status === 204 ? undefined : await r.json()) as T
 }
 
-export async function blob(path: string): Promise<{ blob: Blob; name: string }> {
+export async function blob(path: string): Promise<{ blob: Blob; name: string; pages: number }> {
   const r = await request(path)
   const header = r.headers.get('content-disposition') ?? ''
   const utf = /filename\*=utf-8''([^;]+)/i.exec(header)?.[1]
   const name = utf ? decodeURIComponent(utf) : (/filename="?([^";]+)/i.exec(header)?.[1] ?? 'file')
-  return { blob: await r.blob(), name }
+  return { blob: await r.blob(), name, pages: Number(r.headers.get('x-pages')) }
 }
 
 export function saveBlob(data: Blob, name: string) {

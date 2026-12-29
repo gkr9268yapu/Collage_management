@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
@@ -152,6 +153,22 @@ class AssignmentRepository {
   Future<void> restoreReply(int replyId) => _call(() => _send('POST', '/replies/$replyId/restore'));
 
   // ---------- files ----------
+  /// The picture of the first page of a PDF, and how many pages it has. Null when it has no picture.
+  Future<({Uint8List picture, int pages})?> preview(int fileId) async {
+    try {
+      return await _call(() async {
+        final r = await _dio.get<List<int>>(
+          '/files/$fileId/preview',
+          options: Options(responseType: ResponseType.bytes),
+        );
+        return (picture: Uint8List.fromList(r.data!), pages: int.tryParse(r.headers.value('x-pages') ?? '') ?? 0);
+      });
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
   Future<List<int>> download(int fileId) => _call(() async {
     final r = await _dio.get<List<int>>(
       '/files/$fileId',

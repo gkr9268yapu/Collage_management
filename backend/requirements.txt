@@ -15,14 +15,13 @@ openpyxl==3.1.5              # reads Excel .xlsx imports
 xlrd==2.0.2                  # reads old Excel .xls imports
 odfpy==1.4.1                 # reads LibreOffice / OpenDocument .ods imports
 fpdf2==2.9.0                 # makes the Academic History PDF
+pypdfium2==5.16.1            # draws the first page of a PDF (the preview in messages)
+pillow==13.0.0               # photos, previews, and the app icon from a college's logo
 
 # push notifications (Firebase): sign in with the key file, send over https
 google-auth==2.63.7
 requests==2.34.2
 httpx==0.29.0
-
-# tools (build_college.ps1)
-pillow==13.0.0               # makes the app icon from a college's logo
 
 # testing
 pytest==9.2.0

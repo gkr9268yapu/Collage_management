@@ -64,11 +64,12 @@ def s3_in_it_n(db, world):
 
 # ---------- chat ----------
 def test_every_message_goes_to_the_class_except_the_sender(client, world, phones, sender, s3_in_it_n):
-    send(client, phones["S001"], world.it_n, "Is the quiz tomorrow?")
+    m = send(client, phones["S001"], world.it_n, "Is the quiz tomorrow?").json()
     assert sender.to() == ["S003", "T001"]  # not S001 (sender), not T002 / S002 (another class)
     p = sender.last()
     assert (p.title, p.body) == ("IT101 · N", "student S001: Is the quiz tomorrow?")
-    assert p.data == {"type": "chat", "offering_id": str(world.it_n.id)} and p.group == f"chat-{world.it_n.id}"
+    assert p.data == {"type": "chat", "offering_id": str(world.it_n.id), "message_id": str(m["id"])}
+    assert p.group == f"chat-{world.it_n.id}"
 
     sender.sent.clear()
     send(client, phones["T001"], world.it_n, "Yes, at 10. " + "Bring your notes and a pen. " * 5)

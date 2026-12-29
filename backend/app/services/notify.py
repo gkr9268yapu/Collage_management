@@ -33,6 +33,7 @@ from app.core.database import SessionLocal, utcnow
 from app.core.push import GONE, Push, get_sender
 from app.models import (
     Assignment,
+    ChatRead,
     ClassOffering,
     DeviceToken,
     Enrollment,
@@ -44,6 +45,7 @@ from app.models import (
     User,
     UserLevel,
 )
+from app.services import inbox
 
 session_factory = SessionLocal  # tests point this at the test database
 PREVIEW = 80  # characters of a message shown on the lock screen
@@ -194,7 +196,7 @@ def chat_push(offering: ClassOffering, message: Message, sender: User, file_name
     else:
         text = message.body or ""
     return Push(title=_class_name(offering), body=_short(f"{sender.full_name}: {text}"),
-                data={"type": "chat", "offering_id": str(offering.id)}, group=f"chat-{offering.id}")
+                data={"type": "chat", "offering_id": str(offering.id), "message_id": str(message.id)}, group=f"chat-{offering.id}")
 
 
 def on_message(background: BackgroundTasks, db: Session, offering: ClassOffering, message: Message,
@@ -203,6 +205,12 @@ def on_message(background: BackgroundTasks, db: Session, offering: ClassOffering
     people.discard(sender.id)
     watching = set(admins(db)) - people - {sender.id}  # admins see every class: bell only
     queue(background, db, people, chat_push(offering, message, sender, **kw), bell_only=watching)
+    # somebody with the chat open can have read it before the bell got it
+    for reader in db.scalars(select(ChatRead.user_id).where(
+            ChatRead.class_offering_id == offering.id, ChatRead.last_read_message_id >= message.id,
+            ChatRead.user_id != sender.id)).all():
+        inbox.chat_was_read(db, reader, offering.id, message.id)
+    db.commit()
 
 
 def work_push(a: Assignment, offering: ClassOffering, now: datetime) -> Push:
