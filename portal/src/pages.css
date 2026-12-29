@@ -725,7 +725,7 @@ main .people > li { padding: 18px 20px; }
 main .requests { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 18px; max-width: none; border: 0; }
 main .requests > li, main .requests > li:first-child { padding: 18px 22px; }
 .week-grid :is(th, td) + :is(th, td) { text-align: center; }
-main .empty + * { margin-top: 18px; }
+main .empty + :not(dialog) { margin-top: 18px; } /* not a window: a margin would pull it to the top */
 @media (max-width: 760px) {
   .table.history { min-width: 0; table-layout: auto; }
   .scroll > .table.history td:first-child { min-width: 140px; }
