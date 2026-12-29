@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +11,7 @@ import '../../data/models.dart';
 import '../admin/admin_common.dart';
 import '../assignments/class_assignments_screen.dart' show assignmentClassesProvider, roleOf;
 import '../attendance/classes_screen.dart' show SessionPicker;
+import '../notifications/notification_providers.dart' show pageOpenedProvider;
 import 'grade_providers.dart';
 import 'history_screen.dart' show HistoryTile;
 
@@ -67,28 +70,36 @@ class _MyGrades extends ConsumerWidget {
   final int? sessionId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => AsyncView(
-    value: ref.watch(myGradesProvider(sessionId)),
-    onRetry: () => ref.invalidate(myGradesProvider(sessionId)),
-    data: (list) => Column(
-      children: [
-        if (list.isEmpty) const EmptyNote('No subjects in this session.'),
-        for (final g in list)
-          listCard(
-            context,
-            ListTile(
-              key: Key('my_grade_${g.offering.id}'),
-              leading: CircleAvatar(child: Text(g.grade?.letter ?? '–')),
-              title: Text(g.offering.subject.name),
-              subtitle: Text('${g.offering.title}\n${g.grade?.text ?? 'Total so far ${g.soFar?.text ?? '–'}'}'),
-              isThreeLine: true,
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push('/grades/my/${g.offering.id}'),
+  Widget build(BuildContext context, WidgetRef ref) {
+    // the final grades of all these subjects stand here, so their notifications are read
+    ref.listen(myGradesProvider(sessionId), (_, now) {
+      if (now case AsyncData(:final value) when value.isNotEmpty) {
+        unawaited(ref.read(pageOpenedProvider)('grades', [for (final g in value) g.offering.id]));
+      }
+    });
+    return AsyncView(
+      value: ref.watch(myGradesProvider(sessionId)),
+      onRetry: () => ref.invalidate(myGradesProvider(sessionId)),
+      data: (list) => Column(
+        children: [
+          if (list.isEmpty) const EmptyNote('No subjects in this session.'),
+          for (final g in list)
+            listCard(
+              context,
+              ListTile(
+                key: Key('my_grade_${g.offering.id}'),
+                leading: CircleAvatar(child: Text(g.grade?.letter ?? '–')),
+                title: Text(g.offering.subject.name),
+                subtitle: Text('${g.offering.title}\n${g.grade?.text ?? 'Total so far ${g.soFar?.text ?? '–'}'}'),
+                isThreeLine: true,
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/grades/my/${g.offering.id}'),
+              ),
             ),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _StaffClasses extends ConsumerWidget {

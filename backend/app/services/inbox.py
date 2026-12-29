@@ -65,6 +65,30 @@ def mark_all_read(db: Session, user: User) -> None:
     db.commit()
 
 
+# A page of the app or website, the notifications that lead to it, and which id in their data names the page.
+PAGES = {
+    "work": (("assignment", "marked", "given_back", "submitted"), "assignment_id"),
+    "grades": (("grades",), "offering_id"),
+    "resources": (("resource",), "offering_id"),
+    "requests": (("request", "my_request"), "request_id"),
+    "approvals": (("approval",), "request_id"),
+    "student": (("break_ends",), "student_id"),
+}
+
+
+def page_was_opened(db: Session, user: User, page: str, ids: list[int] | None) -> int:
+    """This person opened a page directly: the notifications that lead to it are read. Returns what is still new."""
+    types, key = PAGES[page]
+    wanted = None if ids is None else {str(i) for i in ids}
+    rows = [(i, json.loads(data)) for i, data in db.execute(select(Notification.id, Notification.data).where(
+        Notification.user_id == user.id, Notification.read_at.is_(None), Notification.kind != "messages")).all()]
+    seen = [i for i, d in rows if d.get("type") in types and (wanted is None or d.get(key) in wanted)]
+    if seen:
+        db.execute(update(Notification).where(Notification.id.in_(seen)).values(read_at=utcnow()))
+        db.commit()
+    return unread(db, user)
+
+
 def chat_was_read(db: Session, user_id: int, offering_id: int, up_to: int) -> None:
     """This person read the class chat up to message `up_to`: its notifications are read too. Newer ones stay."""
     rows = db.execute(select(Notification.id, Notification.data).where(

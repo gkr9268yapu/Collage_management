@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, formOf, query } from '../../lib/api'
-import { keyOf, useGet, useSave } from '../../lib/data'
+import { keyOf, newOnBell, useGet, useSave } from '../../lib/data'
 import { ago, clock, fromInput, isoDay, longDay, many, toDate, whenIn } from '../../lib/format'
 import { useMe } from '../../lib/session'
 import { SessionPicker, useSessions } from '../../lib/sessions'
@@ -87,7 +87,7 @@ function Room({ id, title }: { id: number; title?: ChatOut['offering'] }) {
     void api(`${base}/read`, { json: { last_message_id: last } })
       .then(() => {
         void cache.invalidateQueries({ queryKey: keyOf('/announcements') })
-        void cache.invalidateQueries({ queryKey: keyOf('/me/notifications/unread') }) // the bell too
+        void newOnBell(cache)
       })
       .catch(() => {})
   }, [last, base, cache])

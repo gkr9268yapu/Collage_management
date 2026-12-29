@@ -72,6 +72,7 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("GET", "/me/notifications"): ("any", None),  # only my own (tests/test_notifications.py)
     ("GET", "/me/notifications/unread"): ("any", None),
     ("POST", "/me/notifications/read-all"): ("any", None),
+    ("POST", "/me/notifications/opened"): ("any", None),  # only my own
     ("POST", "/me/notifications/{notification_id}/read"): ("any", None),  # someone else's: 404
     ("GET", "/me/notification-settings"): ("any", None),
     ("PUT", "/me/notification-settings"): ("any", None),

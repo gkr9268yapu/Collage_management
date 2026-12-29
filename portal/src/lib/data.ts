@@ -1,7 +1,9 @@
 /** Reading and saving data. Each read has a key; after saving, the reads it changes are asked again. */
-import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { useToast } from '../ui/feedback'
 import { ApiError, api } from './api'
+import type { OpenedIn, UnreadOut } from './types'
 
 /** Reads one address of the API. `path: null` = not needed yet. The key is the path, so refreshing
  * "/offerings/3" also refreshes everything below it. */
@@ -19,6 +21,26 @@ export function useGet<T>(path: string | null, options: { every?: number; keep?:
 export function keyOf(path: string): QueryKey {
   const [address, search] = path.split('?')
   return [...address!.split('/').filter(Boolean), ...(search ? [`?${search}`] : [])]
+}
+
+/** The red number on the bell changed. A question that is still on its way would bring the old number: stop it first. */
+export async function newOnBell(cache: QueryClient, now?: UnreadOut) {
+  const key = keyOf('/me/notifications/unread')
+  await cache.cancelQueries({ queryKey: key })
+  if (now) cache.setQueryData(key, now)
+  else await cache.invalidateQueries({ queryKey: key })
+}
+
+/** I opened a page myself, not from the bell: the notifications that lead to it are read (`page: null` = none do). */
+export function useOpened(page: OpenedIn['page'] | null, ids?: number[]) {
+  const cache = useQueryClient()
+  const which = ids?.join()
+  useEffect(() => {
+    if (!page || which === '') return
+    void api<UnreadOut>('/me/notifications/opened', { json: { page, ids: which?.split(',').map(Number) ?? null } })
+      .then((r) => newOnBell(cache, r))
+      .catch(() => {}) // the page itself says when something is wrong
+  }, [page, which, cache])
 }
 
 /** Runs a change; shows the server's reason if it fails, then asks again for what may have changed. */

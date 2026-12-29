@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mit_college/app.dart';
 import 'package:mit_college/core/push.dart';
+import 'package:mit_college/core/router.dart';
 import 'package:mit_college/data/models.dart';
 import 'package:mit_college/data/notification_models.dart';
 import 'package:mit_college/features/notifications/notification_providers.dart';
@@ -274,6 +276,55 @@ void main() {
       expect(find.byType(SwitchListTile), findsNothing);
       expect(find.byKey(const Key('info_admin')), findsOneWidget);
     });
+  });
+
+  testWidgets('a page opened directly takes its notifications off the bell', (tester) async {
+    var unread = 2;
+    final server = bellServer(Role.student, [])
+      ..on('GET', '/me/notifications/unread', (_) => (200, {'unread': unread}))
+      ..on('POST', '/me/notifications/opened', (_) {
+        unread--;
+        return (200, {'unread': unread});
+      });
+    await pumpApp(tester, saved: sessionFor(Role.student), server: server);
+    expect(find.text('2'), findsOneWidget);
+    final router = ProviderScope.containerOf(tester.element(find.byType(MitApp))).read(routerProvider);
+
+    router.push('/assignments/9');
+    await tester.pumpAndSettle();
+    expect(bodyOf(server.calls('POST', '/me/notifications/opened').single), {
+      'page': 'work',
+      'ids': [9],
+    });
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('nav_bell_badge')), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+
+    router.push('/resources/class/21');
+    await tester.pumpAndSettle();
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(server.calls('POST', '/me/notifications/opened'), hasLength(2));
+    expect(find.text('1'), findsNothing);
+  });
+
+  test('every notification leads to a page that takes it off the bell again (a chat does it itself)', () {
+    const data = {'offering_id': '21', 'assignment_id': '9', 'request_id': '5', 'student_id': '3'};
+    (String, int?)? page(String type, Role role) => pageForBell(routeForPush({...data, 'type': type}, role)!);
+    for (final t in ['assignment', 'marked', 'given_back', 'submitted']) {
+      expect(page(t, Role.student), ('work', 9), reason: t);
+    }
+    expect(page('grades', Role.student), ('grades', 21));
+    expect(page('grades', Role.teacher), ('grades', 21));
+    expect(page('resource', Role.student), ('resources', 21));
+    expect(page('my_request', Role.student), ('requests', null));
+    expect(page('request', Role.admin), ('requests', 5));
+    expect(page('approval', Role.admin), ('approvals', 5));
+    expect(page('break_ends', Role.admin), ('student', 3));
+    expect(page('chat', Role.student), isNull);
+    expect(pageForBell('/assignments'), isNull); // the list is not the work itself
+    expect(pageForBell('/grades/class/21/parts'), isNull);
   });
 
   test('a hand-in opens the assignment for the teacher; marked work opens it for the student', () {

@@ -763,6 +763,10 @@ export interface OfferingOut {
   teachers: UserBrief[]
   attendance_max_marks: number | null
 }
+export interface OpenedIn {
+  page: 'work' | 'grades' | 'resources' | 'requests' | 'approvals' | 'student'
+  ids?: number[] | null
+}
 export interface OtherClass {
   id: number
   section: string

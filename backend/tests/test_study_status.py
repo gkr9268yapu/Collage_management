@@ -246,7 +246,7 @@ def test_3_6_all_or_nobody(client, db, w, admin_headers):
 
 
 MAY = {("PUT", "/me/photo"), ("DELETE", "/me/photo"), ("PUT", "/me/password"), ("PUT", "/auth/web/password"), ("POST", "/me/devices"),
-       ("DELETE", "/me/logins/{device_id}"), ("PUT", "/me/notification-settings"), ("POST", "/me/notifications/read-all"),
+       ("DELETE", "/me/logins/{device_id}"), ("PUT", "/me/notification-settings"), ("POST", "/me/notifications/read-all"), ("POST", "/me/notifications/opened"),
        ("POST", "/me/notifications/{notification_id}/read"), ("POST", "/offerings/{offering_id}/messages/read")}
 
 

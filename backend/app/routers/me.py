@@ -10,7 +10,7 @@ from app.schemas.assignments import DueSoonOut
 from app.schemas.auth import ChangePasswordIn, DeviceIn, MeOut, TokenOut
 from app.schemas.home import HomeOut
 from app.schemas.logins import BackupCodesOut, LoginsOut, NewEmailCodesIn, NewEmailIn, PasswordIn, StepOut
-from app.schemas.notifications import NotificationSettingsIn, NotificationSettingsOut, NotificationsOut, UnreadOut
+from app.schemas.notifications import NotificationSettingsIn, NotificationSettingsOut, NotificationsOut, OpenedIn, UnreadOut
 from app.schemas.students import DetailGroup
 from app.services import attendance, home, inbox, logins, notify, reminders, student_details
 from app.services import assignments as work
@@ -125,6 +125,12 @@ def my_unread(user: User = Depends(get_current_user), db: Session = Depends(get_
 def read_all(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     inbox.mark_all_read(db, user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/notifications/opened", response_model=UnreadOut)
+def page_opened(body: OpenedIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """I opened a page myself, not from the bell: my notifications that lead to it are read."""
+    return UnreadOut(unread=inbox.page_was_opened(db, user, body.page, body.ids))
 
 
 @router.post("/notifications/{notification_id}/read", status_code=status.HTTP_204_NO_CONTENT)

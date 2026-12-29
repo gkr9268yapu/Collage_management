@@ -1,5 +1,8 @@
 """The bell list and the notification switches (Stage 10b)."""
 from datetime import datetime
+from typing import Literal
+
+from pydantic import Field
 
 from app.schemas.common import InModel, OutModel
 
@@ -22,6 +25,11 @@ class NotificationsOut(OutModel):
 
 class UnreadOut(OutModel):
     unread: int
+
+
+class OpenedIn(InModel):
+    page: Literal["work", "grades", "resources", "requests", "approvals", "student"]
+    ids: list[int] | None = Field(None, max_length=200)  # which work / class / request / student; empty = the page shows all
 
 
 class NotificationSettingsOut(OutModel):

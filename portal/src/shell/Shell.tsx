@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useBrand } from '../lib/brand'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, query, request, type ApiError } from '../lib/api'
-import { keyOf, useGet } from '../lib/data'
+import { keyOf, useGet, useOpened } from '../lib/data'
 import { answersRequests, everything, isAdmin, isTeacher, pagesOf, roleName, seesRecords } from '../lib/access'
 import { useAuth, useMe } from '../lib/session'
 import { setLook, useDark } from '../lib/theme'
@@ -33,6 +33,15 @@ export function Logo({ height = 34, light, paper }: { height?: number; light?: b
   return src ? <img className={dark && !b.logo_light ? 'logo on-white' : 'logo'} src={src} alt={b.short_name} style={{ height: rem(height) }} /> : <b className="logo-text" style={{ fontSize: rem(height * 0.8) }}>{b.short_name}</b>
 }
 
+/** Which page this is for the bell; the other way round of linkOf in Notifications.tsx. A chat tells it by itself. */
+function openedPage(path: string): [Parameters<typeof useOpened>[0], number?] {
+  if (path === '/requests' || path === '/approvals') return [path === '/requests' ? 'requests' : 'approvals']
+  const [, work, student, offering, part] = /^\/(?:work\/(\d+)|students\/(\d+)|classes\/(\d+)\/(grades|resources))$/.exec(path) ?? []
+  if (work) return ['work', Number(work)]
+  if (student) return ['student', Number(student)]
+  return part ? [part as 'grades' | 'resources', Number(offering)] : [null]
+}
+
 /** The header on top of every page. Students: a narrow bar of icons (at the bottom on phones). Teachers and admins: the side menu. */
 export function Shell() {
   const me = useMe()
@@ -45,6 +54,8 @@ export function Shell() {
   const student = me.role === 'student'
   const waiting: Record<string, number> = { '/requests': useWaiting('/admin/requests', isAdmin(me)), '/approvals': useWaiting('/approvals', answersRequests(me)) }
   useFreshMe()
+  const [page, id] = openedPage(pathname)
+  useOpened(page, id ? [id] : undefined)
 
   useEffect(() => {
     setMenu(false)

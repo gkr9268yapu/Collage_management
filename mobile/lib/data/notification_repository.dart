@@ -28,6 +28,10 @@ class NotificationRepository {
 
   Future<void> markAllRead() => _call(() => _dio.post<void>('/me/notifications/read-all'));
 
+  /// I opened a page myself, not from the bell: my notifications that lead to it are read. No [ids] = all of that page.
+  Future<void> opened(String page, [List<int>? ids]) =>
+      _call(() => _dio.post<void>('/me/notifications/opened', data: {'page': page, 'ids': ids}));
+
   Future<NotificationSwitches> switches() => _call(
     () async =>
         NotificationSwitches.fromJson((await _dio.get<Map<String, dynamic>>('/me/notification-settings')).data!),

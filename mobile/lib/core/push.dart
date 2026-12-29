@@ -102,6 +102,25 @@ class DeviceTokenHolder {
 
 final deviceTokenProvider = Provider<DeviceTokenHolder>((ref) => DeviceTokenHolder());
 
+/// Which page the screen [path] is for the bell, and which one: the other way round of [routeForPush]. A chat tells
+/// the server by itself how far it was read. Null = no notification leads here.
+(String page, int? id)? pageForBell(String path) {
+  final m = RegExp(
+    r'^/(assignments|grades/my|grades/class|resources/class|students|requests|office/requests|office/approvals)(?:/(\d+))?$',
+  ).firstMatch(path);
+  if (m == null) return null;
+  final id = int.tryParse(m[2] ?? '');
+  return switch (m[1]) {
+    'requests' || 'office/requests' => ('requests', id),
+    'office/approvals' => ('approvals', id),
+    _ when id == null => null, // a list: the thing itself is not open yet
+    'assignments' => ('work', id),
+    'students' => ('student', id),
+    'resources/class' => ('resources', id),
+    _ => ('grades', id),
+  };
+}
+
 /// Which screen a notification opens (see the server's app/services/notify.py), or null.
 String? routeForPush(Map<String, dynamic> data, Role role) {
   final offering = data['offering_id'], assignment = data['assignment_id'];

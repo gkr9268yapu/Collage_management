@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom'
 import { download, query } from '../../lib/api'
-import { useGet, useSave } from '../../lib/data'
+import { useGet, useOpened, useSave } from '../../lib/data'
 import { num } from '../../lib/format'
 import { SessionPicker, useSessions } from '../../lib/sessions'
 import type { HistoryOut, MyGradeSummary, StudentGrades } from '../../lib/types'
@@ -13,6 +13,7 @@ import { ClassHead, ClassTabs } from './Work'
 export function GradesPage() {
   const { param } = useSessions()
   const q = useGet<MyGradeSummary[]>(`/me/grades${query({ academic_session: param })}`)
+  useOpened(q.data ? 'grades' : null, q.data?.map((r) => r.offering.id)) // the grades of all these subjects stand here
   return (
     <>
       <PageHead title="My grades"><SessionPicker /></PageHead>

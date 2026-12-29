@@ -76,6 +76,15 @@ describe('student', () => {
     await screen.findByText('Exam on Friday', {}, { timeout: 4000 })
     expect(await find('button', 'Notifications')).toBeVisible()
   }, 15_000)
+  it.each([
+    ['/work/30', { page: 'work', ids: [30] }], ['/classes/7/resources', { page: 'resources', ids: [7] }], ['/classes/7/grades', { page: 'grades', ids: [7] }],
+    ['/requests', { page: 'requests', ids: null }], ['/grades', { page: 'grades', ids: [7] }],
+  ])('opening %s directly takes its notifications off the bell', async (path, body) => {
+    const sent = serve({ ...base(me), 'GET /me/notifications/unread': { unread: 2 }, 'POST /me/notifications/opened': { unread: 0 }, 'GET /me/grades': [{ offering: CLASS, grade: null, so_far: { total: 5, max_total: 100 } }] })
+    open(path)
+    await waitFor(() => expect(sent.filter((s) => s.path === '/me/notifications/opened').map((s) => s.body)).toEqual([body]), { timeout: 4000 })
+    expect(await find('button', 'Notifications')).toBeVisible()
+  })
   it('a document in a message shows its first page and opens on a click; a Word file downloads', async () => {
     const message = (id: number, name: string, mime_type: string) => ({ id, offering_id: 7, sender: { id: 9, login_id: 'T1', full_name: 'Hari Thapa', role: 'teacher', photo_id: null }, type: 'file', body: null, file: { id: 40 + id, name, mime_type, size_bytes: 204800 }, poll: null, created_at: `2026-12-23T05:0${id}:00`, removed: false, removed_by: null, can_delete: false })
     const messages = [message(1, 'Week 4.pdf', 'application/pdf'), message(2, 'Locked.pdf', 'application/pdf'), message(3, 'Essay.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')]

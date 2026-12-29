@@ -1,11 +1,12 @@
 """Stage 10b: the bell list (every notification is saved, newest first, own only, 30 days) and the
 switches (phone pop-ups per kind; the bell keeps everything)."""
+import json
 from datetime import datetime, timedelta
 
 from app.core import push
 from app.core.database import utcnow
 from app.models import ChatRead, Notification
-from app.services import inbox, reminders
+from app.services import inbox, notify, reminders
 from tests.conftest import auth
 from tests.test_announcements import send
 from tests.test_assignments import clock, hand_in, new  # noqa: F401  (clock: the fixed "now")
@@ -244,3 +245,58 @@ def test_a_message_read_before_the_bell_got_it_does_not_stay_new(client, db, wor
     db.commit()
     assert send(client, phones["T001"], world.it_n, "Quicker").json()["id"] == m + 1
     assert [n["read"] for n in bell(client, phones["S001"])["items"]] == [True, True]
+
+
+# ---------- opening the page itself ----------
+def opened(client, headers, page: str, *ids: int) -> int:
+    r = client.post(f"{API}/me/notifications/opened", json={"page": page, "ids": list(ids) or None}, headers=headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["unread"] == unread(client, headers)
+    return r.json()["unread"]
+
+
+def put(db, user, *data: dict) -> None:
+    for d in data:
+        db.add(Notification(user_id=user.id, kind=notify.KIND_FOR_TYPE[d["type"]], title="x", body="x", data=json.dumps(d)))
+    db.commit()
+
+
+def test_every_page_clears_the_notifications_that_lead_to_it(client, db, world):
+    s1, s2 = auth(client, "S001", "student"), auth(client, "S002", "student")
+    work = [{"type": t, "offering_id": "7", "assignment_id": "30"} for t in ("assignment", "marked", "given_back", "submitted")]
+    rest = [{"type": "assignment", "offering_id": "7", "assignment_id": "31"}, {"type": "grades", "offering_id": "7"},
+            {"type": "resource", "offering_id": "7"}, {"type": "my_request", "request_id": "5"},
+            {"type": "request", "request_id": "6"}, {"type": "approval", "request_id": "5"},
+            {"type": "break_ends", "student_id": "7"}, {"type": "chat", "offering_id": "7", "message_id": "1"}]
+    for person in (world.student1, world.student2):
+        put(db, person, *work, *rest)
+    assert opened(client, s1, "work", 30) == 8  # all four of this work, not the other work
+    assert opened(client, s1, "work", 7) == 8  # 7 is a class here, not a work
+    assert opened(client, s1, "grades", 8) == 8  # another class
+    assert opened(client, s1, "grades", 8, 7) == 7
+    assert opened(client, s1, "resources", 7) == 6
+    assert opened(client, s1, "requests", 6) == 5  # one request
+    assert opened(client, s1, "requests") == 4  # the list shows all of them
+    assert opened(client, s1, "approvals", 5) == 3
+    assert opened(client, s1, "student", 7) == 2  # left: the other work and the message
+    assert unread(client, s2) == 12  # somebody else's stay new
+
+
+def test_every_kind_of_notification_has_a_page(client):
+    """A new kind without a page would stay new for ever when its page is opened directly."""
+    assert {t for types, _ in inbox.PAGES.values() for t in types} | {"chat"} == set(notify.KIND_FOR_TYPE)
+
+
+def test_only_known_pages(client, world):
+    s1 = auth(client, "S001", "student")
+    assert client.post(f"{API}/me/notifications/opened", json={"page": "chat"}, headers=s1).status_code == 422
+    assert client.post(f"{API}/me/notifications/opened", json={"page": "work"}).status_code == 401
+
+
+def test_real_work_opened_directly(client, db, world, phones, sender):
+    """The real data of a notification fits the page: new work, and a hand-in for the teacher."""
+    t1, s1 = phones["T001"], phones["S001"]
+    a = new(client, t1, world.it_n, title="Essay").json()
+    assert unread(client, s1) == 1 and opened(client, s1, "work", a["id"]) == 0
+    assert hand_in(client, s1, a["id"], "Done").status_code == 200
+    assert unread(client, t1) == 1 and opened(client, t1, "work", a["id"]) == 0

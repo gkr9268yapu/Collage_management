@@ -19,6 +19,7 @@ final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 /// - after login (online): asks for permission, sends this phone's token to the server
 ///   (again whenever Firebase changes the token);
 /// - a tapped notification opens its screen (also when it started the app);
+/// - a page opened directly takes its notifications off the bell;
 /// - while the app is open, a notification slides down from the top for a few seconds (tap = open).
 /// Logout sends the token with the logout, so the server stops notifying this phone.
 class PushController extends Notifier<void> {
@@ -37,7 +38,11 @@ class PushController extends Notifier<void> {
     });
     // changing screen (or opening the bell) puts away a notification banner that is showing
     final delegate = ref.read(routerProvider).routerDelegate;
-    void screenChanged() => InAppBanner.hide();
+    void screenChanged() {
+      InAppBanner.hide();
+      _noteOpened(delegate.currentConfiguration.isEmpty ? '' : _currentScreen);
+    }
+
     delegate.addListener(screenChanged);
     ref.onDispose(() {
       delegate.removeListener(screenChanged);
@@ -87,6 +92,16 @@ class PushController extends Notifier<void> {
       _log('could not register the phone now');
       _registered = null; // no internet right now: sent again at the next login / app start
     }
+  }
+
+  String _lastScreen = '';
+
+  /// A page opened directly takes its notifications off the bell, the same as opening it from the bell.
+  void _noteOpened(String screen) {
+    if (screen == _lastScreen) return;
+    _lastScreen = screen;
+    final page = _role == null ? null : pageForBell(screen);
+    if (page != null) unawaited(ref.read(pageOpenedProvider)(page.$1, page.$2 == null ? null : [page.$2!]));
   }
 
   /// The screen the user is on now, e.g. /announcements/chat/21.

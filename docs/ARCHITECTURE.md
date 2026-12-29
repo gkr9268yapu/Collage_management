@@ -1136,6 +1136,12 @@ The website looked too large at 100% (the user liked it at 75%). Now one number 
 who reads. For this the data of a message's notification has its `message_id`. The other way round stays: opening the bell clears the bell, but
 not the chat, because a title in the bell is not the whole message.
 
+**The same for all other notifications.** The page a notification leads to is the page that clears it. When it is opened directly, the website
+and the app send `POST /me/notifications/opened` with `page` (`work`, `grades`, `resources`, `requests`, `approvals`, `student`) and
+`ids` (which one; empty = the page shows all, such as the list of requests). The table `PAGES` in `services/inbox.py` says which
+notifications belong to a page; a test fails when a new kind has none. The student's own list of grades clears the grades of all the
+subjects it shows. The website finds the page from its address in `shell/Shell.tsx`, the app in `pageForBell` (`core/push.dart`).
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).
