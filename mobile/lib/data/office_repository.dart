@@ -113,6 +113,14 @@ class OfficeRepository {
     query: {'session_id': ?sessionId, 'program_id': ?programId},
   );
 
+  /// The tab Admission. Without a session: the next one that people apply for.
+  Future<AdmissionReport> admissionReport({int? sessionId, int? programId}) => _call(
+    'GET',
+    '/reports/admission',
+    (b) => AdmissionReport.fromJson(b as Map<String, dynamic>),
+    query: {'session_id': ?sessionId, 'program_id': ?programId},
+  );
+
   Future<ChangeDetail> change(int id) =>
       _call('GET', '/changes/$id', (b) => ChangeDetail.fromJson(b as Map<String, dynamic>));
 

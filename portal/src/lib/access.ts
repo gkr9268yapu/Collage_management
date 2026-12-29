@@ -13,6 +13,15 @@ export const seesReports = (me: MeOut) => me.rights.includes('see_reports') || i
 export const seesRecords = (me: MeOut) => me.rights.includes('see_students') || isAdmin(me) || me.levels.includes('records')
 /** The page Absent today: Reception and the admin. */
 export const makesCalls = (me: MeOut) => isAdmin(me) || me.levels.includes('reception')
+const levelOrFounder = (level: string) => (me: Pick<MeOut, 'levels'>) => me.levels.includes(level) || me.levels.includes('founder')
+/** Inquiries, Applications and Logins: their department works there, the founder only looks. */
+export const seesInquiries = levelOrFounder('inquiry')
+export const seesApplications = levelOrFounder('admission')
+export const seesLogins = levelOrFounder('enrollment')
+/** The page New students: the admin chooses the sections, the founder only looks. */
+export const seesNewStudents = levelOrFounder('admin')
+/** The page Results: the numbers of all steps for Inquiry and Admission. */
+export const seesResults = (me: Pick<MeOut, 'levels'>) => ['inquiry', 'admission'].some((x) => me.levels.includes(x))
 /** The page Change history: each of these levels sees its own changes, the founder all. A teacher finds the
  * changes of a class on the page of that class. */
 export const seesChanges = (me: MeOut) => isAdmin(me) || givesAccess(me) || answersRequests(me)
@@ -43,7 +52,7 @@ export function roleName(me: MeOut): string {
 }
 
 type Shape = Pick<MeOut, 'role' | 'levels' | 'rights'>
-export type Page = 'home' | 'students' | 'records' | 'teachers' | 'courses' | 'attendance' | 'work' | 'grades' | 'chats' | 'requests' | 'absent' | 'reports' | 'approvals' | 'access' | 'changes'
+export type Page = 'home' | 'students' | 'records' | 'teachers' | 'courses' | 'attendance' | 'work' | 'grades' | 'chats' | 'requests' | 'inquiries' | 'applications' | 'new' | 'logins' | 'results' | 'absent' | 'reports' | 'approvals' | 'access' | 'changes'
 /** The pages in the side menu. More come with the next stages; a page that isn't built is not promised here. */
 export function pagesOf({ role, levels, rights }: Shape): Page[] {
   const classes: Page[] = levels.includes('admin') ? ['students', 'teachers', 'courses', 'attendance', 'work', 'grades', 'chats', 'requests']
@@ -54,5 +63,6 @@ export function pagesOf({ role, levels, rights }: Shape): Page[] {
   const reports = may('see_reports') || levels.includes('admin') || levels.includes('numbers')
   // the admin has a page Students of their own
   const records = !levels.includes('admin') && (may('see_students') || levels.includes('records'))
-  return ['home', ...classes, ...(records ? ['records' as Page] : []), ...(calls ? ['absent' as Page] : []), ...(reports ? ['reports' as Page] : []), ...(answers ? ['approvals' as Page] : []), ...(access ? ['access' as Page] : []), ...(access || answers || levels.includes('admin') ? ['changes' as Page] : [])]
+  const steps: [Page, boolean][] = [['inquiries', seesInquiries({ levels })], ['applications', seesApplications({ levels })], ['new', seesNewStudents({ levels })], ['logins', seesLogins({ levels })], ['results', seesResults({ levels })]]
+  return ['home', ...classes, ...(records ? ['records' as Page] : []), ...steps.filter(([, on]) => on).map(([page]) => page), ...(calls ? ['absent' as Page] : []), ...(reports ? ['reports' as Page] : []), ...(answers ? ['approvals' as Page] : []), ...(access ? ['access' as Page] : []), ...(access || answers || levels.includes('admin') ? ['changes' as Page] : [])]
 }

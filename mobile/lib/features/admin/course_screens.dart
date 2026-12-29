@@ -220,6 +220,13 @@ class ProgramScreen extends ConsumerWidget {
         fields: [
           DialogField('name', 'Name (e.g. N)', initial: s?.name, required: true),
           DialogField('batch', 'Batch year (optional)', initial: s?.batchYear?.toString(), number: true),
+          DialogField(
+            'seats',
+            'Seats (optional)',
+            initial: s?.seats?.toString(),
+            number: true,
+            help: 'New students warns when the section is full',
+          ),
         ],
         onDelete: s == null ? null : () => repo.deleteSection(s.id),
       );
@@ -227,7 +234,13 @@ class ProgramScreen extends ConsumerWidget {
       if (v.isNotEmpty) {
         await attempt(
           context,
-          () => repo.saveSection(id: s?.id, programId: id, name: v['name']!, batchYear: int.tryParse(v['batch'] ?? '')),
+          () => repo.saveSection(
+            id: s?.id,
+            programId: id,
+            name: v['name']!,
+            batchYear: int.tryParse(v['batch'] ?? ''),
+            seats: int.tryParse(v['seats'] ?? ''),
+          ),
         );
       }
       ref.invalidate(sectionsProvider(id));
@@ -320,6 +333,7 @@ class ProgramScreen extends ConsumerWidget {
                 ListTile(
                   key: Key('section_${s.id}'),
                   title: Text('Section ${s.label}'),
+                  subtitle: s.seats == null ? null : Text('${s.seats} ${s.seats == 1 ? 'seat' : 'seats'}'),
                   trailing: s.isActive ? const Icon(Icons.edit_outlined) : const Tag('Inactive'),
                   onTap: () => editSection(s),
                 ),
@@ -1110,12 +1124,13 @@ class OfferingScreen extends ConsumerWidget {
 // Small reusable dialogs
 // =====================================================================
 class DialogField {
-  const DialogField(this.key, this.label, {this.initial, this.required = false, this.number = false});
+  const DialogField(this.key, this.label, {this.initial, this.required = false, this.number = false, this.help});
   final String key;
   final String label;
   final String? initial;
   final bool required;
   final bool number;
+  final String? help;
 }
 
 /// A dialog with text fields. Returns the values, `{}` after a delete, or null when cancelled.
@@ -1144,7 +1159,7 @@ Future<Map<String, String?>?> showFieldsDialog(
                     key: Key('dlg_${f.key}'),
                     controller: controllers[f.key],
                     keyboardType: f.number ? TextInputType.number : null,
-                    decoration: InputDecoration(labelText: f.label),
+                    decoration: InputDecoration(labelText: f.label, helperText: f.help, helperMaxLines: 2),
                     validator: (v) {
                       final value = (v ?? '').trim();
                       if (f.required && value.isEmpty) return 'Required';

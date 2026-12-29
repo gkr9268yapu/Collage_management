@@ -3,7 +3,7 @@
 Who gets them: the admin, and the student (only to read). A teacher never does.
 """
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import date
 
 from pydantic import TypeAdapter, ValidationError
@@ -53,7 +53,7 @@ def _value(d: Detail, text: str):
     return text
 
 
-def _places(out: dict, known: StudentProfile | None) -> list[str]:
+def _places(out: dict, known: object | None) -> list[str]:
     """In Nepal a province and a district come from the list, and they fit together. A district alone gives the province.
     Only an address that is being changed is looked at. `known` is what is saved now."""
     wrong = []
@@ -81,7 +81,7 @@ def _places(out: dict, known: StudentProfile | None) -> list[str]:
     return wrong
 
 
-def clean(raw: Mapping[str, str | None], known: StudentProfile | None = None) -> tuple[dict, list[str]]:
+def clean(raw: Mapping[str, str | None], known: object | None = None) -> tuple[dict, list[str]]:
     """({key: value to save}, [what is wrong]). Empty text means: nothing known. `known`: the student as saved now."""
     out, wrong = {}, []
     for key, text in raw.items():
@@ -107,12 +107,17 @@ def put(user: User, values: Mapping[str, object]) -> None:
         user.full_name = " ".join(x for x in parts if x)
 
 
+def text_of(v: object) -> str | None:
+    """A saved value as the pages and forms get it."""
+    return None if v is None or v == "" else v.isoformat() if isinstance(v, date) else str(v)
+
+
 def groups(user: User | None) -> list[DetailGroup]:
     """All groups with their names and values, in the order of the pages. No user = an empty form."""
-    def value(key: str) -> str | None:
-        v = None if user is None else getattr(user if key in IN_USERS else user.student_profile, key)
-        return None if v is None or v == "" else v.isoformat() if isinstance(v, date) else str(v)
+    return groups_of(lambda key: None if user is None else text_of(getattr(user if key in IN_USERS else user.student_profile, key)))
 
+
+def groups_of(value: Callable[[str], str | None]) -> list[DetailGroup]:
     return [DetailGroup(key=g.key, title=g.title, fields=[
         DetailField(key=f.key, label=f.label, column=LONG_LABELS[f.key], kind=f.kind, max=f.max,
                     options=list(PROVINCE_NAMES if f.key.endswith("_province") else f.options), value=value(f.key),

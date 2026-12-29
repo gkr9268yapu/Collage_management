@@ -9,13 +9,13 @@ What a person may do comes from the levels, never from the role or from a teache
 from app.models.levels import ProgramHead
 from app.models.users import User
 
-FOUNDER, MANAGEMENT, ADMIN, HEAD, NUMBERS, RECORDS, RECEPTION, HR = (
-    "founder", "management", "admin", "head", "numbers", "records", "reception", "hr")
+FOUNDER, MANAGEMENT, ADMIN, HEAD, NUMBERS, RECORDS, INQUIRY, ADMISSION, ENROLLMENT, RECEPTION, HR = (
+    "founder", "management", "admin", "head", "numbers", "records", "inquiry", "admission", "enrollment", "reception", "hr")
 # key -> name on the page
 LEVELS: dict[str, str] = {
     FOUNDER: "Founder", MANAGEMENT: "Management", ADMIN: "Admin", HEAD: "Head of program",
-    NUMBERS: "Level 1: numbers", RECORDS: "Level 2: student records", "inquiry": "Inquiry department",
-    "admission": "Admission department", "enrollment": "Enrollment department", RECEPTION: "Reception",
+    NUMBERS: "Level 1: numbers", RECORDS: "Level 2: student records", INQUIRY: "Inquiry department",
+    ADMISSION: "Admission department", ENROLLMENT: "Enrollment department", RECEPTION: "Reception",
     HR: "HR department",
 }
 CODE_LEVELS = frozenset({FOUNDER, MANAGEMENT, ADMIN, HR})  # they need a code on a new device (1.25)
@@ -25,8 +25,8 @@ HEAD_TICKS = ("see", "correct", "teachers", "move")
 
 # What a person in management must have before they can give a level (1.9: nobody gives more than they have).
 _NEEDS = {
-    NUMBERS: ("see_reports",), RECORDS: ("see_students",), "inquiry": ("see_students",),
-    "admission": ("see_students",), "enrollment": ("see_students",), RECEPTION: ("see_students",),
+    NUMBERS: ("see_reports",), RECORDS: ("see_students",), INQUIRY: ("see_students",),
+    ADMISSION: ("see_students",), ENROLLMENT: ("see_students",), RECEPTION: ("see_students",),
     HR: ("see_employees", "see_salaries"),
 }
 _RIGHT_NAME = {"see_reports": "reports", "see_students": "student records", "see_employees": "employees",
@@ -81,6 +81,26 @@ def may_see_records(user: User) -> bool:
 def may_call(user: User) -> bool:
     """The page Absent today: Reception and the admin (9.4, 9.10). A page of the website only."""
     return RECEPTION in user.levels or is_admin(user)
+
+
+def may_see_inquiries(user: User) -> bool:
+    """The page Inquiries. The founder only looks; to work there they take that level too (1.23)."""
+    return INQUIRY in user.levels or is_founder(user)
+
+
+def may_see_applications(user: User) -> bool:
+    """The page Applications with its documents. Not the admin: a citizenship copy is private."""
+    return ADMISSION in user.levels or is_founder(user)
+
+
+def may_see_logins(user: User) -> bool:
+    """The pages Login waiting and Has a login. Not the admin (2.3): they choose the section."""
+    return ENROLLMENT in user.levels or is_founder(user)
+
+
+def may_see_new_students(user: User) -> bool:
+    """Accepted students who wait for a section. The admin chooses it (2.2), the founder looks."""
+    return is_admin(user) or is_founder(user)
 
 
 def may_use_app(user: User) -> bool:

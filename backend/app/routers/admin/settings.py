@@ -5,7 +5,9 @@ from fastapi import APIRouter, Body, Depends
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.schemas.applicants import DocumentKindOut, DocumentKindsIn
 from app.schemas.settings import SettingOut
+from app.services import applicants
 from app.services import settings as svc
 
 router = APIRouter(tags=["admin: settings"])
@@ -30,3 +32,16 @@ def update_settings(
 ):
     """Send only the settings you want to change. Nothing is saved if any value is invalid."""
     return _out(svc.update_settings(db, changes))
+
+
+# ---------- the papers an application needs (Stage 14) ----------
+@router.get("/document-kinds", response_model=list[DocumentKindOut])
+def get_document_kinds(db: Session = Depends(get_db)):
+    return applicants.kinds_out(db)
+
+
+@router.put("/document-kinds", response_model=list[DocumentKindOut])
+def set_document_kinds(body: DocumentKindsIn, db: Session = Depends(get_db)):
+    """The whole list in its order. What is left out is not asked any more; files that are there stay."""
+    applicants.save_kinds(db, body.kinds)
+    return applicants.kinds_out(db)

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { download } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
 import type { ProgramOut, StudentOut } from '../../lib/types'
-import { Button, useAway } from '../../ui/kit'
+import { Button, LinkButton, useAway } from '../../ui/kit'
 import { Icon } from '../../ui/icons'
 import { PasswordDialog, type Account } from './common'
 import { PersonForm, usePersonTools } from './People'
@@ -28,7 +28,7 @@ export default function StudentTools({ id }: { id: number }) {
   const closed = p?.study_status === 'dropped_out'
   return (
     <div className="actions">
-      {p && !studying && <Button kind="main" onClick={() => setBack(true)}>Bring back</Button>}
+      {p && !studying && (p.coming_back ? <LinkButton to="/new-students">Waits for a section</LinkButton> : <Button kind="main" onClick={() => setBack(true)}>Bring back</Button>)}
       <Button icon="edit" disabled={!p} onClick={() => setEdit(true)}>Edit</Button>
       <Button icon="save" busy={pdf.isPending} title="Academic history as a PDF" onClick={() => pdf.mutate()}>PDF</Button>
       {!(closed && !p.photo_id) && <div className="more" ref={ref}>
@@ -39,10 +39,10 @@ export default function StudentTools({ id }: { id: number }) {
             {studying && <button type="button" onClick={() => setAsking('study_break')}><Icon name="mail" />Ask for a study break</button>}
             {!closed && p.study_status !== 'passed_out' && <button type="button" onClick={() => setLeaving('dropped_out')}><Icon name="logout" />Mark as dropped out</button>}
             {studying && <button type="button" onClick={() => setLeaving('passed_out')}><Icon name="cap" />Mark as passed out</button>}
-            {!closed && <button type="button" onClick={() => tools.reset(p)}><Icon name="key" />Reset password</button>}
+            {!closed && !p.no_login && <button type="button" onClick={() => tools.reset(p)}><Icon name="key" />Reset password</button>}
             {p.photo_id && <button type="button" onClick={tools.removePhoto}><Icon name="photo" />Remove photo</button>}
-            {!closed && <button type="button" onClick={() => tools.turn(p, !p.is_active)}><Icon name="lock" />{p.is_active ? 'Turn login off' : 'Turn login on'}</button>}
-            {studying && <button type="button" className="bad-text" onClick={() => tools.remove(p)}><Icon name="trash" />Delete</button>}
+            {!closed && !p.no_login && <button type="button" onClick={() => tools.turn(p, !p.is_active)}><Icon name="lock" />{p.is_active ? 'Turn login off' : 'Turn login on'}</button>}
+            {studying && !p.no_login && <button type="button" className="bad-text" onClick={() => tools.remove(p)}><Icon name="trash" />Delete</button>}
           </div>
         )}
       </div>}

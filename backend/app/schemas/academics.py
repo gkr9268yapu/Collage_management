@@ -81,15 +81,20 @@ class SubjectImportResult(OutModel):
 
 
 # ---------- sections ----------
+SEATS = Field(default=None, ge=1, le=1000)  # empty = no limit
+
+
 class SectionIn(InModel):
     program_id: int
     name: Annotated[str, Upper] = Field(min_length=1, max_length=20, pattern=CODE_PATTERN)
     batch_year: int | None = Field(default=None, ge=1900, le=2200)
+    seats: int | None = SEATS
 
 
 class SectionUpdate(InModel):
     name: Annotated[str, Upper] | None = Field(default=None, min_length=1, max_length=20, pattern=CODE_PATTERN)
     batch_year: int | None = Field(default=None, ge=1900, le=2200)
+    seats: int | None = SEATS
     is_active: bool | None = None
 
 
@@ -98,6 +103,7 @@ class SectionOut(OutModel):
     program_id: int
     name: str
     batch_year: int | None
+    seats: int | None = None
     is_active: bool
 
 

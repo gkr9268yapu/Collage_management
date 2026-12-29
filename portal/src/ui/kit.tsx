@@ -65,9 +65,9 @@ export const Empty = ({ children, action }: { children: ReactNode; action?: Reac
     {action}
   </div>
 )
-export const Note = ({ children, kind = 'info' }: { children: ReactNode; kind?: 'info' | 'warn' | 'bad' }) => (
+export const Note = ({ children, kind = 'info' }: { children: ReactNode; kind?: 'info' | 'good' | 'warn' | 'bad' }) => (
   <div className={`note ${kind}`} role={kind === 'bad' ? 'alert' : undefined}>
-    <Icon name="info" />
+    <Icon name={kind === 'good' ? 'approve' : 'info'} />
     <div>{children}</div>
   </div>
 )

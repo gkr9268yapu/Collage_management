@@ -243,7 +243,10 @@ class _Head extends StatelessWidget {
                     _ => Colors.green.shade700,
                   },
                 ),
-              if (!p.isActive && p.status != 'dropped_out') Tag('Login is off', color: theme.colorScheme.error),
+              if (p.noLogin && p.status != 'dropped_out')
+                const Tag('No login yet', color: Color(0xFFC77700))
+              else if (!p.isActive && p.status != 'dropped_out')
+                Tag('Login is off', color: theme.colorScheme.error),
             ],
           ),
         ),

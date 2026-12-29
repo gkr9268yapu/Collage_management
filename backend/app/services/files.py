@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import utcnow
-from app.models import Message, Resource, StoredFile, StudentRequest, SubmissionVersion, User, submission_files, version_files
+from app.models import Applicant, ApplicantDocument, Message, Resource, StoredFile, StudentRequest, SubmissionVersion, User, submission_files, version_files
 from app.services.previews import picture_of
 from app.services.settings import get_int
 
@@ -19,13 +19,16 @@ log = logging.getLogger(__name__)
 KEEP_DAYS = 365
 _ROUND = 200
 
-# An earlier version of an answer and a chat message that was removed for everyone don't count.
+# An earlier version of an answer and a chat message that was removed for everyone don't count. The papers of a person
+# who was refused don't count either: they are private, so they go after the same time.
 _IN_USE = or_(
     exists().where(Resource.file_id == StoredFile.id),
     exists().where(User.avatar_file_id == StoredFile.id),
     exists().where(StudentRequest.file_id == StoredFile.id),
     exists().where(submission_files.c.file_id == StoredFile.id),
     exists().where(Message.file_id == StoredFile.id, Message.deleted_at.is_(None)),
+    exists().where(ApplicantDocument.file_id == StoredFile.id, ApplicantDocument.removed_at.is_(None),
+                   Applicant.id == ApplicantDocument.applicant_id, Applicant.status != "refused"),
 )
 
 

@@ -24,6 +24,7 @@ from app.models.assignments import (
     version_files,
 )
 from app.models.grades import ComponentMark, GradeComponent, GradeScale
+from app.models.applicants import Applicant, ApplicantDocument, ApplicantNote, DocumentKind
 from app.models.attendance import AttendanceAudit, AttendanceRecord, AttendanceSheet
 from app.models.base import Base
 from app.models.calls import AbsenceCall
@@ -32,9 +33,14 @@ from app.models.levels import ManagementRight, ProgramHead, UserLevel
 from app.models.notifications import Notification, NotificationSettings
 from app.models.requests import StudentRequest, request_classes
 from app.models.resources import Resource
-from app.models.users import BackupCode, DeviceToken, LoginCode, LoginDevice, RefreshToken, StudentProfile, StudentStatus, TeacherProfile, User
+from app.models.users import BackupCode, DeviceToken, LoginCode, LoginDevice, RefreshToken, StudentLogin, StudentProfile, StudentStatus, TeacherProfile, User
 
 __all__ = [
+    "StudentLogin",
+    "Applicant",
+    "ApplicantDocument",
+    "ApplicantNote",
+    "DocumentKind",
     "AbsenceCall",
     "Notification",
     "NotificationSettings",

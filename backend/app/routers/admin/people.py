@@ -32,7 +32,7 @@ from app.schemas.people import (
 )
 from app.schemas.students import DetailGroup
 from app.services import people as svc
-from app.services import requests, student_details, student_status
+from app.services import new_students, requests, student_details, student_status
 from app.services.table_import import MAX_IMPORT_BYTES
 
 router = APIRouter()
@@ -140,7 +140,7 @@ def list_students(
     if show in STUDY_STATUS:
         stmt = stmt.where(StudentProfile.study_status == show)
     elif show == "login_off":
-        stmt = stmt.where(User.is_active.is_(False), StudentProfile.study_status != DROPPED_OUT)
+        stmt = stmt.where(User.is_active.is_(False), StudentProfile.no_login.is_(False), StudentProfile.study_status != DROPPED_OUT)
     if section_id is not None:
         stmt = stmt.where(StudentProfile.section_id == section_id)
     return [svc.student_out(u) for u in _page(db, response, stmt, limit, offset)]
@@ -173,8 +173,16 @@ def mark_students(body: StatusIn, preview: bool = Query(False), admin: User = De
 @router.post("/students/{user_id}/bring-back", response_model=StudentFullOut, tags=["admin: students"])
 def bring_student_back(user_id: int, body: BringBackIn, background: BackgroundTasks, admin: User = Depends(require_admin),
                        db: Session = Depends(get_db)):
-    """Studying again after a study break, dropping out or passing out, with the same ID and record. The login opens."""
+    """Studying again after a study break or passing out, with the same ID and record. Somebody who dropped out goes to
+    the list New students (3.5): the section is chosen there, and Enrollment opens the login."""
     user = _get_user(db, user_id, "student")
+    if user.student_profile.study_status == DROPPED_OUT:
+        if body.section_id is not None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose the section on the page New students")
+        new_students.come_back(db, user, body.reason)
+        return svc.student_full(user, db)
+    if body.section_id is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose the section")
     if asked := student_status.bring_back(db, admin, user, body.section_id, body.reason):
         requests.tell_student(background, db, asked)
     return svc.student_full(user)
@@ -188,7 +196,7 @@ def empty_student_details():
 
 @router.get("/students/{user_id}", response_model=StudentFullOut, tags=["admin: students"])
 def get_student(user_id: int, db: Session = Depends(get_db)):
-    return svc.student_full(_get_user(db, user_id, "student"))
+    return svc.student_full(_get_user(db, user_id, "student"), db)
 
 
 @router.put("/students/{user_id}", response_model=StudentFullOut, tags=["admin: students"])

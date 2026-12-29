@@ -10,7 +10,26 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.levels import ADMIN, FOUNDER, MANAGEMENT, RECEPTION, is_admin, is_founder, may_call, may_decide_section, may_manage_access, may_see_records, may_see_reports
+from app.core.levels import (
+    ADMIN,
+    ADMISSION,
+    ENROLLMENT,
+    FOUNDER,
+    INQUIRY,
+    MANAGEMENT,
+    RECEPTION,
+    is_admin,
+    is_founder,
+    may_call,
+    may_decide_section,
+    may_manage_access,
+    may_see_applications,
+    may_see_inquiries,
+    may_see_logins,
+    may_see_new_students,
+    may_see_records,
+    may_see_reports,
+)
 from app.core.security import decode_access_token
 from app.core.student_fields import ON_BREAK, PASSED_OUT
 from app.models import User
@@ -124,6 +143,56 @@ def require_calls(user: User = Depends(get_current_user), db: Session = Depends(
     if not may_call(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
     acting(db, user, RECEPTION if not is_admin(user) else FOUNDER if is_founder(user) else ADMIN)
+    return user
+
+
+def require_inquiries(user: User = Depends(get_current_user)) -> User:
+    """To look at the page Inquiries: the Inquiry department and the founder."""
+    if not may_see_inquiries(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def require_applications(user: User = Depends(get_current_user)) -> User:
+    """To look at the page Applications and to open its documents: the Admission department and the founder."""
+    if not may_see_applications(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def require_applicants(user: User = Depends(get_current_user)) -> User:
+    """What the forms of both pages need: programs, sessions and places."""
+    if not (may_see_inquiries(user) or may_see_applications(user)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def _department(level: str):
+    def dependency(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
+        if level not in user.levels:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "You can only look here" if is_founder(user) else "You do not have access to this")
+        acting(db, user, FOUNDER if is_founder(user) else level)
+        return user
+
+    return dependency
+
+
+work_inquiry = _department(INQUIRY)  # to change something on the page Inquiries
+work_admission = _department(ADMISSION)  # to change something on the page Applications
+work_enrollment = _department(ENROLLMENT)  # to change something on the pages Login waiting and Has a login
+
+
+def require_logins(user: User = Depends(get_current_user)) -> User:
+    """To look at the pages of Enrollment: that department and the founder."""
+    if not may_see_logins(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def require_new_students(user: User = Depends(get_current_user)) -> User:
+    """To look at the page New students: the admin and the founder. Only the admin chooses a section (require_admin)."""
+    if not may_see_new_students(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
     return user
 
 

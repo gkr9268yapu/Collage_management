@@ -472,9 +472,7 @@ void main() {
       expect(bodyOf(server.calls('POST', '/admin/students/status').last)['reason'], isNull);
     });
 
-    testWidgets('a dropped out student: the changes are shown, and Bring back needs a section and a reason', (
-      tester,
-    ) async {
+    testWidgets('a dropped out student: the changes are shown, and Bring back needs only a reason', (tester) async {
       final left = {...student(31, '115472', 'Asha Rai'), 'details': detailsJson(), 'study_status': 'dropped_out'};
       final page = detailJson(admin: true);
       page['student'] = {
@@ -535,10 +533,8 @@ void main() {
       expect(server.calls('POST', '/admin/students/31/bring-back'), isEmpty);
       await tester.enterText(find.byKey(const Key('status_reason')), 'Came back');
       await tap(tester, find.byKey(const Key('save_status')));
-      expect(bodyOf(server.calls('POST', '/admin/students/31/bring-back').single), {
-        'section_id': 7,
-        'reason': 'Came back',
-      });
+      // no section: the student goes to the page New students, like a new one
+      expect(bodyOf(server.calls('POST', '/admin/students/31/bring-back').single), {'reason': 'Came back'});
     });
 
     testWidgets('turning the login off asks first, then tells the server', (tester) async {

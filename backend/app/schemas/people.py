@@ -96,6 +96,8 @@ class StudentOut(OutModel):
     study_status: StudyStatus
     is_active: bool  # the login is on (a student who dropped out can't log in anyway)
     must_change_password: bool
+    no_login: bool = False  # waits for Enrollment (Stage 14); then the ID can be "No ID yet"
+    coming_back: bool = False  # dropped out, and waits for a section in the list New students. Only in the full details
     photo_id: int | None = None
 
 
@@ -119,7 +121,7 @@ class StatusCheck(OutModel):
 
 
 class BringBackIn(InModel):
-    section_id: int
+    section_id: int | None = None  # a must after a study break or passing out. After dropping out: chosen under New students
     reason: str = Field(min_length=1, max_length=500)
 
 

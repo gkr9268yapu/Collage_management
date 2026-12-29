@@ -168,6 +168,8 @@ main { padding: 26px 34px 60px; }
 .empty .btn { margin-top: 14px; }
 .note { display: flex; gap: 11px; margin: 0 0 18px; padding: 12px 15px; border-radius: var(--r); background: var(--tint); }
 .note .icon { margin-top: 1px; color: var(--link); }
+.note.good { background: var(--good-bg); color: var(--good-ink); }
+.note.good .icon { color: inherit; }
 .note.warn { background: var(--warn-bg); }
 .note.warn .icon { color: var(--warn); }
 .note.bad { background: var(--no-bg); color: var(--no-ink); }

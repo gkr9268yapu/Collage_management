@@ -20,6 +20,7 @@ const ONE = { students: 'student', teachers: 'teacher' }
 
 const isStudent = (p: PersonOut): p is StudentOut => 'student_no' in p
 function accountTag(p: PersonOut) {
+  if (isStudent(p) && p.study_status === 'studying' && p.no_login) return <span className="soon">No login yet</span>
   if (isStudent(p) && p.study_status !== 'studying') return <span className={p.study_status === 'dropped_out' ? 'bad-text' : 'mute'}>{STUDY[p.study_status]}{p.study_status === 'passed_out' && !p.is_active && ', login off'}</span>
   if (!p.is_active) return <span className="bad-text">{isStudent(p) ? 'Login off' : 'Inactive'}</span>
   return p.must_change_password ? <span className="soon">Temporary password</span> : isStudent(p) ? 'Studying' : 'Active'
@@ -230,7 +231,7 @@ const TYPES = { text: 'text', phone: 'tel', email: 'email', date: 'date', year: 
 const inNepal = (country: unknown) => /^\s*(nepal|np)?\s*$/i.test(String(country ?? ''))
 const choose = (names: string[], now: unknown, none: string): FieldSpec['options'] =>
   [['', none], ...names.map((o): [string, string] => [o, o]), ...(now && !names.includes(String(now)) ? [[String(now), `${now} (not in the list)`] as [string, string]] : [])]
-const box = (f: DetailField, v: Values): FieldSpec => ({
+export const box = (f: DetailField, v: Values): FieldSpec => ({
   name: f.key, label: f.label, type: TYPES[f.kind], value: f.value, maxLength: f.max, half: true,
   ...(f.kind === 'year' && { step: 1, min: 1900, max: 2200 }),
   ...(f.country?.endsWith('_country') && inNepal(v[f.country]) && (f.within
@@ -254,16 +255,17 @@ function PersonBoxes({ kind, person, programs, program, section, details, onClos
   const student = kind === 'students'
   const [chosen, setChosen] = useState(String(person?.program?.id ?? program ?? ''))
   const { data: sections = [] } = useGet<SectionOut[]>(student && chosen ? `/admin/programs/${chosen}/sections` : null)
+  const waits = !!s?.no_login // Enrollment makes the ID and the login first
   const locked = !!s?.section && chosen === String(s.program.id) // it changes only with a request (3.1)
   const usable = programs.filter((p) => p.is_active || p.id === person?.program?.id)
   const save = useSave((v: Values) => {
     const json = student
-      ? { student_no: v.no, full_name: v.name, program_id: Number(chosen), section_id: locked ? s!.section!.id : sections.some((x) => x.id === Number(v.section)) ? Number(v.section) : null, batch_year: numOrNull(v.batch), details: Object.fromEntries(details.flatMap((g) => g.fields).filter((f) => v[f.key] !== (f.value ?? '')).map((f) => [f.key, orNull(v[f.key])])) }
+      ? { ...(!waits && { student_no: v.no }), full_name: v.name, program_id: Number(chosen), section_id: locked ? s!.section!.id : sections.some((x) => x.id === Number(v.section)) ? Number(v.section) : null, batch_year: numOrNull(v.batch), details: Object.fromEntries(details.flatMap((g) => g.fields).filter((f) => v[f.key] !== (f.value ?? '')).map((f) => [f.key, orNull(v[f.key])])) }
       : { employee_no: v.no, full_name: v.name, program_id: numOrNull(chosen), designation: orNull(v.position), email: orNull(v.email), phone: orNull(v.phone) }
     return api<Created>(person ? `/admin/${kind}/${person.id}` : `/admin/${kind}`, { method: person ? 'PUT' : 'POST', json })
   }, { again: [`/admin/${kind}`, '/students'], quiet: true, done: person ? 'Saved' : undefined })
   const fields: FieldSpec[] = [
-    { name: 'no', label: student ? 'Student ID' : 'Staff ID', required: true, maxLength: 50, value: s?.student_no ?? t?.employee_no, half: true, hint: 'This is also the login ID' },
+    { name: 'no', label: student ? 'Student ID' : 'Staff ID', required: true, maxLength: 50, value: s?.student_no ?? t?.employee_no, half: true, disabled: waits, hint: waits ? 'Enrollment makes the ID and the login' : 'This is also the login ID' },
     { name: 'name', label: 'Full name', required: true, maxLength: 150, value: person?.full_name, half: true, hint: student && person ? 'Follows the first, middle and last name when you change those' : undefined },
     ...(student ? [
       { name: 'section', label: 'Section', type: 'select', value: s?.section?.id ?? section, half: true, disabled: locked, hint: locked ? 'Changes only with a request: More, Ask for a section change' : undefined, options: [['', chosen ? 'No section yet' : 'Choose the program first'], ...sections.filter((x) => x.is_active || x.id === s?.section?.id).map((x) => [x.id, `${x.name}${x.batch_year ? ` (${x.batch_year})` : ''}`])] },
@@ -291,17 +293,18 @@ function PersonBoxes({ kind, person, programs, program, section, details, onClos
 }
 
 // ---------- import ----------
-function ImportPeople({ kind, onClose }: { kind: Kind; onClose: () => void }) {
+/** `at`: Enrollment has its own addresses for the same import. */
+export function ImportPeople({ kind, at = `/admin/${kind}/import`, details: from = '/admin/student-details', missed, onClose }: { kind: Kind; at?: string; details?: string; missed?: string; onClose: () => void }) {
   const student = kind === 'students'
-  const done = useSave(async () => {}, { again: [`/admin/${kind}`] })
-  const details = useGet<DetailGroup[]>(student ? '/admin/student-details' : null)
+  const done = useSave(async () => {}, { again: [`/admin/${kind}`, '/student-logins'] })
+  const details = useGet<DetailGroup[]>(student ? from : null)
   const emptyFile = () => {
     const columns = ['Student ID', 'Full name', 'Program', 'Section', 'Batch year', ...details.data!.flatMap((g) => g.fields.map((f) => f.column))]
     saveBlob(excel([columns], columns.map((c) => Math.max(14, c.length + 3)), 'Students'), 'students-empty.xlsx')
   }
   const accounts = (people: ImportedUser[]) => people.map((p) => ({ name: p.full_name, login: p.login_id, password: p.temporary_password ?? '', until: p.temporary_password_expires_at! }))
   return (
-    <ImportDialog<ImportResult> title={`Import ${kind}`} path={`/admin/${kind}/import`} onClose={onClose} onDone={() => done.mutate()}
+    <ImportDialog<ImportResult> title={`Import ${kind}`} path={at} onClose={onClose} onDone={() => done.mutate()}
       columns={student ? 'student_no, full_name, email, phone, program_code, section_name, batch_year' : 'employee_no, full_name, email, phone, program_code, designation'}
       example={student ? '115472, Asha Rai, , , BIT, N, 2026' : 'T001, Sita Sharma, , , BIT, Lecturer'}
       help={<p>One row per {ONE[kind]}, up to 1000 rows. The ID, name and program are needed, the rest can be empty. Names like “Roll No” or “Student Name” work too. If one row is wrong, nobody is added and you see every problem.</p>}
@@ -310,14 +313,14 @@ function ImportPeople({ kind, onClose }: { kind: Kind; onClose: () => void }) {
       result={(r) => (
         <>
           <p><b>{many(r.created.length, ONE[kind])} added.</b></p>
-          <Note kind="warn">Save the Excel file now: it has each person’s temporary password, and the passwords can’t be shown again. If you miss it, “Passwords” on the {kind} page makes new ones.</Note>
+          <Note kind="warn">Save the Excel file now: it has each person’s temporary password, and the passwords can’t be shown again. {missed ?? `If you miss it, “Passwords” on the ${kind} page makes new ones.`}</Note>
           <Button kind="main" icon="save" onClick={() => saveAccounts(accounts(r.created), kind)}>Save the Excel file</Button>
           <People list={r.created} />
         </>
       )} />
   )
 }
-const People = ({ list }: { list: ImportedUser[] }) => (
+export const People = ({ list }: { list: ImportedUser[] }) => (
   <div className="scroll short"><table className="table"><tbody>{list.map((p) => <tr key={p.login_id}><td>{p.full_name}</td><td className="mute">{p.login_id}</td>{p.temporary_password && <td><code>{p.temporary_password}</code></td>}</tr>)}</tbody></table></div>
 )
 

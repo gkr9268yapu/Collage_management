@@ -78,7 +78,7 @@ def profile(db: Session, user: User, student: User, full: bool = False) -> Stude
         email=student.email, phone=student.phone, program=ProgramBrief.model_validate(p.program),
         section=SectionBrief.model_validate(p.section) if p.section else None, batch_year=p.batch_year,
         study_status=p.study_status, status_on=changes[0].on_date if changes and p.study_status != STUDYING else None,
-        is_active=student.is_active, private=private, photo_id=student.photo_id,
+        is_active=student.is_active, no_login=p.no_login, private=private, photo_id=student.photo_id,
     )
 
 

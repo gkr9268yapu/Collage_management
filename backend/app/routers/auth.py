@@ -91,6 +91,8 @@ def check_password(body: LoginIn, db: Session, app: bool = False) -> User:
         db.commit()
         raise _BAD_LOGIN
     user.failed_logins, user.locked_until = 0, None
+    if user.student_profile is not None and user.student_profile.no_login:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Your login is not open yet. Please ask the college office")
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This account is deactivated. Contact the admin.")
     if not user.may_log_in:  # a student who dropped out

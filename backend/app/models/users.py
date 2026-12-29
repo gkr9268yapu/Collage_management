@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Date, FetchedValue, ForeignKey, SmallInteger, String, event
+from sqlalchemy import JSON, BigInteger, Date, FetchedValue, ForeignKey, SmallInteger, String, event
 from sqlalchemy.orm import NO_VALUE, Mapped, mapped_column, relationship
 
 from app.core.student_fields import DETAILS, DROPPED_OUT, IN_USERS
 from app.models.academics import Program, Section
-from app.models.base import Base, TimestampMixin
+from app.models.base import Base, StudentNumber, TimestampMixin
 from app.models.levels import ManagementRight, ProgramHead, UserLevel
 
 
@@ -17,7 +17,7 @@ class User(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     role: Mapped[str] = mapped_column(String(10))  # admin / teacher / student / staff (everybody else)
-    login_id: Mapped[str] = mapped_column(String(50))
+    login_id: Mapped[str] = mapped_column(StudentNumber(50))
     email: Mapped[str | None] = mapped_column(String(190))
     email_confirmed_at: Mapped[datetime | None]  # a code that was sent to this address was typed (Stage 11d)
     password_hash: Mapped[str] = mapped_column(String(255))
@@ -46,9 +46,9 @@ class User(TimestampMixin, Base):
 
     @property
     def may_log_in(self) -> bool:
-        """Login on, and not a student who dropped out (Stage 12a)."""
+        """Login on, not a student who dropped out (Stage 12a), and not one whose login is still to be made (14)."""
         p = self.student_profile
-        return self.is_active and not (p is not None and p.study_status == DROPPED_OUT)
+        return self.is_active and not (p is not None and (p.study_status == DROPPED_OUT or p.no_login))
 
     # read only when somebody asks (that is: for the person who is logged in, not for a whole class list)
     level_rows: Mapped[list[UserLevel]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
@@ -70,11 +70,12 @@ class StudentProfile(TimestampMixin, Base):
     __tablename__ = "student_profiles"
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    student_no: Mapped[str] = mapped_column(String(50))
+    student_no: Mapped[str] = mapped_column(StudentNumber(50))
     program_id: Mapped[int] = mapped_column(ForeignKey("programs.id"))
     section_id: Mapped[int | None] = mapped_column(ForeignKey("sections.id"))
     batch_year: Mapped[int | None]
     study_status: Mapped[str] = mapped_column(String(15), server_default=FetchedValue())  # see StudentStatus
+    no_login: Mapped[bool] = mapped_column(default=False)  # waits for Enrollment, see StudentLogin
     date_of_birth: Mapped[date | None]
     guardian_name: Mapped[str | None] = mapped_column(String(150))
     guardian_phone: Mapped[str | None] = mapped_column(String(30))
@@ -106,6 +107,26 @@ class StudentStatus(Base):
     made_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     reminded_at: Mapped[datetime | None]  # the admins were told that the break ends soon
     created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+
+
+class StudentLogin(TimestampMixin, Base):
+    """The way of one student to the login: section chosen, accounts office confirmed, login made. A new row when
+    somebody comes back after dropping out. Rules: app/services/new_students.py and student_logins.py."""
+
+    __tablename__ = "student_logins"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    came_back: Mapped[bool] = mapped_column(default=False)
+    reason: Mapped[str | None] = mapped_column(String(500))  # came_back: why
+    old_section_id: Mapped[int | None] = mapped_column(ForeignKey("sections.id"))  # came_back: to put it back
+    placed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    placed_at: Mapped[datetime | None]  # None: came_back, and waits for a section
+    joined_classes: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))  # class -> what it was before (None: not in it), to put it back
+    accounts_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    accounts_at: Mapped[datetime | None]
+    made_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    made_at: Mapped[datetime | None]
 
 
 class TeacherProfile(TimestampMixin, Base):

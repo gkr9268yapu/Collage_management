@@ -98,7 +98,7 @@ def roster(db: Session, offering: ClassOffering) -> list[User]:
             Enrollment.status == "active",
         )
         .options(selectinload(User.student_profile))
-        .order_by(User.login_id)
+        .order_by(User.login_id.is_(None), User.login_id, User.full_name)
     ))
 
 

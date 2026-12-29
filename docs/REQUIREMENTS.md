@@ -35,6 +35,8 @@ A mobile app for a college with three separate roles: Student, Teacher and Admin
 
 **Dashboard on Home of the founder (added 2026-12-29):** the founder, and management with the right to decide them, see on Home, in the website and in the app, which section changes and study breaks wait for their approval, which new ones are still with the admin, and the last answers.
 
+**Inquiry, admission, enrollment (Stage 14, added 2026-12-30):** one person goes from the first question to the login. Inquiry writes who asked, calls again and sends the person to admission. Admission collects the documents (the admin chooses which are needed) and accepts or refuses. The admin finds accepted students under New students and chooses the section; a section can have a number of seats, and a full section is a warning. Enrollment makes the student ID (the next free number, can be changed) and the login; "the accounts office confirmed" is only yes or no, and a missing yes is a warning. Before that the teacher sees "No ID yet" and can take attendance. A student who comes back after dropping out goes the same way and keeps the ID. Documents are open only for Admission and the founder. The founder looks at everything and changes nothing here. Reports has a second tab, Admission, with numbers only. Website; New students and Reports also in the app.
+
 Access is enforced on the server, not just hidden in the UI. A teacher must never be able to fetch data for a subject they are not assigned to.
 
 ## Login and session

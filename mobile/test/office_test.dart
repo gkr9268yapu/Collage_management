@@ -252,6 +252,7 @@ void main() {
         'grade',
         'course',
         'announcement',
+        'new_students',
         'requests',
         'reports',
         'changes',
@@ -261,7 +262,7 @@ void main() {
     testWidgets('an admin who is also the founder has both', (tester) async {
       final s = saved(Role.admin, levels: ['founder', 'admin'], rights: ['decide_access']);
       await pumpApp(tester, saved: s, server: serverFor(s));
-      expect(tileKeys(tester).sublist(6), ['teachers', 'requests']);
+      expect(tileKeys(tester).sublist(6), ['teachers', 'new_students']);
       expect(find.byKey(const Key('approvals_card')), findsOneWidget);
       await tester.scrollUntilVisible(
         find.byKey(const Key('tile_access')),

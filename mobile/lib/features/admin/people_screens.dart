@@ -42,6 +42,7 @@ Tag? _accountTag(BuildContext context, Person p) {
       },
     );
   }
+  if (p.noLogin) return const Tag('No login yet', color: Color(0xFFC77700));
   if (p.isActive) return null;
   return Tag(p.role == Role.student ? 'Login off' : 'Deactivated', color: error);
 }
@@ -343,7 +344,7 @@ class _PeopleListScreenState extends ConsumerState<PeopleListScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ?_accountTag(context, p),
-                if (p.isActive && p.studies && p.mustChangePassword) const Tag('Not logged in yet'),
+                if (p.isActive && p.studies && !p.noLogin && p.mustChangePassword) const Tag('Not logged in yet'),
               ],
             ),
             onTap: () async {
@@ -509,7 +510,7 @@ class PersonDetailScreen extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   _accountTag(context, p) ?? Tag(role == Role.student ? 'Studying' : 'Active', color: Colors.green),
-                  if (p.mustChangePassword && p.studies) const Tag('Temporary password'),
+                  if (p.mustChangePassword && p.studies && !p.noLogin) const Tag('Temporary password'),
                 ],
               ),
               const SizedBox(height: 8),
@@ -566,7 +567,15 @@ class PersonDetailScreen extends ConsumerWidget {
                   title: const Text('Mark as passed out'),
                   onTap: () => open(LeaveScreen(student: p, dropped: false)),
                 ),
-              if (!p.studies)
+              if (p.comingBack)
+                ListTile(
+                  key: const Key('waits_for_section'),
+                  leading: const Icon(Icons.hourglass_top),
+                  title: const Text('Waits for a section'),
+                  subtitle: const Text('Choose it on the page New students'),
+                  onTap: () => context.push('/office/new-students'),
+                )
+              else if (!p.studies)
                 ListTile(
                   key: const Key('bring_back'),
                   leading: const Icon(Icons.undo),
@@ -574,7 +583,7 @@ class PersonDetailScreen extends ConsumerWidget {
                   subtitle: const Text('The student studies here again'),
                   onTap: () => open(BringBackScreen(student: p)),
                 ),
-              if (p.status != 'dropped_out')
+              if (p.status != 'dropped_out' && !p.noLogin)
                 ListTile(
                   key: const Key('reset_password'),
                   leading: const Icon(Icons.lock_reset),
@@ -589,7 +598,7 @@ class PersonDetailScreen extends ConsumerWidget {
                   subtitle: const Text('When the email and the backup codes are lost'),
                   onTap: () => clearEmailStep(p),
                 ),
-              if (p.status != 'dropped_out')
+              if (p.status != 'dropped_out' && !p.noLogin)
                 ListTile(
                   key: const Key('toggle_active'),
                   leading: Icon(p.isActive ? Icons.block : Icons.check_circle_outline),
@@ -600,7 +609,7 @@ class PersonDetailScreen extends ConsumerWidget {
                   ),
                   onTap: () => toggleActive(p),
                 ),
-              if (p.studies)
+              if (p.studies && !p.noLogin)
                 ListTile(
                   key: const Key('delete_person'),
                   leading: Icon(Icons.delete_outline, color: theme.colorScheme.error),
@@ -638,6 +647,7 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
   int? _program;
   List<DetailGroup> _details = const []; // of a student
   final _boxes = GlobalKey<DetailBoxesState>();
+  bool _noLogin = false; // Enrollment makes the ID and the login first
   bool _loaded = false;
   bool _busy = false;
 
@@ -682,6 +692,7 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
       _section = p.section;
       _program = p.program?.id;
       _details = p.details;
+      _noLogin = p.noLogin;
       _loaded = true;
     });
   }
@@ -700,7 +711,7 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
   }
 
   Map<String, Object?> _fields() => {
-    role == Role.student ? 'student_no' : 'employee_no': _text('number'),
+    if (!_noLogin) role == Role.student ? 'student_no' : 'employee_no': _text('number'),
     'full_name': _text('name'),
     'program_id': _programId,
     if (role == Role.student) ...{
@@ -743,12 +754,14 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
     bool required = false,
     String? hint,
     String? help,
+    bool enabled = true,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextFormField(
         key: Key('f_$k'),
         controller: _c[k],
+        enabled: enabled,
         keyboardType: keyboard,
         decoration: InputDecoration(labelText: required ? '$label *' : label, hintText: hint, helperText: help),
         validator: (v) {
@@ -778,8 +791,10 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
                     'number',
                     _numberLabel(role),
                     required: true,
+                    enabled: !_noLogin,
                     hint: 'Becomes the login ID',
-                    check: (v) => _code.hasMatch(v) ? null : 'Letters, digits and . _ / - only',
+                    help: _noLogin ? 'Enrollment makes the ID and the login' : null,
+                    check: (v) => _noLogin || _code.hasMatch(v) ? null : 'Letters, digits and . _ / - only',
                   ),
                   _field(
                     'name',

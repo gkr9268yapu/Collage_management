@@ -1142,6 +1142,43 @@ and the app send `POST /me/notifications/opened` with `page` (`work`, `grades`, 
 notifications belong to a page; a test fails when a new kind has none. The student's own list of grades clears the grades of all the
 subjects it shows. The website finds the page from its address in `shell/Shell.tsx`, the app in `pageForBell` (`core/push.dart`).
 
+## 8zu. Inquiry, admission, enrollment (Stage 14)
+
+One person goes from the first question to the login, and nobody types the name twice:
+
+```
+asked (Inquiry) -> applied (Admission) -> accepted -> section (admin, New students) -> ID and login (Enrollment)
+   applicants.status: inquiry / applied / accepted, or not_coming / refused       users + student_profiles.no_login
+```
+
+- **Who works, who looks** (`core/levels.py`, checked by `core/deps.py` on every request): the levels `inquiry`, `admission` and
+  `enrollment` work on their own page, the admin on New students. The founder only looks. Nobody else gets in, also not the admin
+  into the documents. Admission sees the notes of Inquiry, but not the page Inquiries.
+- **Tables (migration 0029):** `applicants`, `applicant_notes`, `document_kinds` (the papers that are needed; the admin changes the list),
+  `applicant_documents` (files), `student_logins` (the way from the section to the login), `sections.seats` (empty = no limit).
+- **Inquiry** (`services/inquiries.py`): three lists, notes with the next day to call, "not coming" with one of four reasons. The same phone
+  number twice is a question (409), not a wall. "Take it back" works until admission has done something with the person.
+- **Admission** (`services/applications.py`): accept opens when every paper on the list has a file that is ticked. The details are the
+  same form and rules as for a student (`student_details`), and become the student's record. Files are private: only admission and the
+  founder open them, through their own address. The files of a refused person, and removed files, go for good after the setting for
+  deleted files.
+- **New students** (`services/new_students.py`): choosing the section makes the student: a user **without a login ID**, with `no_login`. All
+  classes of the section that are not over are joined; somebody who applied for a later session starts with that session. More students
+  than seats is a question (409). The teacher sees "No ID yet" and can take attendance; it stays when the ID is made. "Put back in the
+  list" works until attendance is taken, afterwards it is a section change.
+- **Logins** (`services/student_logins.py`): the next free number is suggested, the same ID twice is refused. Not confirmed by the accounts
+  office is a warning; who confirmed and who made the login is saved. The first password is shown once (Excel or paper slips). Until the
+  student logs in, Enrollment can correct the ID, make a new first password or close the login again.
+- **Coming back after dropping out:** the admin gives a reason, then the student is in New students again, with the same ID, and
+  Enrollment opens the login.
+- **Numbers** (`services/admission_report.py`): the page Results (Inquiry, Admission, founder) and the tab Admission of Reports, for the
+  same people as Reports. The queries never read a name. "Asked" counts everybody, also who came directly to admission.
+- **Ways back:** every step has one on its own page. Notes, details, answers and documents are also in Change history; the step to the
+  section and the login are not, because they change many tables at once and have their own buttons.
+- **App:** New students and the tab Admission of Reports. The pages of the three departments are only on the website.
+- **Tests:** `test_inquiries.py`, `test_applications.py`, `test_new_students.py`, `test_admission_report.py`, `test_permission_table.py`,
+  `portal/src/test/steps.test.tsx` and others there, `mobile/test/new_students_test.dart`.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

@@ -36,6 +36,7 @@ class StudentProfile {
     this.section,
     this.batchYear,
     this.isActive = true,
+    this.noLogin = false,
     this.private,
     this.photoId,
     this.status = 'studying',
@@ -57,6 +58,7 @@ class StudentProfile {
   final Brief? section;
   final int? batchYear;
   final bool isActive;
+  final bool noLogin; // waits for Enrollment (Stage 14)
   final int? photoId;
 
   /// Admin only: all details in groups. Teachers never get them.
@@ -73,6 +75,7 @@ class StudentProfile {
     section: j['section'] == null ? null : Brief.fromJson(j['section'] as Map<String, dynamic>),
     batchYear: j['batch_year'] as int?,
     isActive: j['is_active'] as bool? ?? true,
+    noLogin: j['no_login'] as bool? ?? false,
     private: j['private'] == null ? null : detailGroups((j['private'] as Map<String, dynamic>)['details']),
     photoId: j['photo_id'] as int?,
     status: j['study_status'] as String? ?? 'studying',

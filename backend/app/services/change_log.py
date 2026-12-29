@@ -23,6 +23,9 @@ from app.core.levels import acting_level
 from app.models import (
     AbsenceCall,
     AcademicSession,
+    Applicant,
+    ApplicantDocument,
+    ApplicantNote,
     Assignment,
     AssignmentQuestion,
     AttendanceRecord,
@@ -32,6 +35,7 @@ from app.models import (
     ClassOffering,
     ComponentMark,
     DiscussionReply,
+    DocumentKind,
     Enrollment,
     GradeComponent,
     GradeScale,
@@ -42,6 +46,7 @@ from app.models import (
     Section,
     SessionHoliday,
     Setting,
+    StudentLogin,
     StudentProfile,
     StudentRequest,
     StudentStatus,
@@ -57,24 +62,26 @@ from app.models import (
 TRACKED = (Program, Subject, Section, AcademicSession, SessionHoliday, User, StudentProfile, StudentStatus, TeacherProfile, UserLevel,
            ManagementRight, ProgramHead, ClassOffering, TeacherAssignment, Enrollment, GradeComponent, Assignment, AssignmentQuestion, Resource,
            AttendanceSheet, AttendanceRecord, ComponentMark, Submission, DiscussionReply,
-           StudentRequest, AbsenceCall, GradeScale, Setting)
+           StudentRequest, AbsenceCall, DocumentKind, Applicant, ApplicantNote, ApplicantDocument, StudentLogin, GradeScale, Setting)
 BY_NAME = {m.__tablename__: m for m in TRACKED}
 # what the database deletes by itself together with the row (ON DELETE CASCADE)
 WITH_IT = {
     AcademicSession: ((SessionHoliday, "academic_session_id"),),
     ClassOffering: ((TeacherAssignment, "class_offering_id"), (GradeComponent, "class_offering_id")),
     Assignment: ((AssignmentQuestion, "assignment_id"),),
+    Applicant: ((ApplicantNote, "applicant_id"),),
     User: ((StudentProfile, "user_id"), (TeacherProfile, "user_id"), (UserLevel, "user_id"),
            (ManagementRight, "user_id"), (ProgramHead, "user_id")),
 }
 # never written: passwords and logins are secret
 SECRET = {"users": {"password_hash", "must_change_password", "temp_password_expires_at", "last_login_at", "email_confirmed_at",
                     "failed_logins", "locked_until"}}
-NOISE = {"created_at", "updated_at", "given_at", "client_marked_at", "client_uuid", "version", "reminded_at"}  # change by themselves;
+NOISE = {"created_at", "updated_at", "given_at", "client_marked_at", "client_uuid", "version", "reminded_at",
+         "joined_classes"}  # change by themselves;
 # kept only to bring a deleted row back
 # go together with a mark: saved and put back with it, but alone they are not a change
 QUIET = {"taken_by", "marked_by", "entered_by", "graded_by", "graded_at", "waived_by", "corrected_by", "returned_by", "deleted_by",
-         "answered_by", "answered_at", "checked_by", "checked_at", "called_by", "called_at"}
+         "answered_by", "answered_at", "checked_by", "checked_at", "called_by", "called_at", "placed_by", "accounts_by", "made_by"}
 PUBLISHED = {"grades_published_at", "grades_published_by"}
 _CHUNK = 500
 

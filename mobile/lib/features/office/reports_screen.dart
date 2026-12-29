@@ -5,7 +5,9 @@ import '../../core/config.dart';
 import '../../core/theme.dart';
 import '../../data/report_models.dart';
 import '../admin/admin_common.dart' show AsyncView;
+import 'admission_report.dart';
 import 'office_common.dart' show officeRepositoryProvider;
+import 'report_parts.dart';
 import 'soft.dart';
 
 typedef _Asked = ({int? session, int? program});
@@ -14,24 +16,27 @@ final reportProvider = FutureProvider.autoDispose.family<Report, _Asked>(
   (ref, k) => ref.read(officeRepositoryProvider).report(sessionId: k.session, programId: k.program),
 );
 
-/// Reports: how many students study, came and left, and where they come from (Stage 13). Only numbers.
-class ReportsScreen extends ConsumerStatefulWidget {
+final admissionProvider = FutureProvider.autoDispose.family<AdmissionReport, _Asked>(
+  (ref, k) => ref.read(officeRepositoryProvider).admissionReport(sessionId: k.session, programId: k.program),
+);
+
+/// Reports, only numbers. Students: how many study, came and left, and where they come from (Stage 13).
+/// Admission: from the first question to the login (Stage 14).
+class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
 
   @override
-  ConsumerState<ReportsScreen> createState() => _ReportsScreenState();
+  State<ReportsScreen> createState() => _ReportsScreenState();
 }
 
-class _ReportsScreenState extends ConsumerState<ReportsScreen> {
-  _Asked _asked = (session: null, program: null);
-  Report? _last; // stays on the screen while other numbers are on their way
+class _ReportsScreenState extends State<ReportsScreen> {
+  bool _admission = false;
+  int? _program; // the same on both tabs
+  int? _students, _asked; // the session of each tab: Admission also has sessions that have not started
 
   @override
   Widget build(BuildContext context) {
     final s = Soft.of(context);
-    final value = ref.watch(reportProvider(_asked));
-    if (value case AsyncData(:final value)) _last = value;
-    final r = _last;
     return Scaffold(
       backgroundColor: s.page,
       appBar: AppBar(
@@ -43,174 +48,164 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           style: TextStyle(color: s.ink, fontWeight: FontWeight.w700),
         ),
       ),
-      body: r == null || value.hasError
-          ? AsyncView<Report>(
-              value: value.hasError ? AsyncError(value.error!, StackTrace.empty) : value,
-              data: (_) => const SizedBox(),
-              onRetry: () => ref.invalidate(reportProvider(_asked)),
-            )
-          : Column(
-              children: [
-                _filters(r),
-                SizedBox(
-                  height: 3,
-                  child: value.isLoading
-                      ? LinearProgressIndicator(color: s.blue, backgroundColor: Colors.transparent)
-                      : null,
-                ),
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: () => ref.refresh(reportProvider(_asked).future).then((_) {}, onError: (_) {}),
-                    child: ListView(
-                      key: const Key('reports_list'),
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(softGap, 9, softGap, 28),
-                      children: [
-                        _Studying(r),
-                        const SizedBox(height: softGap),
-                        _OverTime(r),
-                        const SizedBox(height: softGap),
-                        _Sessions(r),
-                        const SizedBox(height: softGap),
-                        _Places(r, key: ValueKey('places_${r.programId}')),
-                        const SizedBox(height: softGap),
-                        _Programs(r, key: ValueKey('programs_${r.programId}')),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(softGap, 0, softGap, 10),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<bool>(
+                key: const Key('report_tabs'),
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Students')),
+                  ButtonSegment(value: true, label: Text('Admission')),
+                ],
+                selected: {_admission},
+                onSelectionChanged: (v) => setState(() => _admission = v.single),
+              ),
             ),
+          ),
+          Expanded(child: _admission ? _admissionTab() : _studentsTab()),
+        ],
+      ),
     );
   }
 
-  Widget _filters(Report r) => Padding(
-    padding: const EdgeInsets.fromLTRB(softGap, 4, softGap, 6),
-    child: Row(
-      children: [
-        Expanded(
-          flex: 5,
-          child: _Pill(
-            key: const Key('choose_program'),
-            label: 'Program',
-            all: 'All programs',
-            options: r.programs,
-            chosen: _asked.program,
-            onChosen: (id) => setState(() => _asked = (session: _asked.session, program: id)),
-          ),
-        ),
-        if (r.sessions.isNotEmpty) ...[
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 6,
-            child: _Pill(
-              key: const Key('choose_session'),
-              label: 'Session',
-              options: r.sessions,
-              chosen: _asked.session ?? r.sessionId,
-              onChosen: (id) => setState(() => _asked = (session: id, program: _asked.program)),
-            ),
-          ),
-        ],
-      ],
-    ),
+  Widget _studentsTab() => _Numbers<Report>(
+    key: const ValueKey('students'),
+    provider: reportProvider((session: _students, program: _program)),
+    choices: (r) => (sessions: r.sessions, session: _students ?? r.sessionId, programs: r.programs),
+    program: _program,
+    onProgram: (id) => setState(() => _program = id),
+    onSession: (id) => setState(() => _students = id),
+    cards: (r) => [
+      _Studying(r),
+      _OverTime(r),
+      _Sessions(r),
+      PlacesCard(
+        key: ValueKey('places_${r.programId}'),
+        provinces: r.provinces,
+        total: r.total,
+        title: 'Where students come from',
+        sub: 'The permanent address of who studies now. Touch a province to see its districts.',
+        none: 'Nobody studies here now.',
+        unit: studentsText,
+        fix: 'The admin can fill it in on the page of the student.',
+      ),
+      _Programs(r, key: ValueKey('programs_${r.programId}')),
+    ],
+  );
+
+  Widget _admissionTab() => _Numbers<AdmissionReport>(
+    key: const ValueKey('admission'),
+    provider: admissionProvider((session: _asked, program: _program)),
+    choices: (r) => (sessions: r.sessions, session: _asked ?? r.sessionId, programs: r.programs),
+    program: _program,
+    onProgram: (id) => setState(() => _program = id),
+    onSession: (id) => setState(() => _asked = id),
+    cards: admissionCards,
   );
 }
 
-/// A filter: shows what is chosen, and opens the list from below.
-class _Pill extends StatelessWidget {
-  const _Pill({
+/// The filters and the cards of one tab. The last numbers stay on the screen while others are on their way.
+class _Numbers<T> extends ConsumerStatefulWidget {
+  const _Numbers({
     super.key,
-    required this.label,
-    required this.options,
-    required this.chosen,
-    required this.onChosen,
-    this.all,
+    required this.provider,
+    required this.choices,
+    required this.program,
+    required this.onProgram,
+    required this.onSession,
+    required this.cards,
   });
-  final String label;
-  final String? all; // the choice "no filter"
-  final List<Choice> options;
-  final int? chosen;
-  final ValueChanged<int?> onChosen;
+  final FutureProvider<T> provider;
+  final ({List<Choice> sessions, int? session, List<Choice> programs}) Function(T r) choices;
+  final int? program;
+  final ValueChanged<int?> onProgram;
+  final ValueChanged<int?> onSession;
+  final List<Widget> Function(T r) cards;
 
-  Future<void> _open(BuildContext context) async {
-    final picked = await showModalBottomSheet<({int? id})>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
-      builder: (sheet) {
-        final s = Soft.of(sheet);
-        Widget row(int? id, String name) => ListTile(
-          key: Key('choice_$id'),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-          title: Text(name, style: s.text.copyWith(fontWeight: id == chosen ? FontWeight.w700 : null)),
-          trailing: id == chosen ? Icon(Icons.check_rounded, color: s.blue) : null,
-          onTap: () => Navigator.pop(sheet, (id: id)),
-        );
-        return SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.only(bottom: 16),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                child: Text(label, style: s.heading),
-              ),
-              if (all != null) row(null, all!),
-              for (final o in options) row(o.id, o.name),
-            ],
-          ),
-        );
-      },
-    );
-    if (picked != null && picked.id != chosen) onChosen(picked.id);
-  }
+  @override
+  ConsumerState<_Numbers<T>> createState() => _NumbersState<T>();
+}
+
+class _NumbersState<T> extends ConsumerState<_Numbers<T>> {
+  T? _last;
 
   @override
   Widget build(BuildContext context) {
     final s = Soft.of(context);
-    final name = options.where((o) => o.id == chosen).firstOrNull?.name ?? all ?? '';
-    return Material(
-      color: s.card,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _open(context),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: s.small.copyWith(fontSize: 12, height: 1.3)),
-                    SizedBox(
-                      height: MediaQuery.textScalerOf(context).scale(20), // both boxes equally high
-                      child: FittedBox(
-                        alignment: Alignment.centerLeft,
-                        fit: BoxFit.scaleDown, // a long name gets a little smaller instead of being cut
-                        child: Text(
-                          name.replaceFirst(' (now)', ''), // only in the list, to keep the box calm
-                          style: s.text.copyWith(fontSize: 14, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.expand_more_rounded, color: s.mute),
-            ],
+    final value = ref.watch(widget.provider);
+    if (value case AsyncData(:final value)) _last = value;
+    final r = _last;
+    if (r == null || value.hasError) {
+      return AsyncView<T>(
+        value: value.hasError ? AsyncError(value.error!, StackTrace.empty) : value,
+        data: (_) => const SizedBox(),
+        onRetry: () => ref.invalidate(widget.provider),
+      );
+    }
+    final cards = widget.cards(r);
+    return Column(
+      children: [
+        _filters(r),
+        SizedBox(
+          height: 3,
+          child: value.isLoading ? LinearProgressIndicator(color: s.blue, backgroundColor: Colors.transparent) : null,
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => ref.refresh(widget.provider.future).then((_) {}, onError: (_) {}),
+            child: ListView.separated(
+              key: const Key('reports_list'),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(softGap, 9, softGap, 28),
+              itemCount: cards.length,
+              separatorBuilder: (_, _) => const SizedBox(height: softGap),
+              itemBuilder: (_, i) => cards[i],
+            ),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _filters(T r) {
+    final c = widget.choices(r);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(softGap, 0, softGap, 6),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 5,
+            child: ReportPill(
+              key: const Key('choose_program'),
+              label: 'Program',
+              all: 'All programs',
+              options: c.programs,
+              chosen: widget.program,
+              onChosen: widget.onProgram,
+            ),
+          ),
+          if (c.sessions.isNotEmpty) ...[
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 6,
+              child: ReportPill(
+                key: const Key('choose_session'),
+                label: 'Session',
+                options: c.sessions,
+                chosen: c.session,
+                onChosen: widget.onSession,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
 }
-
-String _percent(int n, int all) => all == 0 ? '0%' : '${(n * 100 / all).round()}%';
-String _students(int n) => '$n ${n == 1 ? 'student' : 'students'}';
 
 /// Who studies today: the blue card.
 class _Studying extends StatelessWidget {
@@ -283,7 +278,7 @@ class _Studying extends StatelessWidget {
                 SizedBox(
                   width: 50,
                   child: Text(
-                    _percent(n, r.total),
+                    percentOf(n, r.total),
                     textAlign: TextAlign.end,
                     style: const TextStyle(color: soft, fontSize: 14),
                   ),
@@ -344,7 +339,12 @@ class _OverTime extends StatelessWidget {
                   curve: Curves.easeOutCubic,
                   builder: (context, v, _) => CustomPaint(
                     size: Size.infinite,
-                    painter: _LinePainter(n, v, s, DefaultTextStyle.of(context).style),
+                    painter: LinePainter(
+                      [(numbers: n, color: s.blue, below: false)],
+                      v,
+                      s,
+                      DefaultTextStyle.of(context).style,
+                    ),
                   ),
                 ),
               ),
@@ -352,7 +352,7 @@ class _OverTime extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final (i, x) in list.indexed) Expanded(child: _SessionName(x.name, last: i == list.length - 1)),
+                  for (final (i, x) in list.indexed) Expanded(child: SessionLabel(x.name, last: i == list.length - 1)),
                 ],
               ),
             ],
@@ -368,86 +368,6 @@ class _OverTime extends StatelessWidget {
           style: s.small,
         ),
       ],
-    );
-  }
-}
-
-/// The line rises from the bottom while [part] goes from 0 to 1.
-class _LinePainter extends CustomPainter {
-  const _LinePainter(this.numbers, this.part, this.s, this.style);
-  final List<int> numbers;
-  final double part;
-  final Soft s;
-  final TextStyle style;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const top = 28.0; // room for the highest number
-    final most = numbers.fold(1, (a, b) => a > b ? a : b);
-    final wide = size.width / numbers.length; // the same columns as the names below
-    final points = [
-      for (final (i, n) in numbers.indexed)
-        Offset(wide * (i + 0.5), size.height - (size.height - top) * n / most * part - 1),
-    ];
-    final thin = Paint()..color = s.line;
-    for (final y in [top, (size.height + top) / 2, size.height - 1]) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), thin);
-    }
-    final line = Path()..addPolygon(points, false);
-    final under = Path.from(line)
-      ..lineTo(points.last.dx, size.height - 1)
-      ..lineTo(points.first.dx, size.height - 1)
-      ..close();
-    canvas.drawPath(under, Paint()..color = s.blue.withValues(alpha: 0.13));
-    canvas.drawPath(
-      line,
-      Paint()
-        ..color = s.blue
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5
-        ..strokeJoin = StrokeJoin.round,
-    );
-    for (final (i, p) in points.indexed) {
-      canvas.drawCircle(p, 7, Paint()..color = s.card);
-      canvas.drawCircle(p, 4.5, Paint()..color = s.blue);
-      final last = i == points.length - 1;
-      final text = TextPainter(
-        text: TextSpan(
-          text: '${numbers[i]}',
-          style: style.merge(
-            TextStyle(color: s.ink, fontSize: 13, height: 1.2, fontWeight: last ? FontWeight.w700 : FontWeight.w500),
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      text.paint(canvas, Offset(p.dx - text.width / 2, p.dy - 10 - text.height));
-      text.dispose();
-    }
-  }
-
-  @override
-  bool shouldRepaint(_LinePainter old) => old.part != part || old.numbers != numbers || old.s.dark != s.dark;
-}
-
-class _SessionName extends StatelessWidget {
-  const _SessionName(this.name, {required this.last});
-  final String name;
-  final bool last;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = Soft.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Text(
-        name,
-        textAlign: TextAlign.center,
-        maxLines: 3,
-        overflow: TextOverflow.ellipsis,
-        style: s.small
-            .copyWith(fontSize: 11.5, height: 1.25)
-            .merge(last ? TextStyle(color: s.ink, fontWeight: FontWeight.w700) : null),
-      ),
     );
   }
 }
@@ -578,131 +498,11 @@ class _SessionsState extends State<_Sessions> {
           ),
           Container(height: 1, color: s.line),
           const SizedBox(height: 8),
-          _SessionName(name, last: last),
+          SessionLabel(name, last: last),
         ],
       ),
     );
   }
-}
-
-/// The provinces with their students; a touch shows the districts.
-class _Places extends StatefulWidget {
-  const _Places(this.r, {super.key});
-  final Report r;
-
-  @override
-  State<_Places> createState() => _PlacesState();
-}
-
-class _PlacesState extends State<_Places> {
-  String? _open;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = Soft.of(context);
-    final r = widget.r;
-    const title = 'Where students come from';
-    final some = [
-      for (final p in r.provinces)
-        if (p.count > 0) p,
-    ];
-    if (some.isEmpty) return const SoftCard(title: title, sub: 'Nobody studies here now.', children: []);
-    final none = [
-      for (final p in r.provinces)
-        if (p.count == 0 && p.kind == 'nepal') p.name,
-    ];
-    final most = some.map((p) => p.count).reduce((a, b) => a > b ? a : b);
-    return SoftCard(
-      key: const Key('places'),
-      title: title,
-      sub: 'The permanent address of who studies now. Touch a province to see its districts.',
-      children: [
-        const SizedBox(height: 14),
-        _filledIn(s, r),
-        const SizedBox(height: 8),
-        for (final p in some)
-          SoftFold(
-            key: Key('province_${p.name}'),
-            open: _open == p.name,
-            onTap: () => setState(() => _open = _open == p.name ? null : p.name),
-            row: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _line(s, p.name, p.count, bold: true),
-                const SizedBox(height: 7),
-                SoftBar(p.count / most, color: s.blue),
-              ],
-            ),
-            inside: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 28, 10),
-              child: p.kind == 'unknown'
-                  ? Text(
-                      '${_students(p.count)} without a province in the permanent address. '
-                      'The admin can fill it in on the page of the student.',
-                      style: s.small,
-                    )
-                  : Column(
-                      children: [
-                        for (final d in p.places)
-                          if (d.count > 0)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _line(s, d.name, d.count),
-                                  const SizedBox(height: 5),
-                                  SoftBar(d.count / p.count, color: s.paleBlue, height: 6),
-                                ],
-                              ),
-                            ),
-                      ],
-                    ),
-            ),
-          ),
-        if (none.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text('Nobody from ${none.join(', ')}.', style: s.small),
-          ),
-      ],
-    );
-  }
-
-  /// How much of the addresses the office has written down.
-  Widget _filledIn(Soft s, Report r) => Container(
-    key: const Key('address_filled'),
-    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-    decoration: BoxDecoration(color: s.track.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(16)),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(child: Text('Address filled in', style: s.text)),
-            Text(_percent(r.withAddress, r.total), style: s.heading),
-          ],
-        ),
-        const SizedBox(height: 8),
-        SoftBar(r.withAddress / r.total, color: s.blue),
-        const SizedBox(height: 8),
-        Text('${r.withAddress} of ${_students(r.total)}', style: s.small),
-      ],
-    ),
-  );
-
-  Widget _line(Soft s, String name, int n, {bool bold = false}) => Row(
-    children: [
-      Expanded(
-        child: Text(name, style: s.text.copyWith(fontSize: bold ? 15 : 14)),
-      ),
-      const SizedBox(width: 8),
-      Text(
-        '$n',
-        style: s.text.copyWith(fontSize: bold ? 15 : 14, fontWeight: bold ? FontWeight.w700 : null),
-      ),
-    ],
-  );
 }
 
 /// Every program with its number of students; a touch shows its sections.

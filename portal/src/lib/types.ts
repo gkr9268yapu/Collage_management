@@ -65,6 +65,9 @@ export interface AccessOut {
   answered_by: string
   can_choose_answers: boolean
 }
+export interface AccountsIn {
+  confirmed: boolean
+}
 export interface ActiveIn {
   is_active: boolean
 }
@@ -99,6 +102,19 @@ export interface AdminRequestOut {
   answered_by: string | null
   change_id: number | null
 }
+export interface AdmissionReport {
+  sessions: SessionName[]
+  programs: ProgramName[]
+  session_id: number | null
+  program_id: number | null
+  by_session: SessionSteps[]
+  by_program: ProgramSteps[]
+  genders: AskedGenders
+  provinces: Province[]
+  not_coming: WhyNot[]
+  waiting: WaitingNow
+  no_session: number
+}
 export interface AnswersIn {
   answered_by: 'both' | 'management'
 }
@@ -119,6 +135,84 @@ export interface AppStepOut {
   minutes: number
   device_key: string
 }
+export interface ApplicantChoices {
+  programs: ProgramBrief[]
+  sessions: SessionChoice[]
+  next_session_id: number | null
+  provinces: Record<string, string[]>
+}
+export interface ApplicantFile {
+  id: number
+  name: string
+  mime_type: string
+  size_bytes: number
+  right: boolean
+  checked_by: string | null
+  removed_at: string | null
+}
+export interface ApplicantIn {
+  full_name: string
+  phone: string
+  program_id: number
+  gender?: string | null
+  province?: string | null
+  district?: string | null
+  academic_session_id?: number | null
+  wish?: string | null
+  same_phone_ok?: boolean
+}
+export interface ApplicationIn {
+  full_name: string
+  program_id: number
+  academic_session_id?: number | null
+  wish?: string | null
+  details?: Record<string, string | null>
+}
+export interface ApplicationOut {
+  id: number
+  full_name: string
+  program: string
+  applied_at: string
+  status: 'asked' | 'not_coming' | 'applied' | 'accepted' | 'refused'
+  missing: number
+  unchecked: number
+  papers_asked: boolean
+  program_id: number
+  phone: string
+  asked_on: string
+  academic_session_id: number | null
+  session: string | null
+  wish: string | null
+  direct: boolean
+  notes: NoteOut[]
+  papers: PaperOut[]
+  removed: ApplicantFile[]
+  removed_from: Record<string, string>
+  details: DetailGroup[]
+  answer: string | null
+  answered_by: string | null
+  answered_at: string | null
+  can_delete: boolean
+  is_student: boolean
+}
+export interface ApplicationRow {
+  id: number
+  full_name: string
+  program: string
+  applied_at: string
+  status: 'asked' | 'not_coming' | 'applied' | 'accepted' | 'refused'
+  missing: number
+  unchecked: number
+  papers_asked: boolean
+}
+export interface ApplicationsOut {
+  waiting: number
+  accepted: number
+  refused: number
+  steps: StepsOut
+  total: number
+  applications: ApplicationRow[]
+}
 export interface ApprovalsBoardOut {
   waiting: AdminRequestOut[]
   waiting_total: number
@@ -137,6 +231,15 @@ export interface AskForIn {
   reason: string
   first_day?: string | null
   back_on?: string | null
+}
+export interface AskedGenders {
+  women: number
+  men: number
+  other: number
+  unknown: number
+}
+export interface AskedIn {
+  asked: boolean
 }
 export interface AssignmentIn {
   kind: 'assignment' | 'discussion'
@@ -193,7 +296,7 @@ export interface BreaksOut {
   days: number
 }
 export interface BringBackIn {
-  section_id: number
+  section_id?: number | null
   reason: string
 }
 export interface CallIn {
@@ -201,6 +304,10 @@ export interface CallIn {
   result: 'reason' | 'no_answer'
   reason?: string | null
   correct?: boolean
+}
+export interface CallNoteIn {
+  text?: string | null
+  next_call: string | null
 }
 export interface CallOut {
   result: 'reason' | 'no_answer'
@@ -240,7 +347,7 @@ export interface ChangeOut {
   made_at: string
   actor_name: string
   level: string
-  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests' | 'calls'
+  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests' | 'calls' | 'applicants'
   offering_id: number | null
   title: string
   reason: string | null
@@ -385,6 +492,17 @@ export interface DetailGroup {
 export interface DeviceIn {
   token: string
   platform?: 'android' | 'ios'
+}
+export interface DocumentKindIn {
+  id?: number | null
+  name: string
+}
+export interface DocumentKindOut {
+  id: number
+  name: string
+}
+export interface DocumentKindsIn {
+  kinds: DocumentKindIn[]
 }
 export interface DueSoonOut {
   assignment_id: number
@@ -540,6 +658,75 @@ export interface ImportedUser {
   temporary_password: string | null
   temporary_password_expires_at: string | null
 }
+export interface InquiriesOut {
+  today: string
+  call_today: number
+  later: number
+  all: number
+  steps: StepsOut
+  total: number
+  inquiries: InquiryRow[]
+}
+export interface InquiryCreate {
+  full_name: string
+  phone: string
+  program_id: number
+  gender?: string | null
+  province?: string | null
+  district?: string | null
+  academic_session_id?: number | null
+  wish?: string | null
+  same_phone_ok?: boolean
+  how?: 'phone' | 'college' | null
+  note?: string | null
+  next_call?: string | null
+}
+export interface InquiryIn {
+  full_name: string
+  phone: string
+  program_id: number
+  gender?: string | null
+  province?: string | null
+  district?: string | null
+  academic_session_id?: number | null
+  wish?: string | null
+  same_phone_ok?: boolean
+  how?: 'phone' | 'college' | null
+}
+export interface InquiryOut {
+  id: number
+  full_name: string
+  phone: string
+  program: string
+  place: string | null
+  status: 'asked' | 'not_coming' | 'applied' | 'accepted' | 'refused'
+  asked_on: string
+  next_call: string | null
+  program_id: number
+  gender: string | null
+  province: string | null
+  district: string | null
+  academic_session_id: number | null
+  session: string | null
+  wish: string | null
+  how: 'phone' | 'college' | null
+  left_why: 'other_college' | 'too_expensive' | 'too_far' | 'other' | null
+  left_text: string | null
+  applied_at: string | null
+  notes: NoteOut[]
+  can_take_back: boolean
+  can_delete: boolean
+}
+export interface InquiryRow {
+  id: number
+  full_name: string
+  phone: string
+  program: string
+  place: string | null
+  status: 'asked' | 'not_coming' | 'applied' | 'accepted' | 'refused'
+  asked_on: string
+  next_call: string | null
+}
 export interface ItemMark {
   assignment_id: number
   kind: 'assignment' | 'discussion'
@@ -590,6 +777,23 @@ export interface LoginOut {
   device_key: string
   backup_codes: string[] | null
 }
+export interface LoginRow {
+  id: number
+  full_name: string
+  student_no: string | null
+  phone: string | null
+  program: string
+  section: string | null
+  came_back: boolean
+  placed_at: string | null
+  accounts_by: string | null
+  accounts_at: string | null
+  classes_start: string | null
+  made_by: string | null
+  made_at: string | null
+  password_until: string | null
+  logged_in: boolean
+}
 export interface LoginsOut {
   email_step: boolean
   email: string | null
@@ -600,6 +804,13 @@ export interface LoginsOut {
 export interface LogoutIn {
   refresh_token: string
   device_token?: string | null
+}
+export interface MakeLogin {
+  id: number
+  student_no: string | null
+}
+export interface MakeLoginsIn {
+  students: MakeLogin[]
 }
 export interface MarkEntry {
   student_id: number
@@ -724,6 +935,39 @@ export interface NewPersonOut {
   temporary_password: string
   temporary_password_expires_at: string
 }
+export interface NewStudent {
+  applicant_id: number | null
+  student_id: number | null
+  student_no: string | null
+  full_name: string
+  phone: string | null
+  program_id: number
+  program: string
+  session: string | null
+  wish: string | null
+  reason: string | null
+  old_section: string | null
+  since: string
+}
+export interface NewStudentsOut {
+  programs: WaitingProgram[]
+  sections: SectionChoice[]
+  students: NewStudent[]
+  placed: PlacedStudent[]
+}
+export interface NotComingIn {
+  why: 'other_college' | 'too_expensive' | 'too_far' | 'other'
+  text?: string | null
+}
+export interface NoteOut {
+  id: number
+  text: string
+  by: string
+  at: string
+}
+export interface NoteTextIn {
+  text: string
+}
 export interface NotificationOut {
   id: number
   kind: string
@@ -764,12 +1008,19 @@ export interface OfferingOut {
   attendance_max_marks: number | null
 }
 export interface OpenedIn {
-  page: 'work' | 'grades' | 'resources' | 'requests' | 'approvals' | 'student'
+  page: 'work' | 'grades' | 'resources' | 'requests' | 'approvals' | 'student' | 'logins'
   ids?: number[] | null
 }
 export interface OtherClass {
   id: number
   section: string
+}
+export interface PaperOut {
+  kind_id: number
+  name: string
+  needed: boolean
+  right: boolean
+  files: ApplicantFile[]
 }
 export interface PartMark {
   component_id: number | null
@@ -821,6 +1072,26 @@ export interface PlaceCount {
   name: string
   count: number
 }
+export interface PlaceIn {
+  applicant_ids?: number[]
+  student_ids?: number[]
+  section_id: number
+  full_ok?: boolean
+}
+export interface PlacedOut {
+  section: string
+  students: string[]
+  classes: string[]
+}
+export interface PlacedStudent {
+  student_id: number
+  full_name: string
+  program: string
+  section: string
+  placed_at: string
+  came_back: boolean
+  stays: string | null
+}
 export interface PollIn {
   question: string
   options: string[]
@@ -871,6 +1142,15 @@ export interface ProgramOut {
   total_credits: string | null
   is_active: boolean
 }
+export interface ProgramSteps {
+  asked: number
+  applied: number
+  accepted: number
+  enrolled: number
+  id: number
+  code: string
+  name: string
+}
 export interface ProgramUpdate {
   code?: string | null
   name?: string | null
@@ -885,6 +1165,9 @@ export interface Province {
 }
 export interface ReadIn {
   last_message_id: number
+}
+export interface ReasonIn {
+  reason: string
 }
 export interface RecordChoices {
   programs: RecordProgram[]
@@ -1004,8 +1287,19 @@ export interface Result {
   returned: boolean
   return_note: string | null
 }
+export interface ResultRow {
+  session: string | null
+  program: string
+  asked: number
+  applied: number
+  accepted: number
+  enrolled: number
+}
 export interface RevertIn {
   reason: string
+}
+export interface RightIn {
+  right: boolean
 }
 export interface RosterRow {
   student: PersonOut
@@ -1073,6 +1367,14 @@ export interface SectionChangeIn {
   section_id?: number | null
   reason: string
 }
+export interface SectionChoice {
+  id: number
+  program_id: number
+  name: string
+  students: number
+  seats: number | null
+  classes: string[]
+}
 export interface SectionCounts {
   id: number | null
   name: string | null
@@ -1085,6 +1387,7 @@ export interface SectionIn {
   program_id: number
   name: string
   batch_year?: number | null
+  seats?: number | null
 }
 export interface SectionMove {
   subject: string
@@ -1107,11 +1410,13 @@ export interface SectionOut {
   program_id: number
   name: string
   batch_year: number | null
+  seats: number | null
   is_active: boolean
 }
 export interface SectionUpdate {
   name?: string | null
   batch_year?: number | null
+  seats?: number | null
   is_active?: boolean | null
 }
 export interface SendOnIn {
@@ -1119,6 +1424,11 @@ export interface SendOnIn {
   section_id?: number | null
   takes_effect?: 'next_session' | 'now' | null
   marks_rule?: 'by_week' | 'attendance_only' | null
+}
+export interface SessionChoice {
+  id: number
+  name: string
+  open: boolean
 }
 export interface SessionCounts {
   id: number
@@ -1146,6 +1456,14 @@ export interface SessionName {
   id: number
   name: string
   running: boolean
+}
+export interface SessionSteps {
+  asked: number
+  applied: number
+  accepted: number
+  enrolled: number
+  id: number
+  name: string
 }
 export interface SettingOut {
   key: string
@@ -1183,6 +1501,19 @@ export interface StepOut {
   backup: boolean
   wait_seconds: number
   minutes: number
+}
+export interface StepsOut {
+  asked: number
+  direct: number
+  open: number
+  not_coming: number
+  applied: number
+  waiting: number
+  refused: number
+  accepted: number
+  no_section: number
+  no_login: number
+  enrolled: number
 }
 export interface StudentAttendance {
   session_start: string
@@ -1245,6 +1576,8 @@ export interface StudentFullOut {
   study_status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
   is_active: boolean
   must_change_password: boolean
+  no_login: boolean
+  coming_back: boolean
   photo_id: number | null
   details: DetailGroup[]
 }
@@ -1271,6 +1604,18 @@ export interface StudentInfo {
   guardian_phone: string | null
   address: string | null
 }
+export interface StudentLoginsOut {
+  waiting: number
+  done: number
+  total: number
+  programs: ProgramBrief[]
+  next_no: string | null
+  password_days: number
+  students: LoginRow[]
+}
+export interface StudentNoIn {
+  student_no: string
+}
 export interface StudentOut {
   id: number
   login_id: string
@@ -1288,6 +1633,8 @@ export interface StudentOut {
   study_status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
   is_active: boolean
   must_change_password: boolean
+  no_login: boolean
+  coming_back: boolean
   photo_id: number | null
 }
 export interface StudentPrivate {
@@ -1312,6 +1659,7 @@ export interface StudentProfile {
   study_status: 'studying' | 'dropped_out' | 'passed_out' | 'on_break'
   status_on: string | null
   is_active: boolean
+  no_login: boolean
   private: StudentPrivate | null
   photo_id: number | null
 }
@@ -1536,6 +1884,18 @@ export interface VoterOut {
   text: string
   students: PersonOut[]
 }
+export interface WaitingNow {
+  calls: number
+  applications: number
+  sections: number
+  logins: number
+}
+export interface WaitingProgram {
+  id: number
+  code: string
+  name: string
+  waiting: number
+}
 export interface WaitingUser {
   id: number
   login_id: string
@@ -1547,6 +1907,10 @@ export interface WebSessionOut {
   expires_in: number
   user: MeOut
   backup_codes: string[] | null
+}
+export interface WhyNot {
+  why: 'other_college' | 'too_expensive' | 'too_far' | 'other'
+  count: number
 }
 export interface app__schemas__academics__StatusIn {
   status: 'planned' | 'current' | 'completed'

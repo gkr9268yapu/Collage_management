@@ -20,6 +20,8 @@ from app.core.security import generate_temporary_password, hash_password
 from app.core.student_fields import DROPPED_OUT
 from app.models import (
     AcademicSession,
+    Applicant,
+    ApplicantDocument,
     Assignment,
     AssignmentQuestion,
     AttendanceAudit,
@@ -42,7 +44,7 @@ from app.models import (
     UserLevel,
 )
 from app.schemas.changes import ChangeDetail, ChangeField, ChangeItem, ChangeLink, ChangeOut
-from app.services import access, attendance, change_log, files, grades, office_requests, people, requests, sessions, student_status
+from app.services import access, applicants, attendance, change_log, files, grades, office_requests, people, requests, sessions, student_status
 from app.services.change_log import BY_NAME, PUBLISHED, QUIET, TRACKED, WITH_IT, Row, key_of, read, typed
 from app.services.change_text import FIELDS, WHAT, Names, fields_of, when_text
 from app.services.notify import forget_all_devices, on_marked
@@ -50,7 +52,7 @@ from app.services.notify import forget_all_devices, on_marked
 LEVEL_NAMES = {**lv.LEVELS, "teacher": "Teacher", "student": "Student", "staff": "Without a level"}
 MAX_ITEMS = 100
 ACCESS_TABLES = {"user_levels", "management_rights", "program_heads"}
-FILE_COLUMNS = {"resources": "file_id", "users": "avatar_file_id"}
+FILE_COLUMNS = {"resources": "file_id", "users": "avatar_file_id", "applicant_documents": "file_id"}
 _COUNTED_AGAIN = "The attendance marks and percentages of the classes are counted again at once"
 
 
@@ -381,6 +383,8 @@ def _class_work(db: Session, actor: User, change: ChangeLog) -> ClassWork | None
 
 def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list[str]:
     """Puts the old values back, without saving for good. Returns what the person must know before."""
+    if step := next((r for r in rows if r.table == "student_logins"), None):
+        raise Blocked(_LOGIN_PAGE if step.op == "changed" and "accounts_at" in step.new or "made_at" in step.all and step.all["made_at"] else _SECTION_PAGE)
     work = _class_work(db, actor, change)
     names, warnings, did = Names(db, rows), [], 0
     had_founder = _founder_there(db)
@@ -409,6 +413,8 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
                 raise Blocked(stays)
             if model is StudentRequest and obj.status != requests.WITH_OFFICE:
                 raise Blocked(f"{label}: this request was answered by now. Revert the answer first")
+            if model is Applicant and obj.documents:
+                raise Blocked(f"Admission has files of {label} by now. Refuse the application instead")
             if model is Assignment and _answers(db, obj.id):
                 raise Blocked(f"Students have answered “{label}” by now, so it can’t be deleted")
             if model is AttendanceRecord:
@@ -456,6 +462,10 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
     files.note_use(db, [v.get(FILE_COLUMNS[r.table]) for r in rows if r.table in FILE_COLUMNS for v in (r.old, r.new) if v])
     db.flush()
     return list(dict.fromkeys(warnings))
+
+
+_SECTION_PAGE = "This has its own way back: on the page New students, where the student can be put back in the list or placed again"
+_LOGIN_PAGE = "This has its own way back: on the pages of Enrollment, where the login can be closed or opened and the tick taken away"
 
 
 def _answers(db: Session, assignment_id: int) -> list[Submission]:
@@ -512,6 +522,8 @@ def _old_values(db: Session, actor: User, change: ChangeLog, model, r: Row, now:
         raise Blocked(f"{label}: this request was answered again later. Revert that change first")
     if model is StudentProfile and change.kind == "requests" and "section_id" in todo and now["section_id"] != r.new["section_id"]:
         raise Blocked(f"The section of {label} was changed again later. Revert that change first")
+    if model is Applicant and "status" in r.new and now["status"] != r.new["status"]:
+        raise Blocked(f"{label} went one step further by now. Revert that change first")
     if work and (stays := work.stays(label, now)):
         work.kept.append(stays)
         return 0
@@ -567,6 +579,9 @@ def _still_right(db: Session, actor: User, change: ChangeLog, rows: list[Row], h
             raise Blocked(why)
         if "student_requests" in tables and (why := requests.still_right(db, [int(r.key) for r in rows if r.table == "student_requests"])):
             raise Blocked(why)
+        if tables & {"applicants", "applicant_documents"} and (why := applicants.still_right(
+                db, _applicants_in(db, rows), papers="applicant_documents" in tables)):
+            raise Blocked(why)
         if tables & {"academic_sessions", "session_holidays"}:
             _right_sessions(db, rows)
             warnings.append(_COUNTED_AGAIN)
@@ -580,6 +595,13 @@ def _still_right(db: Session, actor: User, change: ChangeLog, rows: list[Row], h
                 warnings.append(_COUNTED_AGAIN)
     except HTTPException as e:  # the pages say no in the same words
         raise Blocked(e.detail) from None
+
+
+def _applicants_in(db: Session, rows: list[Row]) -> set[int]:
+    ids = {int(r.key) for r in rows if r.table == "applicants"} | {
+        int(r.all["applicant_id"]) for r in rows if r.table == "applicant_documents" and r.all.get("applicant_id")}
+    return ids | set(db.scalars(select(ApplicantDocument.applicant_id).where(
+        ApplicantDocument.id.in_([int(r.key) for r in rows if r.table == "applicant_documents"]))))
 
 
 def _students_in(db: Session, rows: list[Row]) -> tuple[set[int], dict[int, int]]:

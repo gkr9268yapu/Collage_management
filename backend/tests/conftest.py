@@ -23,6 +23,7 @@ from app.main import app
 from app.models import (
     AcademicSession,
     ClassOffering,
+    DocumentKind,
     Enrollment,
     Program,
     Section,
@@ -74,14 +75,22 @@ def default_grade_scale(engine) -> list[dict]:
         return [dict(r._mapping) for r in conn.execute(text("SELECT * FROM grade_scale")).all()]
 
 
+@pytest.fixture(scope="session")
+def default_papers(engine) -> list[dict]:
+    """The papers of an application that the migration inserts."""
+    with engine.connect() as conn:
+        return [dict(r._mapping) for r in conn.execute(select(DocumentKind.__table__)).all()]
+
+
 @pytest.fixture(autouse=True)
-def clean_db(engine, default_settings, default_grade_scale):
+def clean_db(engine, default_settings, default_grade_scale, default_papers):
     with engine.begin() as conn:
         conn.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
         tables = [t for (t,) in conn.execute(text("SHOW TABLES")).all() if t != "alembic_version"]
         for table in tables:
             conn.execute(text(f"DELETE FROM `{table}`"))
         conn.execute(insert(Setting.__table__), default_settings)
+        conn.execute(insert(DocumentKind.__table__), default_papers)
         conn.execute(
             text("INSERT INTO grade_scale (id, letter, min_percent, points, description, created_at, updated_at) "
                  "VALUES (:id, :letter, :min_percent, :points, :description, :created_at, :updated_at)"),

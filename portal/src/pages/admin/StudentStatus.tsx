@@ -8,7 +8,7 @@ import { FormDialog, orNull } from '../../ui/form'
 import { Dialog, Load, Note } from '../../ui/kit'
 
 export type Leaving = 'dropped_out' | 'passed_out'
-const again = ['/students', '/admin/students', '/admin/requests', '/admin/offerings', '/offerings']
+const again = ['/new-students', '/students', '/admin/students', '/admin/requests', '/admin/offerings', '/offerings']
 
 /** Every class with the number of these students in it. */
 function countedClasses(list: StatusCheck[]) {
@@ -51,7 +51,24 @@ export function LeaveDialog({ status, ids, onClose, onDone }: { status: Leaving;
   )
 }
 
-export function BringBackDialog({ student: s, onClose }: { student: StudentOut; onClose: () => void }) {
+export function BringBackDialog(props: { student: StudentOut; onClose: () => void }) {
+  return props.student.study_status === 'dropped_out' ? <ToNewStudents {...props} /> : <StudyAgain {...props} />
+}
+
+/** After dropping out: the same way as a new student, with the same ID (3.5). */
+function ToNewStudents({ student: s, onClose }: { student: StudentOut; onClose: () => void }) {
+  const save = useSave((v: Record<string, string | boolean>) => api<StudentFullOut>(`/admin/students/${s.id}/bring-back`, { json: { reason: v.reason } }), {
+    again, quiet: true, done: `${s.full_name} waits on the page New students now`,
+  })
+  return (
+    <FormDialog title={`Bring ${s.full_name} back`} save="Bring back" onClose={onClose}
+      intro="The student goes to the page New students. You choose a section there, then Enrollment opens the login. The ID and the whole record stay the same. Was it only a mistake? Then revert it on the page Change history: that also puts the classes back."
+      fields={[{ name: 'reason', label: 'Reason', type: 'area', required: true, maxLength: 500 }]}
+      onSave={(v) => save.mutateAsync(v)} />
+  )
+}
+
+function StudyAgain({ student: s, onClose }: { student: StudentOut; onClose: () => void }) {
   const sections = useGet<SectionOut[]>(`/admin/programs/${s.program.id}/sections`)
   const save = useSave((v: Record<string, string | boolean>) => api<StudentFullOut>(`/admin/students/${s.id}/bring-back`, { json: { section_id: Number(v.section), reason: v.reason } }), {
     again, quiet: true, done: `${s.full_name} studies again. Now add them to the classes of the session`,

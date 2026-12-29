@@ -100,6 +100,14 @@ const requestsTile = HomeTile(
   about: 'Leave, section change and study break of students.',
   wide: true,
 );
+const _newStudents = HomeTile(
+  'new_students',
+  'New students',
+  Icons.person_add_alt_1_rounded,
+  stage: '14', // built: /office/new-students
+  about: 'Accepted students, and students who come back: choose their section.',
+  wide: true,
+);
 const _approvals = HomeTile(
   'approvals',
   'Approvals',
@@ -128,7 +136,7 @@ const _changes = HomeTile(
 /// Everything on this person's home screen: the features of the role, then the office pages of their levels.
 List<HomeTile> tilesOf(AppUser user) => [
   ...tilesFor(user.role),
-  if (user.isAdmin) requestsTile,
+  if (user.isAdmin) ...[_newStudents, requestsTile],
   if (user.answersRequests) _approvals,
   if (user.seesReports) _reports,
   if (user.givesAccess) _access,

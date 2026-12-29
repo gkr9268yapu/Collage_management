@@ -32,6 +32,12 @@ def back(client, h, student, section, reason="Came back to study"):
     return client.post(f"{ADMIN}/students/{student.id}/bring-back", headers=h, json={"section_id": section.id, "reason": reason})
 
 
+def back_from_list(client, h, student, section):
+    """Who dropped out waits on the page New students until the admin chooses the section (test_new_students.py)."""
+    ok(client.post(f"{ADMIN}/students/{student.id}/bring-back", headers=h, json={"reason": "Came back to study"}))
+    ok(client.post(f"{API}/new-students/section", headers=h, json={"student_ids": [student.id], "section_id": section.id}))
+
+
 def page(client, h, student) -> dict:
     return ok(client.get(f"{API}/students/{student.id}", headers=h)).json()["student"]
 
@@ -272,10 +278,10 @@ def test_3_6_the_login_stays_but_only_to_read(client, db, w, records, admin_head
     assert client.put(f"{API}/me/password", headers=h, json=new).status_code == 200
 
 
-# ---------- 3.5: coming back ----------
-def test_3_5_the_same_student_studies_again(client, db, w, admin_headers):
+# ---------- coming back (after dropping out: test_new_students.py) ----------
+def test_who_passed_out_by_mistake_studies_again(client, db, w, admin_headers):
     ok(client.patch(f"{ADMIN}/users/{w.student1.id}/active", headers=admin_headers, json={"is_active": False}))
-    ok(mark(client, admin_headers, w.student1))
+    ok(passed(client, admin_headers, w.student1))
     assert client.post(f"{ADMIN}/students/{w.student1.id}/bring-back", headers=admin_headers, json={"section_id": w.sec_m.id, "reason": " "}).status_code == 422
     assert back(client, admin_headers, w.student1, w.sec_x).status_code == 422  # a section of MBA
     r = ok(back(client, admin_headers, w.student1, w.sec_m)).json()
@@ -283,8 +289,8 @@ def test_3_5_the_same_student_studies_again(client, db, w, admin_headers):
     assert try_login(client).status_code == 200
     p = page(client, admin_headers, w.student1)
     assert p["status_on"] is None and [(s["status"], s["on_date"]) for s in p["private"]["statuses"]] == [
-        ("studying", "2027-01-20"), ("dropped_out", "2027-01-15")]
-    assert history(client, admin_headers, w.student1)["sessions"][-1]["courses"][0]["status"] == "dropped_out"
+        ("studying", "2027-01-20"), ("passed_out", "2027-01-15")]
+    assert history(client, admin_headers, w.student1)["sessions"][-1]["courses"][0]["status"] == "not_finished"
     assert last(client, admin_headers)["title"] == "Brought student S001 (S001) back to study"
     assert back(client, admin_headers, w.student1, w.sec_m).status_code == 409
     r = mark(client, admin_headers, w.student1, on="2027-01-19")
@@ -316,7 +322,7 @@ def test_a_revert_puts_the_login_and_the_classes_back(client, db, w, admin_heade
 
 def test_a_revert_that_closes_the_login_logs_out(client, db, w, admin_headers):
     ok(mark(client, admin_headers, w.student1))
-    ok(back(client, admin_headers, w.student1, w.sec_n))
+    ok(revert(client, admin_headers, last(client, admin_headers)["id"]))
     phone = login(client, "S001", "student")
     ok(revert(client, admin_headers, last(client, admin_headers)["id"]))
     assert client.post(f"{API}/auth/refresh", json={"refresh_token": phone["refresh_token"]}).status_code == 401
@@ -324,7 +330,7 @@ def test_a_revert_that_closes_the_login_logs_out(client, db, w, admin_headers):
 
 
 def test_only_the_last_change_of_the_status_can_be_reverted(client, db, w, admin_headers):
-    ok(mark(client, admin_headers, w.student1))
+    ok(passed(client, admin_headers, w.student1))
     first = last(client, admin_headers)["id"]
     ok(back(client, admin_headers, w.student1, w.sec_n))
     d = detail(client, admin_headers, first)
@@ -338,6 +344,8 @@ def test_a_revert_never_puts_somebody_who_left_into_a_running_class(client, db, 
     ok(mark(client, admin_headers, w.student3))
     d = detail(client, admin_headers, taken_out)
     assert not d["can_revert"] and d["why_not"].startswith("student S003 (S003) has dropped out, so this student can't be in a class")
+    ok(revert(client, admin_headers, last(client, admin_headers)["id"]))
+    ok(passed(client, admin_headers, w.student3))
     # brought back and in a class: "brought back" is not reverted under that class
     ok(back(client, admin_headers, w.student3, w.sec_n))
     came_back = last(client, admin_headers)["id"]
@@ -381,5 +389,5 @@ def test_reports_count_leaving_a_revert_and_coming_back(client, db, w, admin_hea
     ok(revert(client, admin_headers, last(client, admin_headers)["id"]))
     assert numbers() == (total, added, dropped)  # a mistake: it never happened
     ok(mark(client, admin_headers, w.student1))
-    ok(back(client, admin_headers, w.student1, w.sec_n))
+    back_from_list(client, admin_headers, w.student1, w.sec_n)
     assert numbers() == (total, added, dropped + 1)  # studies again, and did drop out

@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../core/api_client.dart';
 import 'admin_models.dart';
 import 'models.dart';
+import 'new_student_models.dart';
 import 'student_details.dart';
 
 /// Every admin call to the server. The server checks that the caller really is
@@ -73,9 +74,9 @@ class AdminRepository {
 
   Future<List<Section>> sections(int programId) =>
       _call(() async => (await _list('/admin/programs/$programId/sections')).map(Section.fromJson).toList());
-  Future<Section> saveSection({int? id, required int programId, required String name, int? batchYear}) =>
+  Future<Section> saveSection({int? id, required int programId, required String name, int? batchYear, int? seats}) =>
       _call(() async {
-        final body = {'name': name, 'batch_year': batchYear};
+        final body = {'name': name, 'batch_year': batchYear, 'seats': seats};
         return Section.fromJson(
           id == null
               ? await _send('POST', '/admin/sections', {...body, 'program_id': programId})
@@ -238,8 +239,41 @@ class AdminRepository {
         return [for (final s in r.data!) ...((s as Map<String, dynamic>)['classes'] as List).cast<String>()];
       });
 
-  Future<void> bringBack(int id, int sectionId, String reason) =>
-      _call(() => _send('POST', '/admin/students/$id/bring-back', {'section_id': sectionId, 'reason': reason}));
+  /// [sectionId]: only after a study break or passing out. Who dropped out goes to the page New students.
+  Future<void> bringBack(int id, int? sectionId, String reason) =>
+      _call(() => _send('POST', '/admin/students/$id/bring-back', {'section_id': ?sectionId, 'reason': reason}));
+
+  // ---------- new students: accepted, or back after dropping out (Stage 14) ----------
+  Future<NewStudentsPage> newStudents() =>
+      _call(() async => NewStudentsPage.fromJson(await _send('GET', '/new-students')));
+
+  /// [fullOk]: the admin saw that the section is full (the server answers 409 then) and wants it anyway.
+  Future<({String section, int count, bool inClass})> chooseSection(
+    List<NewStudent> students,
+    int sectionId, {
+    bool fullOk = false,
+  }) => _call(() async {
+    final body = await _send('POST', '/new-students/section', {
+      'applicant_ids': [for (final s in students) ?s.applicantId],
+      'student_ids': [
+        for (final s in students)
+          if (s.applicantId == null) ?s.studentId,
+      ],
+      'section_id': sectionId,
+      'full_ok': fullOk,
+    });
+    return (
+      section: body['section'] as String,
+      count: (body['students'] as List).length,
+      inClass: (body['classes'] as List).isNotEmpty,
+    );
+  });
+
+  /// The wrong section: the student waits for a section again.
+  Future<void> putBack(int studentId) => _call(() => _send('POST', '/new-students/$studentId/put-back'));
+
+  /// A student who dropped out does not come back after all.
+  Future<void> notBack(int studentId) => _call(() => _send('DELETE', '/new-students/$studentId'));
 
   /// "deleted", or "deactivated" when the person already has records.
   Future<String> deletePerson(Role role, int id) =>

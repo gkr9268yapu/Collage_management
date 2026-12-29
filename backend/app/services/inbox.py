@@ -73,6 +73,7 @@ PAGES = {
     "requests": (("request", "my_request"), "request_id"),
     "approvals": (("approval",), "request_id"),
     "student": (("break_ends",), "student_id"),
+    "logins": (("new_login",), ""),
 }
 
 

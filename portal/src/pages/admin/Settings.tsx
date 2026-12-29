@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { api } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
 import { num } from '../../lib/format'
-import type { ScaleOut, SettingOut } from '../../lib/types'
+import type { DocumentKindOut, ScaleOut, SettingOut } from '../../lib/types'
 import { useUnsaved } from '../../lib/unsaved'
 import { Button, IconButton, Input, Load, PageHead } from '../../ui/kit'
 
@@ -36,15 +36,42 @@ const RULES: [string, Rule[]][] = [
 export default function CollegeRules({ tabs }: { tabs: ReactNode }) {
   const q = useGet<SettingOut[]>('/admin/settings')
   const scale = useGet<ScaleOut[]>('/grade-scale')
+  const papers = useGet<DocumentKindOut[]>('/admin/document-kinds')
   return (
     <>
       <PageHead title="Settings" sub="The rules for the whole college" />
       {tabs}
       <div className="split">
         <Load q={q}>{(s) => <Rules key={JSON.stringify(s)} saved={Object.fromEntries(s.map((x) => [x.key, x.value]))} />}</Load>
-        <aside className="wide-aside"><h2>Letter grades</h2><Load q={scale}>{(rows) => <Scale key={JSON.stringify(rows)} saved={rows} />}</Load></aside>
+        <aside className="wide-aside"><h2>Letter grades</h2><Load q={scale}>{(rows) => <Scale key={JSON.stringify(rows)} saved={rows} />}</Load>
+          <h2 className="papers-title">Documents for admission</h2><Load q={papers} lines={2}>{(rows) => <Papers key={JSON.stringify(rows)} saved={rows} />}</Load></aside>
       </div>
     </>
+  )
+}
+
+/** What an applicant has to bring. Files that were added already stay, also when a line is removed. */
+function Papers({ saved }: { saved: DocumentKindOut[] }) {
+  const [rows, setRows] = useState<{ id: number | null; name: string }[]>(saved)
+  const changed = JSON.stringify(rows) !== JSON.stringify(saved)
+  useUnsaved(changed)
+  const save = useSave(() => api('/admin/document-kinds', { method: 'PUT', json: { kinds: rows.map((r) => ({ id: r.id, name: r.name.trim() })) } }), {
+    again: ['/admin/document-kinds', '/applications'], done: 'List saved',
+  })
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
+      <p className="mute">Admission can accept a person when all of these are checked. Files that were added already stay.</p>
+      <ul className="paper-kinds">
+        {rows.map((r, i) => (
+          <li key={r.id ?? `new ${i}`}><input aria-label={`Document ${i + 1}`} required minLength={2} maxLength={80} value={r.name} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+            <IconButton icon="trash" label={`Remove ${r.name || 'this line'}`} onClick={() => setRows(rows.filter((_, j) => j !== i))} /></li>
+        ))}
+      </ul>
+      <div className="actions left">
+        <Button small icon="plus" disabled={rows.length >= 20} onClick={() => setRows([...rows, { id: null, name: '' }])}>Add a document</Button>
+        <Button small type="submit" kind="main" busy={save.isPending} disabled={!changed}>Save the list</Button>
+      </div>
+    </form>
   )
 }
 

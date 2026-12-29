@@ -70,7 +70,11 @@ export function HomePage() {
 /** Somebody of the office (founder, management, HR, ...). Their own pages come with the next stages. */
 export function OfficeHomePage() {
   const me = useMe()
+  const works = (level: string) => me.levels.includes(level) // the founder finds these pages in the menu
   const doors: { may: boolean; title: string; text: string; icon: IconName; to: string }[] = [
+    { may: works('inquiry'), title: 'Inquiries', text: 'Who asked about the college, and who to call again today.', icon: 'call' as const, to: '/inquiries' },
+    { may: works('admission'), title: 'Applications', text: 'Collect and check the documents, then accept or refuse.', icon: 'doc' as const, to: '/applications' },
+    { may: works('enrollment'), title: 'Logins', text: 'Make the student ID and the login for students who have a section.', icon: 'login' as const, to: '/logins' },
     { may: makesCalls(me), title: 'Absent today', text: 'Students who are absent without an approved leave. Call them, and write what you hear.', icon: 'phone' as const, to: '/absent' },
     { may: seesRecords(me), title: 'Students', text: 'The record of every student: details, attendance, marks, grades and history. Only to look.', icon: 'cap' as const, to: '/records' },
     { may: seesReports(me), title: 'Reports', text: 'How many students study here, how many came and left, and where they come from. Only numbers.', icon: 'pie' as const, to: '/reports' },

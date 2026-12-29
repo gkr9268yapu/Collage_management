@@ -1,7 +1,7 @@
 import { lazy } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { NotFound } from '../../App'
-import { answersRequests, givesAccess, isAdmin, isTeacher, makesCalls, seesChanges, seesRecords, seesReports } from '../../lib/access'
+import { answersRequests, givesAccess, isAdmin, isTeacher, makesCalls, seesApplications, seesChanges, seesInquiries, seesLogins, seesNewStudents, seesRecords, seesReports, seesResults } from '../../lib/access'
 import { useMe } from '../../lib/session'
 import { ChatPage } from '../shared/Chat'
 import { ResourcesPage } from '../shared/Resources'
@@ -13,6 +13,11 @@ import { MarkingPage } from './Marking'
 import { StudentPage } from './Student'
 import { WeekPage, WorkFormPage, WorkPage } from './Work'
 
+const InquiriesPage = lazy(() => import('../office/Inquiries'))
+const ApplicationsPage = lazy(() => import('../office/Applications'))
+const NewStudentsPage = lazy(() => import('../office/NewStudents'))
+const LoginsPage = lazy(() => import('../office/Logins'))
+const ResultsPage = lazy(() => import('../office/Results'))
 const AbsentPage = lazy(() => import('../admin/Absent'))
 const AccessPage = lazy(() => import('../admin/Access'))
 const ApprovalsPage = lazy(() => import('../admin/Approvals'))
@@ -28,7 +33,8 @@ const ProgramPage = lazy(() => import('../admin/Program'))
 export default function StaffPages() {
   const me = useMe()
   const admin = isAdmin(me)
-  const access = <>{seesRecords(me) && <Route path="records" element={<RecordsPage />} />}{makesCalls(me) && <Route path="absent" element={<AbsentPage />} />}{seesReports(me) && <Route path="reports" element={<ReportsPage />} />}{answersRequests(me) && <Route path="approvals" element={<ApprovalsPage />} />}{givesAccess(me) && <Route path="access" element={<AccessPage />} />}{seesChanges(me) && <Route path="changes" element={<ChangesPage />} />}</>
+  const steps = <>{seesInquiries(me) && <Route path="inquiries" element={<InquiriesPage />} />}{seesApplications(me) && <Route path="applications" element={<ApplicationsPage />} />}{seesNewStudents(me) && <Route path="new-students" element={<NewStudentsPage />} />}{seesLogins(me) && <Route path="logins" element={<LoginsPage />} />}{seesResults(me) && <Route path="results" element={<ResultsPage />} />}</>
+  const access = <>{steps}{seesRecords(me) && <Route path="records" element={<RecordsPage />} />}{makesCalls(me) && <Route path="absent" element={<AbsentPage />} />}{seesReports(me) && <Route path="reports" element={<ReportsPage />} />}{answersRequests(me) && <Route path="approvals" element={<ApprovalsPage />} />}{givesAccess(me) && <Route path="access" element={<AccessPage />} />}{seesChanges(me) && <Route path="changes" element={<ChangesPage />} />}</>
   // the office: no classes, so none of the class pages
   if (!admin && !isTeacher(me)) return <Routes><Route index element={<OfficeHomePage />} />{seesRecords(me) && <Route path="students/:id" element={<StudentPage />} />}{access}<Route path="*" element={<NotFound />} /></Routes>
   return (

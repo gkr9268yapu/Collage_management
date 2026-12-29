@@ -1,34 +1,35 @@
 /** Reports: how many students study, came and left, and where they come from (Stage 13). The server sends only counts.
  * For the founder, management with the tick for reports, the admin and Level 1. Who may also see the student records can click
  * a number and gets the list of these students. */
-import { createContext, Fragment, useContext, useState } from 'react'
+import { createContext, Fragment, useContext, useState, type CSSProperties } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { query, saveBlob } from '../../lib/api'
 import { seesRecords } from '../../lib/access'
 import { useGet } from '../../lib/data'
 import { many } from '../../lib/format'
 import { useMe } from '../../lib/session'
-import type { ProgramCounts, Province, ReportOut, SectionCounts, SessionCounts } from '../../lib/types'
+import type { AdmissionReport, ProgramCounts, Province, ReportOut, SectionCounts, SessionCounts } from '../../lib/types'
 import { book, type Cell, type Sheet } from '../../lib/xlsx'
-import { Button, Empty, Filter, Load, PageHead } from '../../ui/kit'
+import { Button, Empty, Filter, Load, PageHead, TabButtons } from '../../ui/kit'
 import { Icon, type IconName } from '../../ui/icons'
+import { Admission, admissionSheets } from '../office/AdmissionReport'
 import { recordsLink, type RecordFind } from './Records'
 
 type What = 'added' | 'dropped_out' | 'passed_out'
 const WHAT: [What, string, IconName][] = [['added', 'Added', 'plus'], ['dropped_out', 'Dropped out', 'logout'], ['passed_out', 'Passed out', 'approve']]
 const COUNTS: ('studying' | What)[] = ['studying', 'added', 'dropped_out', 'passed_out']
-const WHO = [['women', 'Women'], ['men', 'Men'], ['other', 'Other'], ['unknown', 'Not filled in']] as const
+export const WHO = [['women', 'Women'], ['men', 'Men'], ['other', 'Other'], ['unknown', 'Not filled in']] as const
 const GENDER = { women: 'Female', men: 'Male', other: 'Other', unknown: 'none' }
 const FEW = 6 // so few sections in the whole college are all open from the start
-const percent = (n: number, all: number) => (all ? `${Math.round((n / all) * 100)}%` : '0%')
+export const percent = (n: number, all: number) => (all ? `${Math.round((n / all) * 100)}%` : '0%')
 const sum = (rows: SectionCounts[]) => COUNTS.map((k) => rows.reduce((n, r) => n + r[k], 0))
 const sectionsOf = (p: ProgramCounts) => p.sections.filter((s) => s.name !== null).length
 
 const Chosen = createContext<number | null>(null) // the program
 /** A number. Who may see the student records can click it: `find` is the filter of the list with these students. */
-function Count({ n, of, find }: { n: number; of: string; find: RecordFind }) {
+function Count({ n, of, find }: { n: number; of: string; find?: RecordFind }) {
   const me = useMe(), { search } = useLocation(), program = useContext(Chosen)
-  if (!n || !seesRecords(me)) return <>{n}</>
+  if (!n || !find || !seesRecords(me)) return <>{n}</>
   return <Link className="count-link" to={recordsLink({ program, ...find })} state={{ report: search }} title="See these students" aria-label={`${n}, ${of}: see these students`}>{n}</Link>
 }
 
@@ -36,12 +37,16 @@ export default function ReportsPage() {
   const me = useMe()
   const [params, setParams] = useSearchParams()
   const session = params.get('session') ?? '', program = params.get('program') ?? ''
-  const q = useGet<ReportOut>(`/reports${query({ session_id: session, program_id: program })}`, { keep: true })
+  const admission = params.get('tab') === 'admission' // people on the way to the college: another list of sessions and numbers
+  const ask = query({ session_id: session, program_id: program })
+  const students = useGet<ReportOut>(admission ? null : `/reports${ask}`, { keep: true })
+  const people = useGet<AdmissionReport>(admission ? `/reports/admission${ask}` : null, { keep: true })
   const go = (key: string, v: string) => setParams((old) => { if (v) old.set(key, v); else old.delete(key); return old }, { replace: true })
-  const r = q.data
+  const r = admission ? people.data : students.data
+  const save = () => saveBlob(book(admission ? admissionSheets(people.data!) : sheets(students.data!)), admission ? 'admission.xlsx' : 'reports.xlsx')
   return (
     <div className="report">
-      <PageHead title="Reports" sub={seesRecords(me) ? 'Click a number to see these students.' : 'Only numbers. No names, phone numbers or marks.'}>
+      <PageHead title="Reports" sub={seesRecords(me) && !admission ? 'Click a number to see these students.' : 'Only numbers. No names, phone numbers or marks.'}>
         {r && r.programs.length > 0 && (
           <Filter label="Program" value={program} onChange={(e) => go('program', e.target.value)}>
             <option value="">All programs</option>
@@ -50,12 +55,13 @@ export default function ReportsPage() {
         )}
         {r && r.sessions.length > 0 && (
           <Filter label="Session" value={r.session_id ?? ''} onChange={(e) => go('session', e.target.value)}>
-            {r.sessions.map((s) => <option key={s.id} value={s.id}>{s.name}{s.running ? ' (now)' : ''}</option>)}
+            {r.sessions.map((s) => <option key={s.id} value={s.id}>{s.name}{'running' in s && s.running ? ' (now)' : ''}</option>)}
           </Filter>
         )}
-        <Button icon="save" disabled={!r} onClick={() => saveBlob(book(sheets(r!)), 'reports.xlsx')}>Download Excel</Button>
+        <Button icon="save" disabled={!r} onClick={save}>Download Excel</Button>
       </PageHead>
-      <Load q={q} lines={8}>{(d) => (
+      <TabButtons value={admission ? 'admission' : 'students'} onChange={(v) => setParams({ ...(program && { program }), ...(v === 'admission' && { tab: v }) }, { replace: true })} items={[['students', 'Students'], ['admission', 'Admission']]} />
+      {admission ? <Load q={people} lines={8}>{(d) => <Admission r={d} />}</Load> : <Load q={students} lines={8}>{(d) => (
         <Chosen.Provider value={d.program_id}><div className="report-grid">
           <Cards r={d} />
           <Who r={d} />
@@ -64,7 +70,7 @@ export default function ReportsPage() {
           <Programs r={d} />
           <Places key={program} all={d.provinces} total={d.studying.total} />
         </div></Chosen.Provider>
-      )}</Load>
+      )}</Load>}
     </div>
   )
 }
@@ -87,7 +93,7 @@ function Cards({ r }: { r: ReportOut }) {
         <h2><span className="round"><Icon name={icon} size={20} /></span>{name}</h2>
         <p className="value"><Count n={value} of={name} find={what === 'studying' ? {} : { event: what, session: r.session_id }} /></p>
         {list.length > 1 && <ol className="mini">{list.map((s) => (
-          <li key={s.id} className={s === now ? 'on' : ''} title={`${s.name}: ${s[what]}`}><b>{s[what]}</b><i style={{ height: `${Math.max(3, (s[what] / most) * 100)}%` }} /><span className="unseen"> in {s.name}</span></li>
+          <li key={s.id} className={s === now ? 'on' : ''} title={`${s.name}: ${s[what]}`}><b>{s[what]}</b><i style={{ '--share': Math.max(.04, s[what] / most) } as CSSProperties} /><span className="unseen"> in {s.name}</span></li>
         ))}</ol>}
         <p className="mute">{line}</p>
       </section>
@@ -103,7 +109,7 @@ function Cards({ r }: { r: ReportOut }) {
 
 type Part = { key: string; name: string; n: number; find?: RecordFind }
 /** A ring with a number in the middle; the list next to it has the same numbers in words. */
-function Ring({ parts, big, small }: { parts: Part[]; big: string; small: string }) {
+export function Ring({ parts, big, small }: { parts: Part[]; big: string; small: string }) {
   const some = parts.filter((p) => p.n > 0), all = some.reduce((n, p) => n + p.n, 0), gap = some.length > 1 ? 1 : 0
   let from = 0
   return (
@@ -178,15 +184,19 @@ function Trend({ r }: { r: ReportOut }) {
   )
 }
 
-function Places({ all, total }: { all: Province[]; total: number }) {
+const Places = ({ all, total }: { all: Province[]; total: number }) =>
+  <FromWhere all={all} total={total} title="Where students come from" none="Nobody studies here now." unit={['student', 'students']} fix="The admin can fill it in on the page of the student." links />
+
+/** Provinces with bars; a click shows the districts. `links`: the numbers lead to these students. */
+export function FromWhere({ all, total, title, none, unit, fix, links }: { all: Province[]; total: number; title: string; none: string; unit: [string, string]; fix: string; links?: boolean }) {
   const [name, setName] = useState<string | null>(null)
   const most = Math.max(1, ...all.map((p) => p.count))
   return (
-    <section className="rcard where" aria-label="Where students come from">
-      <h2>Where students come from</h2>
-      {!total ? <Empty>Nobody studies here now.</Empty> : (
+    <section className="rcard where" aria-label={title}>
+      <h2>{title}</h2>
+      {!total ? <Empty>{none}</Empty> : (
         <>
-          <p className="mute">The permanent address. Click a province to see its districts.</p>
+          <p className="mute">{links ? 'The permanent address. Click' : 'Click'} a province to see its districts.</p>
           <ul className="hbars">{all.map((p) => {
             const where = { abroad: 'abroad', unknown: 'none' }[p.kind] ?? p.name
             const open = p.name === name, places = p.places.filter((x) => x.count > 0), mostHere = Math.max(1, ...places.map((x) => x.count))
@@ -196,11 +206,11 @@ function Places({ all, total }: { all: Province[]; total: number }) {
                   <button type="button" aria-expanded={open} disabled={!p.count} onClick={() => setName(open ? null : p.name)}>
                     <Icon name={open ? 'down' : 'right'} size={16} /><span>{p.name}</span><span className="track"><i style={{ width: `${(p.count / most) * 100}%` }} /></span>
                   </button>
-                  <b><Count n={p.count} of={p.name} find={{ province: where }} /></b>
+                  <b><Count n={p.count} of={p.name} find={links ? { province: where } : undefined} /></b>
                 </div>
-                {open && (p.kind === 'unknown' ? <p className="mute inside">{many(p.count, 'student')} without a province in the permanent address. The admin can fill it in on the page of the student.</p> : (
+                {open && (p.kind === 'unknown' ? <p className="mute inside">{many(p.count, ...unit)} without a province{links && ' in the permanent address'}. {fix}</p> : (
                   <ul className="inside" aria-label={p.name}>{places.map((x) => (
-                    <li key={x.name} title={`${x.name}: ${x.count}, ${percent(x.count, p.count)}`}><span>{x.name}</span><span className="track"><i style={{ width: `${(x.count / mostHere) * 100}%` }} /></span><b><Count n={x.count} of={`${p.name}, ${x.name}`} find={{ province: where, district: x.name === 'Not filled in' ? 'none' : x.name }} /></b></li>
+                    <li key={x.name} title={`${x.name}: ${x.count}, ${percent(x.count, p.count)}`}><span>{x.name}</span><span className="track"><i style={{ width: `${(x.count / mostHere) * 100}%` }} /></span><b><Count n={x.count} of={`${p.name}, ${x.name}`} find={links ? { province: where, district: x.name === 'Not filled in' ? 'none' : x.name } : undefined} /></b></li>
                   ))}</ul>
                 ))}
               </li>

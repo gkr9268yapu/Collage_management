@@ -36,6 +36,7 @@ export function Logo({ height = 34, light, paper }: { height?: number; light?: b
 /** Which page this is for the bell; the other way round of linkOf in Notifications.tsx. A chat tells it by itself. */
 function openedPage(path: string): [Parameters<typeof useOpened>[0], number?] {
   if (path === '/requests' || path === '/approvals') return [path === '/requests' ? 'requests' : 'approvals']
+  if (path === '/logins') return ['logins']
   const [, work, student, offering, part] = /^\/(?:work\/(\d+)|students\/(\d+)|classes\/(\d+)\/(grades|resources))$/.exec(path) ?? []
   if (work) return ['work', Number(work)]
   if (student) return ['student', Number(student)]
@@ -52,7 +53,13 @@ export function Shell() {
   const { data: chats } = useGet<ChatOut[]>(works ? '/announcements' : null, { every: 60_000 })
   const unread = chats?.reduce((n, c) => n + c.unread, 0) ?? 0
   const student = me.role === 'student'
-  const waiting: Record<string, number> = { '/requests': useWaiting('/admin/requests', isAdmin(me)), '/approvals': useWaiting('/approvals', answersRequests(me)) }
+  const worksIn = (level: string) => me.levels.includes(level)
+  const waiting: Record<string, number> = {
+    '/requests': useWaiting('/admin/requests', isAdmin(me)), '/approvals': useWaiting('/approvals', answersRequests(me)),
+    // only for who has to do it: the founder sees these pages without a number
+    '/inquiries': useWaiting('/inquiries', worksIn('inquiry')), '/applications': useWaiting('/applications', worksIn('admission')),
+    '/new-students': useWaiting('/new-students', isAdmin(me)), '/logins': useWaiting('/student-logins', worksIn('enrollment')),
+  }
   useFreshMe()
   const [page, id] = openedPage(pathname)
   useOpened(page, id ? [id] : undefined)
@@ -116,7 +123,7 @@ export function Shell() {
   )
 }
 
-/** How many requests of students wait for an answer: the number in the menu. */
+/** How many wait for an answer or a next step: the number in the menu. */
 function useWaiting(list: string, mine: boolean): number {
   const path = `${list}?limit=1`
   const { data } = useQuery({ queryKey: keyOf(path), queryFn: async ({ signal }) => Number((await request(path, { signal })).headers.get('X-Total-Count')), enabled: mine, refetchInterval: 60_000 })

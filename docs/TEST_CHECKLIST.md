@@ -152,6 +152,25 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Management with only the tick for reports, and Level 1: the numbers in Reports can't be clicked, and /portal/records says the page does not exist
 - [ ] A student with an approved leave: Level 2 sees "approved leave" on the day, not the reason
 
+## From the first question to the login (website: Inquiry, Admission, admin, Enrollment)
+- [ ] People and access: give three made-up people the levels Inquiry, Admission and Enrollment. Each sees only Home, the own page (and Results), Settings
+- [ ] Inquiry: Add inquiry with name, phone, program. The same phone again: a question with the first name
+- [ ] Write a call with a next day: the person moves to "Later". "Not coming" with a reason, then open again
+- [ ] Send to admission, then "Take it back", then send again
+- [ ] Admission: the person is there with the notes. "Accept student" is closed until all documents are added and ticked
+- [ ] Remove a file and bring it back. Refuse with a reason, then Undo. Accept
+- [ ] Admin: Courses, Programs and subjects, a program: give a section 1 seat. New students: tick two people and choose it: "The section is full"
+- [ ] The teacher of that section sees the new student with "No ID yet" and can take attendance
+- [ ] Before attendance: "Put back in the list" works. After attendance it says that a section change is needed
+- [ ] Enrollment: tick the student without "Confirmed": a warning with the name. Make the login, print or save it
+- [ ] The student logs in with the ID and the first password, chooses a password, and sees the classes and the attendance
+- [ ] Before the first login: correct the ID, make a new password, close the login (the student waits again with the same ID)
+- [ ] A student who dropped out: "Bring back" with a reason. The student is in New students, keeps the ID, and Enrollment opens the login
+- [ ] College settings, Documents for admission: add one and take it away again
+- [ ] Founder: sees Inquiries, Applications, New students and Logins, without a button to change something
+- [ ] Reports, tab Admission (website and app): the numbers are the same as in Results; Download Excel has no names
+- [ ] App, admin: New students: tick, choose the section, put back
+
 ## Files inside the app
 - [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.

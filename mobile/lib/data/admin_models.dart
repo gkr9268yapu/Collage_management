@@ -62,12 +62,14 @@ class Section {
     required this.programId,
     required this.name,
     this.batchYear,
+    this.seats,
     required this.isActive,
   });
   final int id;
   final int programId;
   final String name;
   final int? batchYear;
+  final int? seats; // null = no limit
   final bool isActive;
 
   factory Section.fromJson(Map<String, dynamic> j) => Section(
@@ -75,6 +77,7 @@ class Section {
     programId: j['program_id'] as int,
     name: j['name'] as String,
     batchYear: j['batch_year'] as int?,
+    seats: j['seats'] as int?,
     isActive: j['is_active'] as bool,
   );
   String get label => batchYear == null ? name : '$name ($batchYear)';
@@ -264,10 +267,14 @@ class Person {
     this.photoId,
     this.emailStep = false,
     this.status = 'studying',
+    this.noLogin = false,
+    this.comingBack = false,
   });
 
   final String status; // of a student: studying / dropped_out / passed_out
   bool get studies => status == 'studying';
+  final bool noLogin; // waits for Enrollment, which makes the ID and the login (Stage 14)
+  final bool comingBack; // dropped out, and waits for a section on the page New students
 
   /// A teacher who is also an admin or HR: needs a code by email on a new device (Stage 11d).
   final bool emailStep;
@@ -305,6 +312,8 @@ class Person {
     photoId: j['photo_id'] as int?,
     emailStep: j['email_step'] as bool? ?? false,
     status: j['study_status'] as String? ?? 'studying',
+    noLogin: j['no_login'] as bool? ?? false,
+    comingBack: j['coming_back'] as bool? ?? false,
   );
 
   /// "BIT · N" for students, "BIT" for teachers.

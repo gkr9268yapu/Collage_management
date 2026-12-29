@@ -54,7 +54,7 @@ function Student({ id }: { id: number }) {
                 <Avatar person={s} size={76} />
                 <div>
                   <h1>{s.full_name}</h1>
-                  <p className="mute">{s.student_no}, {s.program.code}{s.section && ` section ${s.section.name}`}{s.batch_year && `, batch ${s.batch_year}`} {s.study_status !== 'studying' && <Tag kind={s.study_status === 'dropped_out' ? 'bad' : s.study_status === 'on_break' ? 'warn' : 'good'}>{STUDY[s.study_status]}{s.status_on && ` ${s.study_status === 'on_break' ? 'since' : 'on'} ${fullDate(s.status_on)}`}</Tag>} {!s.is_active && s.study_status !== 'dropped_out' && <Tag kind="bad">Login is off</Tag>}</p>
+                  <p className="mute">{s.student_no}, {s.program.code}{s.section && ` section ${s.section.name}`}{s.batch_year && `, batch ${s.batch_year}`} {s.study_status !== 'studying' && <Tag kind={s.study_status === 'dropped_out' ? 'bad' : s.study_status === 'on_break' ? 'warn' : 'good'}>{STUDY[s.study_status]}{s.status_on && ` ${s.study_status === 'on_break' ? 'since' : 'on'} ${fullDate(s.status_on)}`}</Tag>} {s.study_status !== 'dropped_out' && (s.no_login ? <Tag kind="warn">No login yet</Tag> : !s.is_active && <Tag kind="bad">Login is off</Tag>)}</p>
                 </div>
                 {admin && <Suspense fallback={null}><StudentTools id={id} /></Suspense>}
                 {full && !admin && <SavePdf id={id} />}

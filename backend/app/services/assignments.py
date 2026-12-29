@@ -45,6 +45,7 @@ from app.core.config import get_settings
 from app.core.database import utcnow
 from app.core.levels import is_admin
 from app.models import (
+    ApplicantDocument,
     Assignment,
     AssignmentQuestion,
     ChangeRow,
@@ -652,7 +653,8 @@ def readable_file(db: Session, user: User, file_id: int) -> tuple[StoredFile, Pa
     """The uploader, teachers/admin of the class, (DQ) classmates who have posted, and
     (announcements, resources) anyone in the class the file was sent or added to."""
     f = db.get(StoredFile, file_id)
-    if f is None:
+    # the papers of an applicant have their own address (services/applications.py): not even the admin opens them here
+    if f is None or db.scalar(select(ApplicantDocument.id).where(ApplicantDocument.file_id == file_id).limit(1)) is not None:
         raise _error(status.HTTP_404_NOT_FOUND, "File not found")
     allowed = is_admin(user) or f.uploaded_by == user.id
     if not allowed:

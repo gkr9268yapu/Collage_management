@@ -63,24 +63,28 @@ void main() {
   });
 
   group('home screen per role (same as docs/ui designs)', () {
-    testWidgets('admin: 6 tiles in 3 columns, and the rows Teachers, Requests, Reports and Change history', (
-      tester,
-    ) async {
-      await pumpApp(tester, saved: sessionFor(Role.admin));
-      expect(tileKeys(tester), [
-        'attendances',
-        'assignments',
-        'grade',
-        'course',
-        'announcement',
-        'students',
-        'teachers',
-        'requests',
-        'reports',
-        'changes',
-      ]);
-      expect(gridColumns(tester), 3);
-    });
+    testWidgets(
+      'admin: 6 tiles in 3 columns, and the rows Teachers, New students, Requests, Reports and Change history',
+      (tester) async {
+        await pumpApp(tester, saved: sessionFor(Role.admin));
+        tester.view.physicalSize = const Size(1080, 3400); // tall enough for all rows: a list builds only what is seen
+        await tester.pumpAndSettle();
+        expect(tileKeys(tester), [
+          'attendances',
+          'assignments',
+          'grade',
+          'course',
+          'announcement',
+          'students',
+          'teachers',
+          'new_students',
+          'requests',
+          'reports',
+          'changes',
+        ]);
+        expect(gridColumns(tester), 3);
+      },
+    );
 
     testWidgets('teacher: 5 tiles in 3 columns, no Teachers row', (tester) async {
       await pumpApp(tester, saved: sessionFor(Role.teacher));

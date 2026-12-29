@@ -24,12 +24,12 @@ const ABOUT: Record<Level, string> = {
   admin: 'Programs, classes, teachers, students, attendance and marks',
   head: 'A teacher with access to one program. The founder ticks what this person may do there',
   numbers: 'Counts and charts. No names', records: 'Reads every student record. Changes nothing',
-  inquiry: 'People who ask about the college', admission: 'Applications and documents',
-  enrollment: 'Student ID and login. Does not choose the section', reception: 'Calls students who are absent without leave. No marks',
+  inquiry: 'Writes who asks about the college, and calls them again', admission: 'Checks the documents, accepts or refuses',
+  enrollment: 'Makes the student ID and the login. Does not choose the section', reception: 'Calls students who are absent without leave. No marks',
   hr: 'Employees, leave, times and salary',
 }
 /** These levels can be given already, but their own pages come with the next stages. */
-const LATER = new Set<string>(['inquiry', 'admission', 'enrollment', 'hr'])
+const LATER = new Set<string>(['hr'])
 const SEE: [Right, string][] = [['see_reports', 'Reports and charts'], ['see_students', 'Student records'], ['see_employees', 'Employees'], ['see_salaries', 'Salaries'], ['see_ratings', 'Teacher ratings, also who wrote them']]
 const DECIDE: [Right, string][] = [['decide_leave', 'Leave, after HR checked it'], ['decide_section', 'Section change and study break'], ['decide_salaries', 'Salaries'], ['decide_access', 'Access and new logins']]
 const TICKS: [Tick, string][] = [['see', 'See all classes and students'], ['correct', 'Correct marks and attendance'], ['teachers', 'Choose the teachers of classes'], ['move', 'Move classes and choose substitutes']]

@@ -63,7 +63,7 @@ export default function ProgramPage() {
                 {(list) => list.length === 0 ? <Empty>No sections yet.</Empty> : (
                   <table className="table"><tbody>
                     {list.map((s) => (
-                      <tr key={s.id}><td><b>Section {s.name}</b><small>{s.batch_year && `Batch ${s.batch_year}`}{!s.is_active && ' not used any more'}</small></td><td className="end nowrap"><Button small onClick={() => setSection(s)}>Edit</Button> <IconButton icon="trash" label={`Delete section ${s.name}`} onClick={() => drop(`/admin/sections/${s.id}`, `section ${s.name}`)} /></td></tr>
+                      <tr key={s.id}><td><b>Section {s.name}</b><small>{[s.batch_year && `Batch ${s.batch_year}`, s.seats && many(s.seats, 'seat')].filter(Boolean).join(', ')}{!s.is_active && ' not used any more'}</small></td><td className="end nowrap"><Button small onClick={() => setSection(s)}>Edit</Button> <IconButton icon="trash" label={`Delete section ${s.name}`} onClick={() => drop(`/admin/sections/${s.id}`, `section ${s.name}`)} /></td></tr>
                     ))}
                   </tbody></table>
                 )}
@@ -104,9 +104,10 @@ function SectionForm({ program, section: s, onClose }: { program: number; sectio
       fields={[
         { name: 'name', label: 'Name', required: true, maxLength: 20, value: s?.name, half: true, hint: 'For example: N' },
         { name: 'batch', label: 'Batch year (optional)', type: 'number', step: 1, min: 1990, max: 2100, value: s?.batch_year, half: true },
+        { name: 'seats', label: 'Seats (optional)', type: 'number', step: 1, min: 1, max: 1000, value: s?.seats, hint: 'New students warns when the section is full. Empty means no limit' },
         ...inUse(s),
       ]}
-      onSave={(v) => save.mutateAsync({ name: v.name, batch_year: numOrNull(v.batch), ...(s ? { is_active: v.on } : { program_id: program }) })} />
+      onSave={(v) => save.mutateAsync({ name: v.name, batch_year: numOrNull(v.batch), seats: numOrNull(v.seats), ...(s ? { is_active: v.on } : { program_id: program }) })} />
   )
 }
 

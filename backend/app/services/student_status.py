@@ -7,7 +7,8 @@ Passed out   The student finished. The login stays, but only to read (app/core/d
              running stays in the history as "Not finished".
 Study break  The login stays, only to read, and the student can ask to come back. The classes that are still running
              stay in the history as "Study break". Nobody comes back by themselves: the admin brings the student back.
-Brought back Studying again, with a section. The admin adds the student to classes as usual.
+Brought back Studying again, with a section. The admin adds the student to classes as usual. Somebody who dropped out goes
+             to the list New students instead (3.5): there the admin chooses the section, and Enrollment opens the login.
 
 "Turn login off" is something else: a short stop. That student still studies and stays on the attendance sheet.
 A wrong change is reverted on the page Change history: then the login and the classes are exactly as before.
@@ -155,6 +156,11 @@ def mark(db: Session, actor: User, body: StatusIn, preview: bool = False) -> lis
     return out
 
 
+def study_again(db: Session, actor: User, student: User, reason: str | None) -> None:
+    """From today on. The caller saves and chooses the section."""
+    _add(db, actor, student, STUDYING, attendance.today(), reason)
+
+
 def bring_back(db: Session, actor: User, student: User, section_id: int, reason: str, answer: str | None = None) -> StudentRequest | None:
     """The same ID and the same record. The classes that were left stay left; new ones are added as usual. If the
     student asked to come back (9.7), this is the answer; that request is returned."""
@@ -163,9 +169,11 @@ def bring_back(db: Session, actor: User, student: User, section_id: int, reason:
     db.refresh(profile)
     if profile.study_status == STUDYING:
         raise HTTPException(status.HTTP_409_CONFLICT, "This student is studying already")
+    if profile.study_status == DROPPED_OUT:  # 3.5: new_students.come_back
+        raise HTTPException(status.HTTP_409_CONFLICT, "Choose the section on the page New students")
     people.check_section_in_program(db, section_id, profile.program_id)
     profile.section_id = section_id
-    student.is_active = True
+    student.is_active = not profile.no_login
     _add(db, actor, student, STUDYING, attendance.today(), reason)
     asked = db.scalar(select(StudentRequest).where(StudentRequest.student_id == student.id, StudentRequest.kind == "come_back",
                                                    StudentRequest.status == "waiting"))

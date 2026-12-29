@@ -16,7 +16,7 @@ from app.services import files
 
 router = APIRouter(tags=["privacy"])
 
-LAST_UPDATED = "29 December 2026"  # change when the text below changes
+LAST_UPDATED = "30 December 2026"  # change when the text below changes
 
 _PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -41,6 +41,9 @@ contact details the college entered (email, phone). For students also the detail
 enrollment form: date of birth, gender, ethnic group, ID numbers, addresses, emergency contacts and how
 the student came to the college. Only the office and the student see them, never the teachers. When a student drops out, passes out or comes back,
 the date and the reason are kept too; the teachers see the status and the date, not the reason. Your password is stored only in a protected (hashed) form that nobody can read back.</li>
+<li><b>If you asked about the college or applied:</b> your name, phone number, the program you want, notes of the
+calls, and the documents you gave (for example a copy of the citizenship card and a marksheet). When you become a
+student, these details become your record. Only the admission office and the founder can open the documents.</li>
 <li><b>Your study records:</b> attendance, assignment and discussion answers and the files you hand
 in, marks, feedback and grades.</li>
 <li><b>Announcements:</b> chat messages, files and photos sent in your classes, and poll votes.</li>
@@ -73,7 +76,8 @@ these emails are delivered by the email provider of the college.</p>
 <h2>How long it is kept</h2>
 <p>Records are kept while the college uses the app, so past sessions and marks stay available.
 Files and photos that were deleted or replaced, and earlier versions of the work you handed in, are kept for
-{days} days, so a mistake can be put right. Then they are deleted for good. A chat message that was removed
+{days} days, so a mistake can be put right. Then they are deleted for good. The documents of
+a person who was not accepted are deleted after the same time. A chat message that was removed
 can't be brought back.
 When you leave, the college can deactivate your account; it can then no longer be used to log in.
 Backup copies of the server are kept for a limited number of days and then deleted.</p>

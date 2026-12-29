@@ -48,6 +48,7 @@ class Section(TimestampMixin, Base):
     program_id: Mapped[int] = mapped_column(ForeignKey("programs.id"))
     name: Mapped[str] = mapped_column(String(20))
     batch_year: Mapped[int | None]
+    seats: Mapped[int | None]  # None = no limit. More students are possible, but the page warns first
     is_active: Mapped[bool] = mapped_column(server_default=FetchedValue())
     external_id: Mapped[str | None] = mapped_column(String(100))
     source: Mapped[str] = mapped_column(String(10), server_default=FetchedValue())

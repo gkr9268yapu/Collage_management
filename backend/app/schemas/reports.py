@@ -1,4 +1,5 @@
 """The page Reports (Stage 13). Only counts: nothing here may ever carry a name, an ID or a mark."""
+from app.schemas.applicants import LeftWhy
 from app.schemas.common import OutModel
 
 
@@ -73,3 +74,57 @@ class ProgramName(OutModel):
 
 
 ReportOut.model_rebuild()
+
+
+# ---------- the tab Admission (Stage 14) ----------
+class Steps(OutModel):
+    asked: int  # everybody
+    applied: int
+    accepted: int
+    enrolled: int  # has a login
+
+
+class SessionSteps(Steps):
+    id: int
+    name: str
+
+
+class ProgramSteps(Steps):
+    id: int
+    code: str
+    name: str
+
+
+class AskedGenders(OutModel):
+    women: int
+    men: int
+    other: int
+    unknown: int
+
+
+class WhyNot(OutModel):
+    why: LeftWhy
+    count: int
+
+
+class WaitingNow(OutModel):
+    """Today, for all sessions together."""
+
+    calls: int
+    applications: int
+    sections: int
+    logins: int
+
+
+class AdmissionReport(OutModel):
+    sessions: list[SessionName]  # also planned ones, the newest first
+    programs: list[ProgramName]
+    session_id: int | None
+    program_id: int | None
+    by_session: list[SessionSteps]  # up to five, the chosen one is the last
+    by_program: list[ProgramSteps]
+    genders: AskedGenders  # everybody who asked for the chosen session
+    provinces: list[Province]
+    not_coming: list[WhyNot]
+    waiting: WaitingNow
+    no_session: int  # people who did not say when they want to start: in no session above

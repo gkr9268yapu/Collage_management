@@ -117,7 +117,8 @@ class _LeaveScreenState extends ConsumerState<LeaveScreen> {
   }
 }
 
-/// The student studies again: the same ID and record, in the section the admin chooses.
+/// The student studies again with the same ID and record. After a study break or passing out the admin chooses the section
+/// here; who dropped out goes to the page New students first, like a new student (3.5).
 class BringBackScreen extends ConsumerStatefulWidget {
   const BringBackScreen({super.key, required this.student});
   final Person student;
@@ -131,6 +132,7 @@ class _BringBackScreenState extends ConsumerState<BringBackScreen> {
   late int? _section = widget.student.section?.id;
   bool _busy = false;
   String? _missing;
+  bool get _dropped => widget.student.status == 'dropped_out';
 
   @override
   void dispose() {
@@ -139,8 +141,8 @@ class _BringBackScreenState extends ConsumerState<BringBackScreen> {
   }
 
   Future<void> _save() async {
-    final section = _section;
-    if (section == null) return showMessage(context, 'Choose a section');
+    final section = _dropped ? null : _section;
+    if (section == null && !_dropped) return showMessage(context, 'Choose a section');
     if (_reason.text.trim().isEmpty) return setState(() => _missing = 'Write a reason');
     setState(() => _busy = true);
     final done = await attempt(context, () async {
@@ -150,7 +152,14 @@ class _BringBackScreenState extends ConsumerState<BringBackScreen> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (done == null) return;
-    showMessage(context, '${widget.student.fullName} studies again. Now add them to the classes of the session');
+    final name = widget.student.fullName;
+    ref.invalidate(newStudentsProvider);
+    showMessage(
+      context,
+      _dropped
+          ? '$name waits on the page New students now'
+          : '$name studies again. Now add them to the classes of the session',
+    );
     Navigator.pop(context, true);
   }
 
@@ -160,16 +169,18 @@ class _BringBackScreenState extends ConsumerState<BringBackScreen> {
     body: _StatusForm(
       name: widget.student.fullName,
       about:
-          'The student studies again with the same ID and the same record, and the login opens. Was it only a mistake? '
-          'Then revert it on the page Change history: that also puts the classes back.',
+          '${_dropped ? 'The student goes to the page New students. You choose a section there, then Enrollment opens the login. The ID and the whole record stay the same.' : 'The student studies again with the same ID and the same record, and the login opens.'} '
+          'Was it only a mistake? Then revert it on the page Change history: that also puts the classes back.',
       children: [
-        SectionDropdown(
-          programId: widget.student.program?.id,
-          value: _section,
-          noneLabel: 'Choose a section',
-          onChanged: (v) => setState(() => _section = v),
-        ),
-        const SizedBox(height: 16),
+        if (!_dropped) ...[
+          SectionDropdown(
+            programId: widget.student.program?.id,
+            value: _section,
+            noneLabel: 'Choose a section',
+            onChanged: (v) => setState(() => _section = v),
+          ),
+          const SizedBox(height: 16),
+        ],
         _ReasonBox(_reason, label: 'Reason', error: _missing),
         const SizedBox(height: 20),
         FilledButton(key: const Key('save_status'), onPressed: _busy ? null : _save, child: const Text('Bring back')),

@@ -17,6 +17,7 @@ function linkOf(d: Record<string, string>): string {
   if (d.type === 'approval') return `/approvals?open=${d.request_id}`
   if (d.type === 'break_ends') return `/students/${d.student_id}`
   if (d.type === 'my_request') return '/requests'
+  if (d.type === 'new_login') return '/logins'
   return d.assignment_id ? `/work/${d.assignment_id}` : '/'
 }
 const ICON: Record<string, IconName> = { messages: 'chat', work: 'doc', grades: 'chart', submitted: 'up', requests: 'mail' }

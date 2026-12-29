@@ -102,7 +102,8 @@ def deliver(tokens: list[str], push: Push) -> dict[str, int]:
 # ---------- the bell list and the switches ----------
 KIND_FOR_TYPE = {"chat": "messages", "assignment": "work", "grades": "grades", "marked": "grades",
                  "resource": "work", "given_back": "work", "submitted": "submitted",
-                 "request": "requests", "my_request": "requests", "approval": "requests", "break_ends": "requests"}
+                 "request": "requests", "my_request": "requests", "approval": "requests", "break_ends": "requests",
+                 "new_login": "requests"}
 SWITCHES = ("messages", "work", "grades")  # the kinds a person can turn off (pop-ups only)
 ALWAYS = ("requests",)  # the answer to something the student asked for, or a request that waits for an answer
 
@@ -157,6 +158,14 @@ def class_students(db: Session, offering_id: int) -> list[int]:
 def admins(db: Session) -> list[int]:
     return list(db.scalars(select(User.id).join(UserLevel, UserLevel.user_id == User.id)
                            .where(UserLevel.level == "admin", User.is_active.is_(True))))
+
+
+def on_placed(background: BackgroundTasks, db: Session, actor: User, names: list[str], section: str) -> None:
+    """The admin chose the section of new students: Enrollment makes their logins (2.3)."""
+    people = set(db.scalars(select(User.id).join(UserLevel, UserLevel.user_id == User.id)
+                            .where(UserLevel.level == "enrollment", User.is_active.is_(True)))) - {actor.id}
+    title = "A new student needs a login" if len(names) == 1 else f"{len(names)} new students need a login"
+    queue(background, db, people, Push(title=title, body=_short(f"{section}: {', '.join(names)}"), data={"type": "new_login"}))
 
 
 def class_teachers(db: Session, offering_id: int) -> list[int]:

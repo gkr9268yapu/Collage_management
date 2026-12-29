@@ -79,7 +79,7 @@ def _work(db: Session, user: User, pattern: str, everything: bool) -> list[Searc
 
 def _person_hit(u: User, number: str | None, extra: str | None) -> SearchHit:
     study = u.student_profile.study_status if u.student_profile else STUDYING
-    state = STUDY_STATUS[study].lower() if study != STUDYING else None if u.is_active else "login off" if u.student_profile else "inactive"
+    state = STUDY_STATUS[study].lower() if study != STUDYING else None if u.is_active else "inactive" if not u.student_profile else "no login yet" if u.student_profile.no_login else "login off"
     parts = [p for p in (number or u.login_id, extra, state) if p]
     return SearchHit(kind=u.role, id=u.id, title=u.full_name, subtitle=" · ".join(parts))
 

@@ -85,6 +85,7 @@ class StudentProfile(OutModel):
     study_status: StudyStatus
     status_on: date | None  # the last day, or the day of passing out; None = studying
     is_active: bool
+    no_login: bool = False  # waits for Enrollment (Stage 14)
     private: StudentPrivate | None  # None for teachers
     photo_id: int | None = None
 

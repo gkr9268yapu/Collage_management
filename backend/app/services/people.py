@@ -12,7 +12,8 @@ from app.core.database import utcnow
 from app.core.levels import HEAD_TICKS, LEVELS, RIGHTS, head_of, needs_code, rights_of, why_not_handle
 from app.core.security import generate_temporary_password, hash_password
 from app.core.student_fields import DETAILS, DROPPED_OUT, IN_USERS, STUDYING
-from app.models import Program, Section, StudentProfile, TeacherProfile, User
+from app.models import Program, Section, StudentLogin, StudentProfile, TeacherProfile, User
+from app.models.base import NO_ID
 from app.schemas.auth import HeadInfo, MeOut, StudentInfo, TeacherInfo
 from app.schemas.common import ProgramBrief, SectionBrief
 from app.schemas.people import (
@@ -58,12 +59,16 @@ def student_out(user: User) -> StudentOut:
         section=SectionBrief.model_validate(p.section) if p.section else None,
         batch_year=p.batch_year, date_of_birth=p.date_of_birth, guardian_name=p.guardian_name,
         guardian_phone=p.guardian_phone, address=p.address, study_status=p.study_status,
-        is_active=user.is_active, must_change_password=user.must_change_password, photo_id=user.photo_id,
+        is_active=user.is_active, must_change_password=user.must_change_password, photo_id=user.photo_id, no_login=p.no_login,
     )
 
 
-def student_full(user: User) -> StudentFullOut:
-    return StudentFullOut(**student_out(user).model_dump(), details=student_details.groups(user))
+def student_full(user: User, db: Session | None = None) -> StudentFullOut:
+    out = StudentFullOut(**student_out(user).model_dump(), details=student_details.groups(user))
+    if db is not None and out.study_status == DROPPED_OUT:
+        out.coming_back = db.scalar(select(StudentLogin.id).where(StudentLogin.student_id == user.id, StudentLogin.came_back.is_(True),
+                                                                  StudentLogin.placed_at.is_(None)).limit(1)) is not None
+    return out
 
 
 def me_out(user: User) -> MeOut:
@@ -159,6 +164,8 @@ def give_temp_password(db: Session, user: User) -> str:
 
 
 def _refuse_dropped_out(target: User) -> None:
+    if target.student_profile is not None and target.student_profile.no_login:
+        raise _http(status.HTTP_409_CONFLICT, "This student has no login yet. Enrollment makes it")
     if target.student_profile is not None and target.student_profile.study_status == DROPPED_OUT:
         raise _http(status.HTTP_409_CONFLICT, "This student dropped out, so the login is closed. Bring the student back first")
 
@@ -310,6 +317,8 @@ def update_teacher(db: Session, actor: User, user: User, changes: dict) -> User:
 def update_student(db: Session, user: User, changes: dict) -> User:
     _reject_nulls(changes, ("student_no", "full_name", "program_id"))
     profile = user.student_profile
+    if profile.student_no == NO_ID and "student_no" in changes:
+        raise _http(status.HTTP_409_CONFLICT, "Enrollment makes the ID together with the login")
     program_id = changes.get("program_id", profile.program_id)
     check_program(db, program_id)
     section_id = changes.get("section_id", profile.section_id)
@@ -343,6 +352,8 @@ def delete_or_deactivate_user(db: Session, user: User) -> str:
     """Delete the user. If they already have records (enrollments, attendance...), the database refuses. Then a
     teacher is deactivated instead, and for a student the admin decides: login off, or dropped out."""
     user_id, student = user.id, user.role == "student"
+    if student and user.student_profile.no_login:
+        raise _http(status.HTTP_409_CONFLICT, "This student waits for a login. Put the student back in the list on the page New students instead")
     advice = "Mark the student as dropped out instead" if student and user.student_profile.study_status == STUDYING else \
         "The record stays for good"
     if user.levels:  # deleting would also delete the access, and that can't come back

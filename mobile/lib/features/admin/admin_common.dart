@@ -13,6 +13,7 @@ import '../../data/admin_models.dart';
 import '../../data/admin_repository.dart';
 import '../../data/assignment_models.dart' show niceDateTime;
 import '../../data/models.dart';
+import '../../data/new_student_models.dart';
 import '../auth/auth_controller.dart';
 
 // ---------- providers (cached lists; screens call ref.invalidate after a change) ----------
@@ -40,6 +41,10 @@ final enrollmentsProvider = FutureProvider.family<List<EnrolledStudent>, int>(
 );
 final personProvider = FutureProvider.family<Person, ({Role role, int id})>(
   (ref, k) => ref.read(adminRepositoryProvider).person(k.role, k.id),
+);
+
+final newStudentsProvider = FutureProvider.autoDispose<NewStudentsPage>(
+  (ref) => ref.read(adminRepositoryProvider).newStudents(),
 );
 
 /// Forget every cached class list (after classes, teachers or students changed).

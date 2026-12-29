@@ -319,7 +319,7 @@ describe('teacher', () => {
 describe('admin', () => {
   const me = person('admin', { full_name: 'College Office' })
   const student: StudentOut = {
-    id: 11, login_id: '115472', student_no: '115472', full_name: 'Asha Rai', email: null, phone: null, program: CLASS.program, section: CLASS.section, batch_year: 2025, date_of_birth: null, guardian_name: null, guardian_phone: null, address: null, is_active: true, study_status: 'studying', must_change_password: true, photo_id: null,
+    id: 11, login_id: '115472', student_no: '115472', full_name: 'Asha Rai', email: null, phone: null, program: CLASS.program, section: CLASS.section, batch_year: 2025, date_of_birth: null, guardian_name: null, guardian_phone: null, address: null, is_active: true, study_status: 'studying', must_change_password: true, no_login: false, coming_back: false, photo_id: null,
   }
   const routes = { ...base(me), 'GET /admin/programs': [{ ...CLASS.program, total_credits: null, is_active: true }], 'GET /admin/students': [student], 'GET /admin/programs/1/sections': [], 'GET /admin/students/11': student }
   it('finds students, and resets a password only after a yes', async () => {
@@ -376,7 +376,7 @@ describe('admin', () => {
     await waitFor(() => expect(sent.find((s) => s.method === 'POST' && s.path === '/admin/students/status')?.body).toMatchObject({ student_ids: [11, 12], status: 'passed_out', reason: null }))
     await waitFor(() => expect(screen.queryByText('2 selected')).toBeNull())
   })
-  it('brings a dropped out student back into a section, and shows every change of the status', async () => {
+  it('brings a dropped out student back to New students, and shows every change of the status', async () => {
     const left = { ...student, study_status: 'dropped_out' as const }
     const change = { status: 'dropped_out', on_date: '2026-12-01', reason: 'Moved to Pokhara', session: 'Nov-Dec 2026', made_by: 'College Office', made_at: '2026-12-02T05:00:00' }
     const sent = serve({ ...page, 'GET /admin/students/11': left, 'GET /students/11': { ...detail, student: { ...profile, ...left, status_on: '2026-12-01', private: { ...profile.private, statuses: [change] } } }, 'GET /admin/programs/1/sections': [{ id: 3, program_id: 1, name: 'M', batch_year: null, is_active: true }], 'POST /admin/students/11/bring-back': student })
@@ -387,10 +387,10 @@ describe('admin', () => {
     for (const name of ['More', 'Mark as dropped out', 'Reset password', 'Turn login off', 'Delete']) expect(screen.queryByRole('button', { name })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Bring back' }))
     const form = within(await find('dialog', 'Bring Asha Rai back'))
-    await userEvent.selectOptions(form.getByLabelText(/^Section/), '3')
+    expect(form.queryByLabelText(/^Section/)).toBeNull() // it is chosen on the page New students
     await userEvent.type(form.getByLabelText(/^Reason/), 'Came back')
     await userEvent.click(form.getByRole('button', { name: 'Bring back' }))
-    await waitFor(() => expect(sent.find((s) => s.path.endsWith('bring-back'))?.body).toEqual({ section_id: 3, reason: 'Came back' }))
+    await waitFor(() => expect(sent.find((s) => s.path.endsWith('bring-back'))?.body).toEqual({ reason: 'Came back' }))
   })
   it('imports only after the check, and lists every wrong row', async () => {
     let good = false

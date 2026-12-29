@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, StringConstraints
 
 ChangeKind = Literal["access", "people", "programs", "sessions", "classes", "enrollments", "grades", "settings",
-                     "attendance", "marks", "work", "resources", "requests", "calls"]
+                     "attendance", "marks", "work", "resources", "requests", "calls", "applicants"]
 
 
 class ChangeLink(BaseModel):

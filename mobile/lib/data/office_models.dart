@@ -127,6 +127,7 @@ const changeKinds = {
   'enrollments': 'Students in classes',
   'requests': 'Requests of students',
   'calls': 'Calls of Reception',
+  'applicants': 'Inquiries and applications',
   'grades': 'Mark parts and letters',
   'settings': 'Settings',
 };

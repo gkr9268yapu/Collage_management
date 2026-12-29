@@ -10,19 +10,19 @@ export const FILE_KINDS = '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.jpg,.jpeg
 export const MAX_BYTES = 10 * 1024 * 1024
 export const canShow = (type: string) => type === 'application/pdf' || type === 'text/plain' || ['image/jpeg', 'image/png'].includes(type)
 
-/** PDFs, photos and text open here; other files (Word, Excel...) are downloaded. */
-export function useFileViewer() {
+/** PDFs, photos and text open here; other files (Word, Excel...) are downloaded. `at`: where the file is, for files with rules of their own. */
+export function useFileViewer(at = (f: FileOut) => `/files/${f.id}`) {
   const [open, setOpen] = useState<FileOut | null>(null)
   const toast = useToast()
   const show = (f: FileOut) =>
     canShow(f.mime_type)
       ? setOpen(f)
-      : void blob(`/files/${f.id}`).then((r) => saveBlob(r.blob, f.name)).catch((e: ApiError) => toast(e.message, 'bad'))
-  return { show, viewer: open && <Viewer file={open} onClose={() => setOpen(null)} /> }
+      : void blob(at(f)).then((r) => saveBlob(r.blob, f.name)).catch((e: ApiError) => toast(e.message, 'bad'))
+  return { show, viewer: open && <Viewer file={open} path={at(open)} onClose={() => setOpen(null)} /> }
 }
 
-function Viewer({ file, onClose }: { file: FileOut; onClose: () => void }) {
-  const { url, data, error } = useBlobUrl(`/files/${file.id}`)
+function Viewer({ file, path, onClose }: { file: FileOut; path: string; onClose: () => void }) {
+  const { url, data, error } = useBlobUrl(path)
   const [text, setText] = useState<string | null>(null)
   useEffect(() => {
     if (data && file.mime_type === 'text/plain') void data.text().then(setText)

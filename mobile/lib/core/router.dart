@@ -41,6 +41,7 @@ import '../features/profile/edit_profile_screen.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/search/my_teachers_screen.dart';
 import '../features/search/search_screen.dart';
+import '../features/admin/new_students_screen.dart';
 import '../features/office/access_screens.dart';
 import '../features/office/changes_screens.dart';
 import '../features/office/reports_screen.dart';
@@ -97,6 +98,7 @@ String? redirectFor(AuthState auth, String location) {
       if (location.startsWith('/office/changes') && !user.seesChanges) return '/';
       if (location.startsWith('/office/reports') && !user.seesReports) return '/';
       if (location.startsWith('/office/requests') && !user.isAdmin) return '/';
+      if (location.startsWith('/office/new-students') && !user.isAdmin) return '/';
       if (location.startsWith('/office/approvals') && !user.answersRequests) return '/';
       if (location.startsWith('/requests') && user.role != Role.student) return '/';
       if (user.role == Role.staff && location != '/' && !_officePages.any(location.startsWith)) return '/';
@@ -131,6 +133,7 @@ const tileRoutes = {
   'changes': '/office/changes',
   'reports': '/office/reports',
   'requests': '/office/requests',
+  'new_students': '/office/new-students',
   'approvals': '/office/approvals',
   'attendances': '/attendance',
   'assignments': '/assignments',
@@ -402,6 +405,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/office/requests/:id',
         builder: (_, s) => AdminRequestScreen(id: _id(s)),
       ),
+      GoRoute(path: '/office/new-students', builder: (_, _) => const NewStudentsScreen()),
       GoRoute(path: '/office/approvals', builder: (_, _) => const AdminRequestsScreen(approvals: true)),
       GoRoute(
         path: '/office/approvals/:id',
