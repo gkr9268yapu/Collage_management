@@ -171,6 +171,18 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Reports, tab Admission (website and app): the numbers are the same as in Results; Download Excel has no names
 - [ ] App, admin: New students: tick, choose the section, put back
 
+## Timetable, class control, substitute (website and app)
+- [ ] Admin, College settings: write the class hours. Change one: the classes that use it follow
+- [ ] Admin, Timetable: give a class an hour and a room; give Friday another room; two classes in one room show a warning
+- [ ] Teacher and student: Timetable shows the own week, and Home shows the time and room of today
+- [ ] Class control: move one class to Saturday. The student gets one notification and one message, sees the class on both days, and the total of class days stays the same
+- [ ] The teacher takes the attendance of the moved class on Saturday; it counts
+- [ ] Cancel a class without a new day: the warning says one class less; the total goes down by one, full attendance is still 68 marks
+- [ ] A whole day for everybody ("All classes"), with "Choose the day later": the classes wait in the record until a day is chosen
+- [ ] Another teacher takes a class of today: they can take the attendance today, and open nothing else of the class
+- [ ] Take back: the class is as before, and everybody is told
+- [ ] The founder sees Timetable and Class control and has no buttons there
+
 ## Files inside the app
 - [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.

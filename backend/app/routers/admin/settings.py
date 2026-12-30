@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.schemas.applicants import DocumentKindOut, DocumentKindsIn
 from app.schemas.settings import SettingOut
-from app.services import applicants
+from app.schemas.timetable import ClassHourOut, ClassHoursIn
+from app.services import applicants, class_times
 from app.services import settings as svc
 
 router = APIRouter(tags=["admin: settings"])
@@ -32,6 +33,19 @@ def update_settings(
 ):
     """Send only the settings you want to change. Nothing is saved if any value is invalid."""
     return _out(svc.update_settings(db, changes))
+
+
+# ---------- the class hours of the college (Stage 15) ----------
+@router.get("/class-hours", response_model=list[ClassHourOut])
+def get_class_hours(db: Session = Depends(get_db)):
+    return class_times.hours_out(db)
+
+
+@router.put("/class-hours", response_model=list[ClassHourOut])
+def set_class_hours(body: ClassHoursIn, db: Session = Depends(get_db)):
+    """The whole list. Classes that use an hour follow when its time changes, and keep it when it is taken off."""
+    class_times.save_hours(db, body.hours)
+    return class_times.hours_out(db)
 
 
 # ---------- the papers an application needs (Stage 14) ----------

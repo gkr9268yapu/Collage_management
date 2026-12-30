@@ -74,6 +74,7 @@ PAGES = {
     "approvals": (("approval",), "request_id"),
     "student": (("break_ends",), "student_id"),
     "logins": (("new_login",), ""),
+    "timetable": (("class_change",), ""),
 }
 
 

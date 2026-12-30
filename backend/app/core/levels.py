@@ -103,6 +103,23 @@ def may_see_new_students(user: User) -> bool:
     return is_admin(user) or is_founder(user)
 
 
+def may_see_timetable(user: User) -> bool:
+    """The page Timetable: the admin, the founder, and a head of program with the tick to see (only that program).
+    A teacher and a student see their own week on their own page."""
+    head = head_of(user)
+    return is_admin(user) or is_founder(user) or (head is not None and head.may_see)
+
+
+def timetable_program(user: User) -> int | None:
+    """The one program whose timetable this person sees. None = every program."""
+    return None if is_admin(user) or is_founder(user) else head_of(user).program_id
+
+
+def may_see_class_control(user: User) -> bool:
+    """The page Class control. Only the admin changes something there; the founder looks."""
+    return is_admin(user) or is_founder(user)
+
+
 def may_use_app(user: User) -> bool:
     """The phone app is for students, teachers, admins, and office people whose pages change or approve
     something. Who only looks at things works on the website. (HR joins with its pages, in Stage 16.)"""

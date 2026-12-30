@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/admin_models.dart';
 import '../../data/models.dart';
+import '../timetable/timetable_providers.dart';
 import 'admin_common.dart';
 
 const timetableCsvColumns = 'session,subject_code,section_name,employee_no';
@@ -44,6 +45,7 @@ class _CourseAdminScreenState extends ConsumerState<CourseAdminScreen> with Sing
     final r = await attempt(context, () => repo.importTimetable(data));
     if (r == null || !mounted) return;
     invalidateClasses(ref);
+    forgetTimetable(ref);
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -60,6 +62,8 @@ class _CourseAdminScreenState extends ConsumerState<CourseAdminScreen> with Sing
     '${r.classesCreated} new classes',
     '${r.teachersAssigned} teacher assignments',
     '${r.studentsEnrolled} student enrollments',
+    if (r.timesSet > 0) '${r.timesSet} classes with a new time or room',
+    for (final w in r.warnings) 'Please check: $w',
   ];
 
   void _timetableHelp() => showCsvHelp(
@@ -74,6 +78,8 @@ class _CourseAdminScreenState extends ConsumerState<CourseAdminScreen> with Sing
         '• Sessions must exist first (Sessions tab); one file can cover a whole year.\n'
         '• employee_no can be empty (assign a teacher later).\n'
         '• Optional columns program_code and batch_year, only when names repeat across programs.\n'
+        '• Optional: hour ("Day 1" = the first class of the Day shift in Class hours), or start_time and end_time; room; '
+        'on_days ("Fri") when the time is only for these days.\n'
         '• CSV, Excel (.xlsx, .xls), .ods or rows pasted from Excel; names like "Term" or "Course Code" work too.\n'
         '• You see the counts before anything is saved.\n'
         '• If any row is wrong nothing changes. Uploading the same file again adds nothing twice.',
@@ -1027,6 +1033,14 @@ class OfferingScreen extends ConsumerWidget {
                   subtitle: const Text('Can be changed any time; the marks are worked out when the session ends.'),
                   trailing: const Icon(Icons.edit_outlined),
                   onTap: () => editAttendanceMax(o),
+                ),
+                ListTile(
+                  key: const Key('class_times'),
+                  leading: const Icon(Icons.schedule),
+                  title: const Text('Time and room'),
+                  subtitle: Text(ref.watch(classTimesProvider(o.id)).value?.text ?? ''),
+                  trailing: const Icon(Icons.edit_outlined),
+                  onTap: () => context.push('/admin/classes/${o.id}/times'),
                 ),
                 ListTile(
                   key: const Key('class_resources'),

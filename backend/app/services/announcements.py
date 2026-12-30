@@ -179,6 +179,11 @@ def _new_message(db: Session, user: User, offering: ClassOffering, kind: str, bo
     return m  # (my own messages never count as "new" for me; the app marks the chat read when opened)
 
 
+def notice(db: Session, admin: User, offering: ClassOffering, text: str) -> None:
+    """A formal message of Class control. The caller saves, and each person gets one notification for all classes."""
+    _new_message(db, admin, offering, "text", text)
+
+
 def send(db: Session, user: User, offering: ClassOffering, body: str | None, upload: UploadFile | None) -> Message:
     _require_open(offering)
     text = (body or "").strip() or None

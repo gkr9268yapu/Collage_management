@@ -147,7 +147,7 @@ class MyClassScreen extends ConsumerWidget {
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       Text(
-                        '${d.calendar.heldSoFar} class days held so far · P ${s.present} · LP ${s.late} · A ${s.absent}',
+                        '${d.calendar.heldSoFar} classes held so far · P ${s.present} · LP ${s.late} · A ${s.absent}',
                         key: const Key('my_held'),
                       ),
                       if (s.lateAsAbsent > 0)

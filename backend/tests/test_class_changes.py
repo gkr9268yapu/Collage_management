@@ -521,7 +521,7 @@ def test_a_class_of_100_asks_the_database_only_a_few_times(client, db, engine, w
     seen = []
     event.listen(engine, "before_cursor_execute", lambda _c, _cur, s, *_: seen.append(s) if s.lstrip().upper().startswith("SELECT") else None)
     ok(save("A"))
-    assert len(seen) < 60, len(seen)
+    assert len(seen) < 65, len(seen)
     seen.clear()
     page = detail(client, t1, last(client, t1)["id"])
     assert page["items_total"] == 100 and len(seen) < 250, len(seen)

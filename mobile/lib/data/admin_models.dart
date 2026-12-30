@@ -359,12 +359,16 @@ class TimetableResult {
     required this.classesCreated,
     required this.teachersAssigned,
     required this.studentsEnrolled,
+    this.timesSet = 0,
+    this.warnings = const [],
     this.columns = const {},
   });
   final int rows;
   final int classesCreated;
   final int teachersAssigned;
   final int studentsEnrolled;
+  final int timesSet;
+  final List<String> warnings; // clashes of teachers, rooms and sections
 
   /// our column -> the file's column it was read from (e.g. session -> Term)
   final Map<String, String> columns;
@@ -373,6 +377,8 @@ class TimetableResult {
     classesCreated: j['classes_created'] as int,
     teachersAssigned: j['teachers_assigned'] as int,
     studentsEnrolled: j['students_enrolled'] as int,
+    timesSet: j['times_set'] as int? ?? 0,
+    warnings: ((j['warnings'] as List?) ?? const []).cast<String>(),
     columns: _columns(j),
   );
 }

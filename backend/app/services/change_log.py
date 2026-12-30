@@ -12,7 +12,7 @@ don't use them for a table in TRACKED (tests/test_changes.py checks that).
 """
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from sqlalchemy import event, insert, inspect, select, tuple_
@@ -32,7 +32,11 @@ from app.models import (
     AttendanceSheet,
     ChangeLog,
     ChangeRow,
+    ClassAction,
+    ClassChange,
+    ClassHour,
     ClassOffering,
+    ClassTime,
     ComponentMark,
     DiscussionReply,
     DocumentKind,
@@ -60,14 +64,15 @@ from app.models import (
 
 # parents first: a revert adds rows in this order, and deletes them in the opposite order
 TRACKED = (Program, Subject, Section, AcademicSession, SessionHoliday, User, StudentProfile, StudentStatus, TeacherProfile, UserLevel,
-           ManagementRight, ProgramHead, ClassOffering, TeacherAssignment, Enrollment, GradeComponent, Assignment, AssignmentQuestion, Resource,
+           ManagementRight, ProgramHead, ClassHour, ClassOffering, ClassTime, ClassAction, ClassChange, TeacherAssignment, Enrollment, GradeComponent, Assignment, AssignmentQuestion, Resource,
            AttendanceSheet, AttendanceRecord, ComponentMark, Submission, DiscussionReply,
            StudentRequest, AbsenceCall, DocumentKind, Applicant, ApplicantNote, ApplicantDocument, StudentLogin, GradeScale, Setting)
 BY_NAME = {m.__tablename__: m for m in TRACKED}
 # what the database deletes by itself together with the row (ON DELETE CASCADE)
 WITH_IT = {
     AcademicSession: ((SessionHoliday, "academic_session_id"),),
-    ClassOffering: ((TeacherAssignment, "class_offering_id"), (GradeComponent, "class_offering_id")),
+    ClassOffering: ((TeacherAssignment, "class_offering_id"), (GradeComponent, "class_offering_id"),
+                    (ClassTime, "class_offering_id"), (ClassChange, "class_offering_id")),
     Assignment: ((AssignmentQuestion, "assignment_id"),),
     Applicant: ((ApplicantNote, "applicant_id"),),
     User: ((StudentProfile, "user_id"), (TeacherProfile, "user_id"), (UserLevel, "user_id"),
@@ -81,7 +86,7 @@ NOISE = {"created_at", "updated_at", "given_at", "client_marked_at", "client_uui
 # kept only to bring a deleted row back
 # go together with a mark: saved and put back with it, but alone they are not a change
 QUIET = {"taken_by", "marked_by", "entered_by", "graded_by", "graded_at", "waived_by", "corrected_by", "returned_by", "deleted_by",
-         "answered_by", "answered_at", "checked_by", "checked_at", "called_by", "called_at", "placed_by", "accounts_by", "made_by"}
+         "answered_by", "answered_at", "checked_by", "checked_at", "called_by", "called_at", "placed_by", "accounts_by", "made_by", "ended_by"}
 PUBLISHED = {"grades_published_at", "grades_published_by"}
 _CHUNK = 500
 
@@ -105,7 +110,7 @@ class Row:
 
 # ---------- values <-> JSON ----------
 def plain(value):
-    if isinstance(value, datetime | date):
+    if isinstance(value, datetime | date | time):
         return value.isoformat()
     return str(value) if isinstance(value, Decimal) else value
 
@@ -114,7 +119,7 @@ def typed(model, column: str, value):
     kind = model.__table__.c[column].type.python_type
     if value is None or isinstance(value, bool):
         return value
-    if kind in (datetime, date):
+    if kind in (datetime, date, time):
         return kind.fromisoformat(value)
     return Decimal(value) if kind is Decimal else value
 

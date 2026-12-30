@@ -18,6 +18,11 @@ export const longDay = (s: string) => plain(LONG.format(toDay(s)))
 /** "7 Dec" */
 export const dayMonth = (s: string) => plain(DAY_MONTH.format(toDay(s)))
 export const fullDate = (s: string) => FULL.format(toDay(s))
+/** A time of the timetable: "10:30:00" -> "10:30" */
+export const hm = (t: string | null) => t?.slice(0, 5) ?? ''
+export const hours = (c: { start: string | null; end: string | null }) => (c.start ? `${hm(c.start)} to ${hm(c.end)}` : '')
+/** "204" -> "Room 204", "Lab 2" stays */
+export const roomName = (room: string | null) => (room ? (/^\d/.test(room) ? `Room ${room}` : room) : '')
 export const clock = (d: Date) => TIME.format(d).toLowerCase()
 export const isoDay = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

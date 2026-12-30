@@ -142,6 +142,7 @@ class PushController extends Notifier<void> {
     'submitted' => Icons.assignment_turned_in_rounded,
     'resource' => Icons.folder_rounded,
     'request' || 'my_request' => Icons.mail_rounded,
+    'class_change' => Icons.event_repeat_rounded,
     _ => Icons.description_rounded,
   };
 }

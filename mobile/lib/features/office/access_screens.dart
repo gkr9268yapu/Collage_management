@@ -661,7 +661,7 @@ class _OnePersonState extends ConsumerState<_OnePerson> {
                   t.value,
                   _ticks.contains(t.key),
                   !_locked && founder ? (v) => _setTick(t.key, v) : null,
-                  about: t.key == 'move' ? 'Saved now, works when the timetable is built' : null,
+                  about: t.key == 'move' ? 'Only saved. Classes are moved by the admin' : null,
                 ),
             ],
             const _Heading('Where this person works'),

@@ -159,14 +159,14 @@ void main() {
     test('week table: every week of the session, Mon-Fri, from the week it starts', () {
       // session starts on a Wednesday; today is the Tuesday of week 2
       final weeks = schoolWeeks(DateTime(2027, 1, 6), DateTime(2027, 2, 26), DateTime(2027, 1, 12), [
-        (DateTime(2027, 1, 6), Mark.p),
-        (DateTime(2027, 1, 11), Mark.a),
+        DayMark(DateTime(2027, 1, 6), Mark.p),
+        DayMark(DateTime(2027, 1, 11), Mark.a),
       ]);
       expect(weeks.map((w) => w.number), [1, 2, 3, 4, 5, 6, 7, 8]); // all weeks, not only up to today
       expect(weeks[0].days.map((d) => d.date.day), [4, 5, 6, 7, 8]); // Mon 4 .. Fri 8
       expect(weeks[0].days.map((d) => d.inSession), [false, false, true, true, true]);
-      expect(weeks[0].days[2].mark, Mark.p);
-      expect(weeks[1].days[0].mark, Mark.a);
+      expect(weeks[0].days[2].marks.single.mark, Mark.p);
+      expect(weeks[1].days[0].marks.single.mark, Mark.a);
       expect(weeks[1].days.map((d) => d.future), [false, false, true, true, true]);
       expect(weeks.last.days.map((d) => d.date.day), [22, 23, 24, 25, 26]); // Mon 22 .. Fri 26 Feb
     });
@@ -181,7 +181,7 @@ void main() {
         'session_end': '2027-02-26',
         'today': '2027-01-20',
       });
-      expect(d.leaveDays, {'2027-01-11'});
+      expect(d.days.map((x) => x.code), ['A*', 'A']);
       expect(d.days, hasLength(2));
     });
 
@@ -200,8 +200,35 @@ void main() {
       expect(weekColumns([1, 2, 3, 4, 5]), [1, 2, 3, 4, 5]);
       expect(weeks.length, 2);
       expect(weeks[0].days.map((d) => d.date.day), [3, 4, 5, 6, 7]); // Sun 3 .. Thu 7
-      expect(weeks[0].days.map((d) => d.counts), [false, false, true, true, false]); // before joining, holiday
+      expect(weeks[0].days.map((d) => d.classes), [0, 0, 1, 1, 0]); // before joining, holiday
       expect(weeks[0].days[4].holiday, 'Maghe Sankranti');
+    });
+
+    test('week table: a moved class counts on its new day, a cancelled one does not', () {
+      // Fri 8 Jan moved to Sat 9 Jan; Thu 7 Jan moved to Mon 11 Jan, which has its own class; Tue 12 Jan cancelled
+      final d = DayByDay.fromJson({
+        'days': [
+          {'date': '2027-01-09', 'for_day': '2027-01-08', 'status': 'P', 'on_leave': false},
+          {'date': '2027-01-11', 'for_day': '2027-01-07', 'status': 'LP', 'on_leave': false},
+          {'date': '2027-01-11', 'for_day': '2027-01-11', 'status': 'A', 'on_leave': false},
+        ],
+        'changes': [
+          {'day': '2027-01-07', 'state': 'moved', 'to_day': '2027-01-11'},
+          {'day': '2027-01-08', 'state': 'moved', 'to_day': '2027-01-09'},
+          {'day': '2027-01-12', 'state': 'cancelled', 'to_day': null},
+          {'day': '2027-01-13', 'state': 'moved', 'to_day': '2027-01-13'}, // only another time
+        ],
+        'session_start': '2027-01-04',
+        'session_end': '2027-01-15',
+        'today': '2027-01-14',
+      });
+      expect(d.columns, [1, 2, 3, 4, 5, 6]); // Saturday, only because a class came there
+      expect(d.weeks[0].days.map((x) => x.classes), [1, 1, 1, 0, 0, 1]);
+      expect(d.weeks[1].days.map((x) => x.classes), [2, 0, 1, 1, 1, 0]);
+      expect(d.weeks[1].days[0].marks.map((m) => m.mark), [Mark.lp, Mark.a]);
+      expect(d.weeks[1].days[1].gone!.text, 'cancelled');
+      expect(d.weeks[1].days[5].inSession, isFalse); // the next Saturday is free
+      expect(d.heldSoFar, 8);
     });
 
     test('the session counts the same class days as the server', () {
@@ -479,7 +506,7 @@ void main() {
       expect(byKey('my_late_note'), findsOneWidget);
       expect(tester.widget<Text>(byKey('my_out_of')).data, 'Present 3 of 40 class days');
       // held so far: Mon 4 - Wed 20 Jan = 13 weekdays - the holiday on 15 Jan = 12
-      expect(tester.widget<Text>(byKey('my_held')).data, '12 class days held so far · P 1 · LP 3 · A 0');
+      expect(tester.widget<Text>(byKey('my_held')).data, '12 classes held so far · P 1 · LP 3 · A 0');
       // all 8 weeks of the session (4 Jan - 26 Feb), not only up to today
       expect(byKey('week_1'), findsOneWidget);
       await tester.scrollUntilVisible(byKey('week_8'), 200, scrollable: find.byType(Scrollable).first);

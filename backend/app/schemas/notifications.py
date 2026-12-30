@@ -28,7 +28,7 @@ class UnreadOut(OutModel):
 
 
 class OpenedIn(InModel):
-    page: Literal["work", "grades", "resources", "requests", "approvals", "student", "logins"]
+    page: Literal["work", "grades", "resources", "requests", "approvals", "student", "logins", "timetable"]
     ids: list[int] | None = Field(None, max_length=200)  # which work / class / request / student; empty = the page shows all
 
 

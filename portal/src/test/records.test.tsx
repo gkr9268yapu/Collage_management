@@ -16,7 +16,7 @@ const DETAIL = {
     private: { guardian_name: 'Ram Rai', guardian_phone: null, details: [], statuses: [{ status: 'dropped_out', on_date: '2026-10-01', reason: 'Moved away', made_by: 'Anita', made_at: '2026-10-01T10:00:00', session: 'Sep-Oct 2026' }], breaks: null },
   },
   sessions: [SESSION], academic_session_id: 5,
-  classes: [{ offering: CLASS, enrolled: true, attendance: { score: SCORE, days: [], session_start: SESSION.start_date, session_end: SESSION.end_date, joined_on: SESSION.start_date, today: '2026-12-29', class_weekdays: [1, 2, 3, 4, 5], holidays: [] },
+  classes: [{ offering: CLASS, enrolled: true, attendance: { score: SCORE, days: [], session_start: SESSION.start_date, session_end: SESSION.end_date, joined_on: SESSION.start_date, today: '2026-12-29', class_weekdays: [1, 2, 3, 4, 5], holidays: [], changes: [] },
     work: [{ assignment_id: 70, title: 'ER diagram', kind: 'assignment', week_no: 1, due_at: '2026-12-01T10:00:00', max_marks: 5, result: RESULT }], parts: [], so_far: { total: 0, max_total: 0 }, grade: null }],
 } as unknown as StudentDetail
 const HISTORY = { sessions: [], gpa: 3.5, credits: 12, credits_missing: false, program: { ...BIT, total_credits: 120, started: '2026-09-01' } } as unknown as HistoryOut

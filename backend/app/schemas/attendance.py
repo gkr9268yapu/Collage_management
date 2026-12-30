@@ -1,5 +1,5 @@
 """Request/response shapes for attendance."""
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Literal
 
 from pydantic import Field
@@ -28,9 +28,27 @@ class DayCounts(OutModel):
     A: int = 0
 
 
+class DayClass(OutModel):
+    """One class of this subject on this day. Two of them when a class was moved to a day that has one already."""
+
+    for_day: date
+    start: time | None
+    end: time | None
+    room: str | None
+    saved: bool
+
+
 class DayOut(OutModel):
     offering_id: int
-    date: date
+    subject: str  # a substitute sees nothing else of the class
+    section: str  # "BIT-N"
+    date: date  # when the class takes place
+    for_day: date  # the class day of the timetable: another date when the class was moved
+    start: time | None = None  # None = no time in the timetable yet
+    end: time | None = None
+    room: str | None = None
+    substitute: str | None = None  # who takes this class instead of its teacher
+    classes: list[DayClass] = []  # every class of this day
     today: date
     session_start: date  # the date picker allows session_start .. min(session_end, today)
     session_end: date
@@ -50,12 +68,15 @@ class MarkIn(InModel):
 
 class DayIn(InModel):
     date: date
+    for_day: date | None = None  # only needed for a moved class; None = the class of this day
     records: list[MarkIn] = Field(min_length=1, max_length=1000)
 
 
 # ---------- history ("See all") ----------
 class HistoryDay(OutModel):
     date: date
+    for_day: date
+    counted: bool = True  # False = the class was cancelled or moved after its attendance was taken
     taken_by: str
     counts: DayCounts
 
@@ -108,6 +129,7 @@ class MyClassAttendance(OutModel):
 
 class MyDay(OutModel):
     date: date
+    for_day: date
     status: Status
     on_leave: bool = False  # absent with an approved leave (9.3)
 
@@ -115,6 +137,14 @@ class MyDay(OutModel):
 class HolidayDay(OutModel):
     date: date
     name: str
+
+
+class DayChange(OutModel):
+    """A class that does not take place on its class day."""
+
+    day: date
+    state: Literal["moved", "waits", "cancelled"]
+    to_day: date | None  # moved: when it takes place
 
 
 class DayByDay(OutModel):
@@ -126,6 +156,7 @@ class DayByDay(OutModel):
     days: list[MyDay]
     class_weekdays: list[int]  # ISO 1 = Monday ... 7 = Sunday
     holidays: list[HolidayDay]
+    changes: list[DayChange] = []
     joined_on: date  # class days before this don't count for this student
 
 

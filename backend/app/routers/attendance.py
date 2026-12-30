@@ -8,13 +8,13 @@ returns 403 for a class that is not yours. The date rules are in app.services.at
 """
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.access import CORRECT, SEE, get_offering_for_user, in_academic_session, visible_offerings_stmt
 from app.core.database import get_db
 from app.core.deps import require_role
-from app.models import User
+from app.models import ClassOffering, User
 from app.schemas.academics import offering_out
 from app.schemas.attendance import (
     DayIn,
@@ -33,25 +33,40 @@ staff = require_role("admin", "teacher")
 student_only = require_role("student")
 
 
+def _open(db: Session, user: User, offering_id: int, what: str, day: date, for_day: date | None) -> tuple[ClassOffering, date]:
+    """The class for its teacher and the office, or for the substitute on that one day."""
+    offering = db.get(ClassOffering, offering_id)
+    if offering is not None:
+        for_day = for_day or svc.class_on(db, offering, day)
+    try:
+        return get_offering_for_user(db, user, offering_id, what), for_day
+    except HTTPException:
+        if offering is not None and svc.substitute_class(db, user, offering, day, for_day):
+            return offering, for_day
+        raise
+
+
 @router.get("/offerings/{offering_id}/attendance/day", response_model=DayOut)
 def get_day(
     offering_id: int,
     day: date | None = Query(None, alias="date", description="Default: today"),
+    for_day: date | None = Query(None, description="For a moved class: its class day in the timetable"),
     user: User = Depends(staff),
     db: Session = Depends(get_db),
 ):
     """The class list for one day with each student's P / LP / A (null = not marked yet),
     and whether you may still change it (`can_edit`, `reason`)."""
-    offering = get_offering_for_user(db, user, offering_id, SEE)
-    return svc.get_day(db, user, offering, day or svc.today())
+    day = day or svc.today()
+    offering, for_day = _open(db, user, offering_id, SEE, day, for_day)
+    return svc.get_day(db, user, offering, day, for_day)
 
 
 @router.put("/offerings/{offering_id}/attendance/day", response_model=DayOut)
 def save_day(offering_id: int, body: DayIn, user: User = Depends(staff), db: Session = Depends(get_db)):
     """Save marks for one day. Teachers: today or the last `past_edit_days` days of a
     current session. Admin: any day of the session. Never a future date."""
-    offering = get_offering_for_user(db, user, offering_id, CORRECT)
-    return svc.save_day(db, user, offering, body.date, body.records)
+    offering, for_day = _open(db, user, offering_id, CORRECT, body.date, body.for_day)
+    return svc.save_day(db, user, offering, body.date, for_day, body.records)
 
 
 @router.get("/offerings/{offering_id}/attendance", response_model=list[HistoryDay])
@@ -108,4 +123,4 @@ def my_class_attendance(offering_id: int, user: User = Depends(student_only), db
     days = svc.my_days(db, user, offering)
     score, joined = svc.my_score(db, user, offering, days)
     return MyClassDetail(offering=offering_out(offering), score=score, rule=svc.rule_out(load_rule(db, offering)),
-                         **svc.day_by_day(offering, days, joined))
+                         **svc.day_by_day(db, offering, days, joined))

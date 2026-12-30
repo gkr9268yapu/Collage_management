@@ -17,10 +17,11 @@ function linkOf(d: Record<string, string>): string {
   if (d.type === 'approval') return `/approvals?open=${d.request_id}`
   if (d.type === 'break_ends') return `/students/${d.student_id}`
   if (d.type === 'my_request') return '/requests'
+  if (d.type === 'class_change') return `/timetable?day=${d.day}`
   if (d.type === 'new_login') return '/logins'
   return d.assignment_id ? `/work/${d.assignment_id}` : '/'
 }
-const ICON: Record<string, IconName> = { messages: 'chat', work: 'doc', grades: 'chart', submitted: 'up', requests: 'mail' }
+const ICON: Record<string, IconName> = { messages: 'chat', work: 'doc', grades: 'chart', submitted: 'up', requests: 'mail', classes: 'week' }
 
 export function NotificationRows({ items, onOpen }: { items: NotificationOut[]; onOpen?: () => void }) {
   if (!items.length) return <Empty>No notifications. New messages, work and marks will show here.</Empty>

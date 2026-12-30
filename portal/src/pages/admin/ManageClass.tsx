@@ -10,6 +10,7 @@ import { Button, Dialog, Empty, IconButton, Load, Person, SearchBox, useSettled 
 import { MarksOfClass } from '../staff/ClassParts'
 import { Joined, SoFar } from '../staff/Classes'
 import { ImportDialog } from './common'
+import { TimesOfClass } from './ClassTimes'
 import { usePeople, type Kind } from './People'
 
 /** Admin: the teachers and students of one class. */
@@ -66,6 +67,7 @@ export function ManageClass({ o }: { o: OfferingOut }) {
       </section>
       <aside>
         <ClassTeachers o={o} base={base} />
+        <TimesOfClass o={o} />
         <MarksOfClass o={o} canEdit />
         <h2>Attendance marks</h2>
         <p>Full attendance gives {num(o.attendance_max_marks ?? Number(usual))} marks{o.attendance_max_marks === null ? ', like every class' : ' in this class'}.</p>

@@ -242,7 +242,7 @@ function OnePerson({ a, p, onDirty, onAccount, onBack }: PersonProps) {
                 </fieldset>
                 <fieldset>
                   <legend>May do there</legend>
-                  {TICKS.map(([key, label]) => <Check key={key} checked={ticks.has(key)} disabled={locked || !founder} onChange={(e) => setTick(key, e.target.checked)} label={<>{label}{key === 'move' && <small>Saved now, works when the timetable is built</small>}</>} />)}
+                  {TICKS.map(([key, label]) => <Check key={key} checked={ticks.has(key)} disabled={locked || !founder} onChange={(e) => setTick(key, e.target.checked)} label={<>{label}{key === 'move' && <small>Only saved. Classes are moved by the admin</small>}</>} />)}
                 </fieldset>
               </>
             )}

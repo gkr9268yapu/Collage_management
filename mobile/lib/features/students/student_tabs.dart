@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/admin_models.dart' show ymd;
 import '../../data/assignment_models.dart';
 import '../../data/attendance_models.dart';
 import '../../data/grade_models.dart' show num2;
@@ -269,7 +268,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
       children: [
         Row(
           children: [
-            for (final (_, m) in last)
+            for (final DayMark(mark: m) in last)
               Expanded(
                 child: Container(
                   margin: const EdgeInsets.only(right: 4),
@@ -302,8 +301,8 @@ class _AttendanceTabState extends State<AttendanceTab> {
   Widget _more(BuildContext context, StudentClass c) {
     final s = c.score;
     String dates(Mark m) => [
-      for (final (d, mark) in c.calendar.days)
-        if (mark == m) '${shortDay(d)}${c.calendar.leaveDays.contains(ymd(d)) ? ' (approved leave)' : ''}',
+      for (final d in c.calendar.days)
+        if (d.mark == m) '${shortDay(d.date)}${d.onLeave ? ' (approved leave)' : ''}',
     ].join(', ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

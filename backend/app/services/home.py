@@ -2,21 +2,22 @@
 
 - Student: published work of my current classes that I haven't handed in, still open (before the
   due date, or late but before the end date), soonest first.
-- Teacher: my classes that meet today (current session, a class weekday, not a holiday) and whether
-  today's attendance is taken.
+- Teacher: my classes that take place today (also moved ones, and those I take for another teacher), when and where,
+  and whether the attendance is taken.
 - Admin: the same for every class (how many taken, and the ones not taken yet), plus work due in the
   next 7 days across all classes.
 Every list starts from access.my_offerings_stmt, so nobody sees a class that isn't theirs.
 """
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.access import my_offerings_stmt
-from app.models import AcademicSession, Assignment, AttendanceSheet, ClassOffering, Submission, User
+from app.models import AcademicSession, Assignment, AttendanceSheet, ClassChange, ClassOffering, Submission, User
 from app.schemas.home import HomeOut, TodayClassOut, UpcomingWorkOut
-from app.services.calendar import not_a_class_day
+from app.services import schedule
+from app.services.schedule import Schedule
 
 ADMIN_WORK_DAYS = 7
 
@@ -71,24 +72,31 @@ def _due_this_week(db: Session, user: User, now: datetime) -> list[UpcomingWorkO
     return [_work_out(a, o, now) for a, o in rows]
 
 
-def meets_on(session: AcademicSession, day: date) -> bool:
-    return session.start_date <= day <= session.end_date and not_a_class_day(session, day) is None
+def taken_for_others(db: Session, user: User) -> list[ClassOffering]:
+    """The classes of the running session that this teacher takes for somebody else on some day."""
+    return list(db.scalars(select(ClassOffering).join(AcademicSession, AcademicSession.id == ClassOffering.academic_session_id).where(
+        AcademicSession.status == "current", ClassOffering.id.in_(select(ClassChange.class_offering_id).where(
+            ClassChange.teacher_id == user.id, schedule.is_open())))).unique())
 
 
 def classes_today(db: Session, user: User, day: date) -> list[TodayClassOut]:
-    offerings = [o for o in db.scalars(_current_offerings(user)).unique() if meets_on(o.academic_session, day)]
-    if not offerings:
+    mine = {o.id: o for o in db.scalars(_current_offerings(user)).unique()}
+    others = {o.id: o for o in taken_for_others(db, user) if o.id not in mine} if user.role == "teacher" else {}
+    held = [m for m in Schedule(db, [*mine.values(), *others.values()]).held(day, day)
+            if m.offering.id in mine or user.id in m.teacher_ids]
+    if not held:
         return []
-    taken = set(db.scalars(select(AttendanceSheet.class_offering_id).where(
-        AttendanceSheet.sheet_date == day,
-        AttendanceSheet.class_offering_id.in_([o.id for o in offerings]),
-    )))
-    found = [
+    taken = {tuple(r) for r in db.execute(select(AttendanceSheet.class_offering_id, AttendanceSheet.for_day).where(
+        AttendanceSheet.sheet_date == day, AttendanceSheet.class_offering_id.in_([m.offering.id for m in held])))}
+    held.sort(key=lambda m: (m.key in taken, m.start is None, m.start or time(0), m.offering.subject.code, m.offering.section.name))
+    return [
         TodayClassOut(offering_id=o.id, subject_code=o.subject.code, subject_name=o.subject.name,
-                      section_name=o.section.name if o.section else None, taken=o.id in taken)
-        for o in offerings
+                      section_name=o.section.name if o.section else None, taken=m.key in taken, for_day=m.for_day,
+                      start=m.start, end=m.end, room=m.room, moved=m.state == "moved",
+                      teacher=m.substitute.teacher.full_name if m.substitute else None,
+                      substitute=m.substitute is not None and o.id not in mine)
+        for m in held for o in (m.offering,)
     ]
-    return sorted(found, key=lambda c: (c.taken, c.subject_code, c.section_name or ""))
 
 
 def home(db: Session, user: User, now: datetime, day: date) -> HomeOut:

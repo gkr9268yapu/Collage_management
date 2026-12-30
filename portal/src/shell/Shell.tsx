@@ -17,6 +17,7 @@ import { CHAT, menuItem, type Item } from './menu'
 
 const STUDENT: Item[] = [
   { to: '/', icon: 'home', label: 'Home', on: /^\/$|^\/classes\/\d+$/ },
+  { to: '/timetable', icon: 'week', label: 'Timetable' },
   { to: '/attendance', icon: 'check', label: 'Attendance', on: /\/attendance/ },
   { to: '/work', icon: 'doc', label: 'Work', on: /^\/work/ },
   { to: '/grades', icon: 'chart', label: 'Grades', on: /\/grades/ },
@@ -36,7 +37,7 @@ export function Logo({ height = 34, light, paper }: { height?: number; light?: b
 /** Which page this is for the bell; the other way round of linkOf in Notifications.tsx. A chat tells it by itself. */
 function openedPage(path: string): [Parameters<typeof useOpened>[0], number?] {
   if (path === '/requests' || path === '/approvals') return [path === '/requests' ? 'requests' : 'approvals']
-  if (path === '/logins') return ['logins']
+  if (path === '/logins' || path === '/timetable') return [path === '/logins' ? 'logins' : 'timetable']
   const [, work, student, offering, part] = /^\/(?:work\/(\d+)|students\/(\d+)|classes\/(\d+)\/(grades|resources))$/.exec(path) ?? []
   if (work) return ['work', Number(work)]
   if (student) return ['student', Number(student)]

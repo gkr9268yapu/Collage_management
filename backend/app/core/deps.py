@@ -24,11 +24,13 @@ from app.core.levels import (
     may_decide_section,
     may_manage_access,
     may_see_applications,
+    may_see_class_control,
     may_see_inquiries,
     may_see_logins,
     may_see_new_students,
     may_see_records,
     may_see_reports,
+    may_see_timetable,
 )
 from app.core.security import decode_access_token
 from app.core.student_fields import ON_BREAK, PASSED_OUT
@@ -192,6 +194,20 @@ def require_logins(user: User = Depends(get_current_user)) -> User:
 def require_new_students(user: User = Depends(get_current_user)) -> User:
     """To look at the page New students: the admin and the founder. Only the admin chooses a section (require_admin)."""
     if not may_see_new_students(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def require_timetable(user: User = Depends(get_current_user)) -> User:
+    """To look at the timetable of the college: the admin, the founder, and a head of program (the own program)."""
+    if not may_see_timetable(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def require_class_control(user: User = Depends(get_current_user)) -> User:
+    """To look at the page Class control: the admin and the founder. Only the admin decides there (require_admin)."""
+    if not may_see_class_control(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
     return user
 

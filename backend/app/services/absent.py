@@ -32,7 +32,7 @@ from app.models import (
     User,
 )
 from app.schemas.absent import AbsentDay, AbsentStudent, CallIn, CallOut, MissedClass, PhoneOut
-from app.services import attendance, home, leave
+from app.services import attendance, leave, schedule
 from app.services.change_log import typed
 
 LEFT = ("moved", "dropped")  # not in this class any more; after a section change the new class has the same days
@@ -48,7 +48,7 @@ def _missed(db: Session, day: date, student_id: int | None = None) -> dict[int, 
             .join(AttendanceSheet, AttendanceSheet.id == AttendanceRecord.sheet_id)
             .join(ClassOffering, ClassOffering.id == AttendanceSheet.class_offering_id)
             .outerjoin(Enrollment, (Enrollment.class_offering_id == ClassOffering.id) & (Enrollment.student_id == AttendanceRecord.student_id))
-            .where(AttendanceSheet.sheet_date == day, AttendanceRecord.status == "A",
+            .where(AttendanceSheet.sheet_date == day, AttendanceRecord.status == "A", schedule.counts(),
                    Enrollment.status.is_not(None), Enrollment.status.not_in(LEFT)))
     if student_id is not None:
         stmt = stmt.where(AttendanceRecord.student_id == student_id)
@@ -142,12 +142,12 @@ def on_day(db: Session, actor: User, day: date | None) -> AbsentDay:
 
 
 def _classes(db: Session, day: date) -> tuple[int, int]:
-    """How many classes have taken the attendance of this day, and how many meet on it (or took it on a free day)."""
-    meet = {o.id for o in db.scalars(select(ClassOffering).join(AcademicSession, AcademicSession.id == ClassOffering.academic_session_id).where(
+    """How many classes have taken the attendance of this day, and how many take place on it."""
+    offerings = db.scalars(select(ClassOffering).join(AcademicSession, AcademicSession.id == ClassOffering.academic_session_id).where(
         AcademicSession.status != "planned", AcademicSession.start_date <= day, AcademicSession.end_date >= day)).unique()
-        if home.meets_on(o.academic_session, day)}
-    taken = set(db.scalars(select(AttendanceSheet.class_offering_id).where(
-        AttendanceSheet.sheet_date == day)))
+    meet = {m.key for m in schedule.Schedule(db, offerings).held(day, day)}
+    taken = {tuple(r) for r in db.execute(select(AttendanceSheet.class_offering_id, AttendanceSheet.for_day).where(
+        AttendanceSheet.sheet_date == day, schedule.counts()))}
     return len(taken), len(meet | taken)
 
 

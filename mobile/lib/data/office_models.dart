@@ -124,6 +124,7 @@ const changeKinds = {
   'programs': 'Programs, subjects, sections',
   'sessions': 'Sessions and holidays',
   'classes': 'Classes and teachers',
+  'timetable': 'Timetable and class control',
   'enrollments': 'Students in classes',
   'requests': 'Requests of students',
   'calls': 'Calls of Reception',

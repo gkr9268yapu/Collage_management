@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { api } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
-import { num } from '../../lib/format'
-import type { DocumentKindOut, ScaleOut, SettingOut } from '../../lib/types'
+import { hm, many, num } from '../../lib/format'
+import type { ClassHourOut, DocumentKindOut, ScaleOut, SettingOut } from '../../lib/types'
 import { useUnsaved } from '../../lib/unsaved'
 import { Button, IconButton, Input, Load, PageHead } from '../../ui/kit'
 
@@ -36,6 +36,7 @@ const RULES: [string, Rule[]][] = [
 export default function CollegeRules({ tabs }: { tabs: ReactNode }) {
   const q = useGet<SettingOut[]>('/admin/settings')
   const scale = useGet<ScaleOut[]>('/grade-scale')
+  const hours = useGet<ClassHourOut[]>('/admin/class-hours')
   const papers = useGet<DocumentKindOut[]>('/admin/document-kinds')
   return (
     <>
@@ -44,9 +45,48 @@ export default function CollegeRules({ tabs }: { tabs: ReactNode }) {
       <div className="split">
         <Load q={q}>{(s) => <Rules key={JSON.stringify(s)} saved={Object.fromEntries(s.map((x) => [x.key, x.value]))} />}</Load>
         <aside className="wide-aside"><h2>Letter grades</h2><Load q={scale}>{(rows) => <Scale key={JSON.stringify(rows)} saved={rows} />}</Load>
+          <h2 className="papers-title">Class hours</h2><Load q={hours} lines={3}>{(rows) => <Hours key={JSON.stringify(rows)} saved={rows} />}</Load>
           <h2 className="papers-title">Documents for admission</h2><Load q={papers} lines={2}>{(rows) => <Papers key={JSON.stringify(rows)} saved={rows} />}</Load></aside>
       </div>
     </>
+  )
+}
+
+/** The hours that classes can take: the 1st, 2nd ... class of each shift. */
+function Hours({ saved }: { saved: ClassHourOut[] }) {
+  const start = saved.map((h) => ({ id: h.id as number | null, shift: h.shift, start: hm(h.start), end: hm(h.end), used: h.used }))
+  const [rows, setRows] = useState(start)
+  const set = (i: number, change: Partial<(typeof rows)[number]>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...change } : r)))
+  const changed = JSON.stringify(rows) !== JSON.stringify(start)
+  useUnsaved(changed)
+  const save = useSave(() => api('/admin/class-hours', { method: 'PUT', json: { hours: rows.map(({ id, shift, start: from, end }) => ({ id, shift, start: from, end })) } }), {
+    again: ['/admin/class-hours', '/timetable', '/admin/offerings', '/class-control', '/me/home'], done: 'Class hours saved',
+  })
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
+      <p className="mute">For the timetable: “Day 1” is the first class of the Day shift. When a time changes here, the classes that use it follow.</p>
+      {rows.length > 0 && (
+        <div className="scroll"><table className="table inputs class-hours">
+          <thead><tr><th>Shift</th><th>Start</th><th>End</th><th className="n">Used by</th><th /></tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.id ?? `new ${i}`}>
+                <td><input aria-label="Shift" required maxLength={40} list="shifts" value={r.shift} onChange={(e) => set(i, { shift: e.target.value })} /></td>
+                <td><input type="time" aria-label="Start" required value={r.start} onChange={(e) => set(i, { start: e.target.value })} /></td>
+                <td><input type="time" aria-label="End" required value={r.end} onChange={(e) => set(i, { end: e.target.value })} /></td>
+                <td className="n mute">{r.used ? many(r.used, 'class', 'classes') : '–'}</td>
+                <td className="end"><IconButton icon="trash" label={`Remove ${r.shift} ${r.start}`} onClick={() => setRows(rows.filter((_, j) => j !== i))} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
+      <datalist id="shifts">{[...new Set(['Morning', 'Day', ...rows.map((r) => r.shift)])].filter(Boolean).map((s) => <option key={s} value={s} />)}</datalist>
+      <div className="actions left">
+        <Button small icon="plus" disabled={rows.length >= 100} onClick={() => setRows([...rows, { id: null, shift: rows.at(-1)?.shift ?? 'Day', start: '', end: '', used: 0 }])}>Add a class hour</Button>
+        <Button small type="submit" kind="main" busy={save.isPending} disabled={!changed}>Save the hours</Button>
+      </div>
+    </form>
   )
 }
 

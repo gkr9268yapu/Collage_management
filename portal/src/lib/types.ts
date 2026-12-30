@@ -347,7 +347,7 @@ export interface ChangeOut {
   made_at: string
   actor_name: string
   level: string
-  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests' | 'calls' | 'applicants'
+  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests' | 'calls' | 'applicants' | 'timetable'
   offering_id: number | null
   title: string
   reason: string | null
@@ -363,6 +363,27 @@ export interface ChatOut {
   last_message: LastMessage | null
   can_post: boolean
 }
+export interface ClassHourIn {
+  id?: number | null
+  shift: string
+  start: string
+  end: string
+}
+export interface ClassHourOut {
+  id: number
+  shift: string
+  number: number
+  start: string
+  end: string
+  used: number
+}
+export interface ClassHoursIn {
+  hours: ClassHourIn[]
+}
+export interface ClassKey {
+  offering_id: number
+  for_day: string
+}
 export interface ClassPartIn {
   id?: number | null
   name: string
@@ -371,6 +392,27 @@ export interface ClassPartIn {
 export interface ClassPartsIn {
   parts: ClassPartIn[]
   remove_marks?: boolean
+}
+export interface ClassTimesIn {
+  usual?: TimeIn | null
+  days?: DayTimeIn[]
+  anyway?: boolean
+}
+export interface ClassTimesOut {
+  offering_id: number
+  class_weekdays: number[]
+  usual: TimeOut | null
+  days: DayTimeOut[]
+}
+export interface ClassWithoutTime {
+  offering_id: number
+  subject: SubjectBrief
+  program: string
+  section: SectionBrief
+  teachers: UserBrief[]
+}
+export interface ClassesIn {
+  classes: ClassKey[]
 }
 export interface CollegeOut {
   name: string | null
@@ -411,6 +453,12 @@ export interface ContactIn {
   email?: string | null
   phone?: string | null
 }
+export interface ControlDayOut {
+  day: string
+  today: string
+  holiday: string | null
+  classes: MeetingOut[]
+}
 export interface Correction {
   by: string
   locked: boolean
@@ -431,6 +479,18 @@ export interface CreatedTeacherOut {
   temporary_password: string
   temporary_password_expires_at: string
 }
+export interface DayChange {
+  day: string
+  state: 'moved' | 'waits' | 'cancelled'
+  to_day: string | null
+}
+export interface DayClass {
+  for_day: string
+  start: string | null
+  end: string | null
+  room: string | null
+  saved: boolean
+}
 export interface DayCounts {
   P: number
   LP: number
@@ -438,11 +498,20 @@ export interface DayCounts {
 }
 export interface DayIn {
   date: string
+  for_day?: string | null
   records: MarkIn[]
 }
 export interface DayOut {
   offering_id: number
+  subject: string
+  section: string
   date: string
+  for_day: string
+  start: string | null
+  end: string | null
+  room: string | null
+  substitute: string | null
+  classes: DayClass[]
   today: string
   session_start: string
   session_end: string
@@ -464,10 +533,49 @@ export interface DayStudent {
   correction: Correction | null
   on_leave: boolean
 }
-export interface DecisionIn {
-  approve: boolean
-  answer?: string | null
-  section_id?: number | null
+export interface DayTimeIn {
+  hour_id?: number | null
+  start?: string | null
+  end?: string | null
+  room?: string | null
+  weekday: number
+}
+export interface DayTimeOut {
+  hour_id: number | null
+  start: string
+  end: string
+  room: string | null
+  weekday: number
+}
+export interface DecidedClass {
+  change_id: number
+  offering_id: number
+  for_day: string
+  subject: string
+  section: string
+  to_day: string | null
+  start: string | null
+  end: string | null
+  room: string | null
+  teacher: string | null
+  open: boolean
+  ended_by: string | null
+  end_reason: string | null
+}
+export interface DecidedOut {
+  classes: number
+  told: number
+}
+export interface DecisionOut {
+  id: number
+  kind: 'move' | 'cancel' | 'substitute'
+  day: string
+  reason: string | null
+  made_by: string
+  made_at: string
+  warned: boolean
+  can_take_back: boolean
+  classes: DecidedClass[]
 }
 export interface DeleteResult {
   result: string
@@ -538,6 +646,19 @@ export interface FileOut {
   mime_type: string
   size_bytes: number
 }
+export interface FreeDayOut {
+  date: string
+  clashes: number
+  holiday: string | null
+}
+export interface FreeDaysIn {
+  classes: ClassKey[]
+  start?: string | null
+}
+export interface FreeTeacherOut {
+  teacher: UserBrief
+  busy: string | null
+}
 export interface GiveBackIn {
   note?: string | null
 }
@@ -596,6 +717,8 @@ export interface HistoryCourse {
 }
 export interface HistoryDay {
   date: string
+  for_day: string
+  counted: boolean
   taken_by: string
   counts: DayCounts
 }
@@ -841,6 +964,30 @@ export interface MeOut {
   rights: string[]
   head: HeadInfo | null
 }
+export interface MeetingOut {
+  offering_id: number
+  for_day: string
+  day: string | null
+  start: string | null
+  end: string | null
+  room: string | null
+  state: 'usual' | 'holiday' | 'cancelled' | 'waits' | 'moved'
+  holiday: string | null
+  reason: string | null
+  subject: SubjectBrief
+  program: string
+  section: SectionBrief
+  session_id: number
+  session_status: string
+  teachers: UserBrief[]
+  substitute: UserBrief | null
+  substitute_change_id: number | null
+  change_id: number | null
+  usual_start: string | null
+  usual_end: string | null
+  usual_room: string | null
+  saved: boolean
+}
 export interface MessageOut {
   id: number
   offering_id: number
@@ -884,6 +1031,7 @@ export interface MyClassDetail {
   days: MyDay[]
   class_weekdays: number[]
   holidays: HolidayDay[]
+  changes: DayChange[]
   joined_on: string
   offering: OfferingOut
   score: ScoreOut
@@ -891,6 +1039,7 @@ export interface MyClassDetail {
 }
 export interface MyDay {
   date: string
+  for_day: string
   status: 'P' | 'LP' | 'A'
   on_leave: boolean
 }
@@ -1008,7 +1157,7 @@ export interface OfferingOut {
   attendance_max_marks: number | null
 }
 export interface OpenedIn {
-  page: 'work' | 'grades' | 'resources' | 'requests' | 'approvals' | 'student' | 'logins'
+  page: 'work' | 'grades' | 'resources' | 'requests' | 'approvals' | 'student' | 'logins' | 'timetable'
   ids?: number[] | null
 }
 export interface OtherClass {
@@ -1114,6 +1263,14 @@ export interface PollOut {
   my_votes: number[]
   can_vote: boolean
 }
+export interface PreviewOut {
+  classes: number
+  warnings: string[]
+  notes: string[]
+  message: string | null
+  messages: number
+  needs_reason: boolean
+}
 export interface ProgramBrief {
   id: number
   code: string
@@ -1173,6 +1330,11 @@ export interface RecordChoices {
   programs: RecordProgram[]
   sessions: SessionName[]
   provinces: string[]
+}
+export interface RecordOut {
+  waiting: WaitingOut[]
+  decisions: DecisionOut[]
+  more: boolean
 }
 export interface RecordProgram {
   id: number
@@ -1522,6 +1684,7 @@ export interface StudentAttendance {
   days: MyDay[]
   class_weekdays: number[]
   holidays: HolidayDay[]
+  changes: DayChange[]
   joined_on: string
   score: ScoreOut
 }
@@ -1784,6 +1947,11 @@ export interface SummaryStudent {
   photo_id: number | null
   joined_on: string
 }
+export interface TakeBackIn {
+  changes?: number[] | null
+  reason?: string | null
+  anyway?: boolean
+}
 export interface TeacherAssignIn {
   teacher_id: number
 }
@@ -1826,13 +1994,38 @@ export interface TemporaryPasswordOut {
   temporary_password: string
   temporary_password_expires_at: string
 }
+export interface TimeIn {
+  hour_id?: number | null
+  start?: string | null
+  end?: string | null
+  room?: string | null
+}
+export interface TimeOut {
+  hour_id: number | null
+  start: string
+  end: string
+  room: string | null
+}
+export interface TimetableChoices {
+  sections: TimetableSection[]
+  teachers: UserBrief[]
+  rooms: string[]
+  hours: ClassHourOut[]
+  start_day: string
+}
 export interface TimetableResultOut {
   rows: number
   classes_created: number
   teachers_assigned: number
   students_enrolled: number
+  times_set: number
+  warnings: string[]
   preview: boolean
   columns: Record<string, string>
+}
+export interface TimetableSection {
+  id: number
+  name: string
 }
 export interface TodayClassOut {
   offering_id: number
@@ -1840,6 +2033,13 @@ export interface TodayClassOut {
   subject_name: string
   section_name: string | null
   taken: boolean
+  for_day: string
+  start: string | null
+  end: string | null
+  room: string | null
+  moved: boolean
+  teacher: string | null
+  substitute: boolean
 }
 export interface TokenOut {
   access_token: string
@@ -1890,6 +2090,12 @@ export interface WaitingNow {
   sections: number
   logins: number
 }
+export interface WaitingOut {
+  day: string
+  holiday: string | null
+  reason: string | null
+  classes: MeetingOut[]
+}
 export interface WaitingProgram {
   id: number
   code: string
@@ -1908,6 +2114,18 @@ export interface WebSessionOut {
   user: MeOut
   backup_codes: string[] | null
 }
+export interface WeekDay {
+  date: string
+  holiday: string | null
+}
+export interface WeekOut {
+  first: string
+  last: string
+  today: string
+  days: WeekDay[]
+  classes: MeetingOut[]
+  no_time: ClassWithoutTime[]
+}
 export interface WhyNot {
   why: 'other_college' | 'too_expensive' | 'too_far' | 'other'
   count: number
@@ -1920,4 +2138,20 @@ export interface app__schemas__people__StatusIn {
   status: 'dropped_out' | 'passed_out'
   on_date: string
   reason?: string | null
+}
+export interface app__schemas__requests__DecisionIn {
+  approve: boolean
+  answer?: string | null
+  section_id?: number | null
+}
+export interface app__schemas__timetable__DecisionIn {
+  classes: ClassKey[]
+  kind: 'move' | 'cancel' | 'substitute' | 'usual'
+  to_day?: string | null
+  start?: string | null
+  end?: string | null
+  room?: string | null
+  teacher_id?: number | null
+  reason?: string | null
+  anyway?: boolean
 }

@@ -8,7 +8,7 @@ import { download, query } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
 import { day, dayMonth, fullDate, kindName, many, num, STUDY, toDate } from '../../lib/format'
 import { useMe } from '../../lib/session'
-import { schoolWeeks } from '../../lib/weeks'
+import { fromText, goneText, schoolWeeks, type SchoolDay } from '../../lib/weeks'
 import type { HistoryOut, HistorySession, StudentClass, StudentDetail, StudentStatusOut } from '../../lib/types'
 import { Icon } from '../../ui/icons'
 import { Avatar, Back, Bar, Button, Empty, Filter, Load, Mark, Note, Status, Tag } from '../../ui/kit'
@@ -280,6 +280,14 @@ function Days({ classes }: { classes: StudentClass[] }) {
 
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
+const dayLook = (d: SchoolDay): [string, string] =>
+  d.marks.length ? [d.marks[0]!.mark, d.marks.map((m) => m.mark).join(', ')] : d.gone ? ['off', { moved: 'moved', waits: 'waits', cancelled: 'no class' }[d.gone.state]]
+    : d.holiday && !d.comes.length ? ['off', 'H'] : d.beforeJoining || d.future ? ['off', '–'] : ['gap', 'not taken']
+const dayTitle = (d: SchoolDay) => [
+  d.gone && goneText(d.gone), ...d.marks.filter((m) => m.from).map((m) => fromText(m.from!)), ...d.comes.filter((x) => !d.marks.some((m) => m.from === x)).map(fromText), d.holiday && `Holiday: ${d.holiday}`,
+  d.beforeJoining && !d.marks.length && 'Before the student joined the class', d.marks.some((m) => m.leave) && 'Approved leave',
+].filter(Boolean).join('. ') || undefined
+
 /** Every class day of the session, week by week, and the dates that matter written out. */
 function Weeks({ c }: { c: StudentClass }) {
   const a = c.attendance
@@ -287,7 +295,8 @@ function Weeks({ c }: { c: StudentClass }) {
   const dates = (status: string) => a.days.filter((d) => d.status === status).map((d) => day(d.date) + (d.on_leave ? ' (approved leave)' : '')).join(', ')
   const holidays = weeks.flat().filter((d) => d.holiday && d.inSession).map((d) => `${day(d.date)} (${d.holiday})`).join(', ')
   const late = lateNote(a.score)
-  const rows = [['Absent', dates('A')], ['Late', dates('LP')], ['Holiday', holidays]].filter(([, x]) => x)
+  const moved = a.changes.filter((x) => x.to_day !== x.day).map((x) => `${day(x.day)}: ${goneText(x).toLowerCase()}`).join(', ')
+  const rows = [['Absent', dates('A')], ['Late', dates('LP')], ['Holiday', holidays], ['Changed', moved]].filter(([, x]) => x)
   return (
     <div className="attendance-weeks">
       <table className="weeks-table" aria-label={`Attendance in ${c.offering.subject.name}`}>
@@ -298,9 +307,9 @@ function Weeks({ c }: { c: StudentClass }) {
               <th><span className="phone-hide">Week </span>{i + 1}</th>
               {w.map((d) => {
                 if (!d.inSession) return <td key={d.date} />
-                const [look, text] = d.mark ? [d.mark, d.mark] : d.holiday ? ['off', 'H'] : d.beforeJoining ? ['off', '–'] : d.future ? ['off', '–'] : ['gap', 'not taken']
+                const [look, text] = dayLook(d)
                 return (
-                  <td key={d.date} className={`${look}${d.date === a.today ? ' today' : ''}`} title={d.holiday ? `Holiday: ${d.holiday}` : d.beforeJoining && !d.mark ? 'Before the student joined the class' : d.leave ? 'Approved leave' : undefined}>
+                  <td key={d.date} className={`${look}${d.date === a.today ? ' today' : ''}`} title={dayTitle(d)}>
                     {dayMonth(d.date)} <b>{text}</b>
                   </td>
                 )

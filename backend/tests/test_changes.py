@@ -100,6 +100,12 @@ ACTIONS = {
     "delete a class": ("classes", "Deleted the class", None),
     "import the timetable": ("classes", "Added the class", lambda c, w, h: upload(
         c, h, "timetable/import", "session,subject_code,section_name,employee_no\nMar-Apr 2027,PY101,N,T002\n")),
+    "import a timetable with times": ("classes", "Added the class", lambda c, w, h: upload(
+        c, h, "timetable/import", "session,subject_code,section_name,start_time,end_time,room\nMar-Apr 2027,PY101,N,10:30,11:30,204\n")),
+    "change the class hours": ("timetable", "Changed the class hours of the college", _put("class-hours", {
+        "hours": [{"shift": "Day", "start": "10:30", "end": "11:30"}]})),
+    "give a class its time": ("timetable", "Changed the time of Information Technology, BIT-N", _put("offerings/{w.it_n.id}/times", {
+        "usual": {"start": "10:30", "end": "11:30", "room": "204"}, "days": [{"weekday": 5, "start": "13:00", "end": "14:00"}]})),
     "add a teacher to a class": ("classes", "Added the teacher teacher T002 (T002) to Information", _post(
         "offerings/1/teachers", lambda w: {"teacher_id": w.teacher2.id})),
     "take a teacher off a class": ("classes", "Removed the teacher teacher T001 (T001) from", _delete(
@@ -472,7 +478,7 @@ def test_1_16_attendance_stops_a_revert(client, db, world, admin_headers):
     """The session was made longer and attendance was taken on a new day: the old last day no longer fits."""
     ok(client.put(f"{ADMIN}/academic-sessions/{world.current.id}", headers=admin_headers, json={"end_date": "2027-03-05"}))
     longer = last(client, admin_headers)["id"]
-    db.execute(text("INSERT INTO attendance_sheets (class_offering_id, sheet_date, taken_by) VALUES (:c, '2027-03-03', :t)"),
+    db.execute(text("INSERT INTO attendance_sheets (class_offering_id, sheet_date, for_day, taken_by) VALUES (:c, '2027-03-03', '2027-03-03', :t)"),
                {"c": world.it_n.id, "t": world.teacher1.id})
     db.commit()
     page = detail(client, admin_headers, longer)

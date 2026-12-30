@@ -1179,6 +1179,34 @@ asked (Inquiry) -> applied (Admission) -> accepted -> section (admin, New studen
 - **Tests:** `test_inquiries.py`, `test_applications.py`, `test_new_students.py`, `test_admission_report.py`, `test_permission_table.py`,
   `portal/src/test/steps.test.tsx` and others there, `mobile/test/new_students_test.dart`.
 
+## 8zv. Timetable, class control, substitute teacher (Stage 15)
+
+The system knew who teaches which class. Now it also knows when and where, and what is different on one day.
+
+```
+class_hours (the college's list)  ->  class_times (one time per class, a single weekday can differ)
+class_actions (one decision: what, why, who)  ->  class_changes (one class on one class day)
+```
+
+- **One idea carries everything:** a class is known by its **class day** in the timetable. "The class of Friday 1 January" stays that
+  class when it takes place on Saturday. So a session of 40 class days always has 40 classes, and 100% stays 68 marks.
+- **`attendance_sheets.for_day`** (migration 0030) is that class day; `sheet_date` is the day on which it took place. Usually both are the
+  same. When a class moves to a day that already has one, both have their own attendance.
+- **What counts** (`services/schedule.py`): a moved class counts on its new day; a class that waits for its day, or is cancelled, does not
+  count, and its attendance stays in the record. `counts()` is the same rule as a condition for the queries over many students.
+- **Timetable** (`services/class_times.py`): an hour of the list or a time typed freely, and a room. The same teacher, room or section
+  at the same time is a warning (409, then `anyway`). The Excel import has extra columns for it; old files still work.
+- **Class control** (`services/class_control.py`): one class or many, then move, cancel, another teacher, or back to normal. Until the
+  class starts; less than a day before is a warning; afterwards a correction with a reason. Never after the end of the session, never in
+  a finished one. `preview` answers with the warnings and the message before anything is saved.
+- **Messages:** each class gets a message in Announcements, each person one notification, both in the same step as the change.
+- **Substitute:** `/offerings/{id}/attendance/day` opens for them on that day only, and nothing else of the class.
+- **Way back:** the record on the page, for a whole decision or single classes. Times and rooms are in Change history.
+- **Who:** the admin changes; the founder looks; a head of program with the tick "see" looks at the timetable of the own program; teacher
+  and student have their own week. A holiday of the session form lists its classes as "waiting for a new day".
+- **Tests:** `test_class_times.py`, `test_class_control.py`, `test_permission_table.py`, `portal/src/test/timetable.test.tsx`,
+  `mobile/test/timetable_test.dart`.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

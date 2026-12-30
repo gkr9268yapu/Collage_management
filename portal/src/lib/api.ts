@@ -96,9 +96,9 @@ export async function problem(r: Response): Promise<ApiError> {
     return new ApiError(lines[0], r.status, lines)
   }
   if (detail && typeof detail === 'object') {
-    const d = detail as { message?: string; errors?: { line?: number; error?: string }[] }
+    const d = detail as { message?: string; errors?: { line?: number; error?: string }[]; warnings?: string[] }
     const rows = (d.errors ?? []).map((e) => (e.line ? `Row ${e.line}: ${e.error}` : String(e.error)))
-    return new ApiError(d.message ?? 'Something went wrong.', r.status, rows)
+    return new ApiError(d.message ?? 'Something went wrong.', r.status, d.warnings ?? rows)
   }
   if (r.status === 413) return new ApiError('This file is too big.', 413)
   return new ApiError(`Something went wrong (${r.status}). Please try again.`, r.status)

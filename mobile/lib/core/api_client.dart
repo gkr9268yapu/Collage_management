@@ -60,13 +60,15 @@ class ApiException implements Exception {
     return null;
   }
 
-  /// {"detail": {"message": ..., "errors": [{"line": 3, "error": "..."}, "..."]}}
+  /// {"detail": {"message": ..., "errors": [{"line": 3, "error": "..."}, "..."]}}, or "warnings": what to read before
+  /// saving anyway
   static List<String> _details(Object? data) {
     if (data is! Map) return const [];
     final detail = data['detail'];
-    if (detail is! Map || detail['errors'] is! List) return const [];
+    final list = detail is Map ? detail['errors'] ?? detail['warnings'] : null;
+    if (list is! List) return const [];
     return [
-      for (final e in detail['errors'] as List)
+      for (final e in list)
         if (e is Map) 'line ${e['line']}: ${e['error']}' else '$e',
     ];
   }

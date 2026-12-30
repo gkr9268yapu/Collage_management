@@ -65,15 +65,16 @@ function AddClass({ onClose }: { onClose: () => void }) {
   )
 }
 
-function ImportTimetable({ onClose }: { onClose: () => void }) {
-  const done = useSave(async () => {}, { again: ['/offerings', '/admin/offerings', '/announcements'] })
+export function ImportTimetable({ onClose }: { onClose: () => void }) {
+  const done = useSave(async () => {}, { again: ['/offerings', '/admin/offerings', '/announcements', '/timetable', '/class-control', '/me/home'] })
   const counts = (r: TimetableResultOut) => (
-    <ul><li>{many(r.rows, 'row')} read</li><li>{many(r.classes_created, 'new class', 'new classes')}</li><li>{many(r.teachers_assigned, 'teacher')} assigned</li><li>{many(r.students_enrolled, 'enrolment')}</li></ul>
+    <ul><li>{many(r.rows, 'row')} read</li><li>{many(r.classes_created, 'new class', 'new classes')}</li><li>{many(r.teachers_assigned, 'teacher')} assigned</li><li>{many(r.students_enrolled, 'enrolment')}</li><li>{many(r.times_set, 'class', 'classes')} with a new time or room</li></ul>
   )
+  const warnings = (r: TimetableResultOut) => r.warnings.length > 0 && <Note kind="warn"><b>Please check</b><ul className="problems">{r.warnings.map((x) => <li key={x}>{x}</li>)}</ul></Note>
   return (
-    <ImportDialog<TimetableResultOut> title="Import a timetable" path="/admin/timetable/import" columns="session, subject_code, section_name, employee_no" example="Jan-Feb 2027, IT101, N, T001"
-      help={<><p>One row says: in this session, this section studies this subject with this teacher. The class is made if it is new, the teacher is assigned, and every student of the section is enrolled.</p><p>The sessions must exist first. The teacher can be empty. Add program_code or batch_year only when two sections or subjects have the same name. Importing the same file twice adds nothing twice.</p></>}
-      preview={(r) => <><p>This file will do:</p>{counts(r)}</>} result={(r) => <><p><b>Timetable imported.</b></p>{counts(r)}</>} onDone={() => done.mutate()} onClose={onClose} />
+    <ImportDialog<TimetableResultOut> title="Import a timetable" path="/admin/timetable/import" columns="session, subject_code, section_name, employee_no, hour, room" example="Jan-Feb 2027, IT101, N, T001, Day 1, 204"
+      help={<><p>One row says: in this session, this section studies this subject with this teacher. The class is made if it is new, the teacher is assigned, and every student of the section is enrolled.</p><p>The sessions must exist first. The teacher can be empty. Add program_code or batch_year only when two sections or subjects have the same name. Importing the same file twice adds nothing twice.</p><p>The time is optional: <b>hour</b> is a class hour from Settings (“Day 1” is the first class of the Day shift), or write <b>start_time</b> and <b>end_time</b>. With <b>on_days</b> (“Fri”) the time is only for these days.</p></>}
+      preview={(r) => <><p>This file will do:</p>{counts(r)}{warnings(r)}</>} result={(r) => <><p><b>Timetable imported.</b></p>{counts(r)}{warnings(r)}</>} onDone={() => done.mutate()} onClose={onClose} />
   )
 }
 

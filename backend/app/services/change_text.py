@@ -13,7 +13,7 @@ KINDS = {"access": "Access", "people": "People", "programs": "Programs, subjects
          "sessions": "Sessions and holidays", "classes": "Classes and their teachers",
          "enrollments": "Students in classes", "grades": "Mark parts and letter grades", "settings": "Settings",
          "attendance": "Attendance", "marks": "Marks", "work": "Assignments and DQs", "resources": "Resources",
-         "requests": "Requests of students", "calls": "Calls of Reception", "applicants": "Inquiries and applications"}
+         "requests": "Requests of students", "calls": "Calls of Reception", "timetable": "Timetable and class control", "applicants": "Inquiries and applications"}
 TICKS = {"see_reports": "See reports and charts", "see_students": "See student records", "see_employees": "See employees",
          "see_salaries": "See salaries", "see_ratings": "See teacher ratings", "decide_leave": "Decide leave",
          "decide_section": "Decide section changes and study breaks", "decide_salaries": "Decide salaries",
@@ -41,6 +41,7 @@ WHAT = {
     "absence_calls": "Call to an absent student",
     "applicants": "Inquiry or application", "applicant_notes": "Note of a call", "applicant_documents": "Document of an applicant",
     "document_kinds": "Document for an application", "student_logins": "Way to the login",
+    "class_hours": "Class hour", "class_times": "Time of a class", "class_actions": "Decision in Class control", "class_changes": "Class of one day",
 }
 FIELDS = {
     "code": "Code", "name": "Name", "total_credits": "Credits for the degree", "credits": "Credits", "is_active": "In use",
@@ -66,26 +67,30 @@ FIELDS = {
     "left_why": "Why not coming", "left_text": "In words", "papers_asked_at": "Asked for missing papers", "is_right": "Checked, it is right",
     "removed_at": "Removed", "sort_order": "Place in the list", "applicant_id": "Applicant", "kind_id": "Document",
     "seats": "Seats", "no_login": "Waits for a login", "came_back": "Came back after dropping out", "old_section_id": "Section before",
+    "shift": "Shift", "hour_id": "Class hour", "start_time": "Start", "end_time": "End", "room": "Room", "day": "Class day", "to_day": "New day",
+    "ended_at": "Taken back", "end_reason": "Why it was taken back",
     "placed_at": "Section chosen", "accounts_at": "The accounts office confirmed", "made_at": "Login made",
     **LONG_LABELS,  # the details of a student
 }
 HIDDEN = {("submissions", "status"), ("submissions", "student_id"), ("component_marks", "student_id"),
           ("component_marks", "class_offering_id"), ("attendance_records", "student_id"),
           ("assignments", "class_offering_id"), ("resources", "class_offering_id"), ("applicant_notes", "applicant_id"),
-          ("applicant_documents", "applicant_id"), ("applicant_documents", "kind_id"), ("users", "sort_order")}  # the label says it already
+          ("applicant_documents", "applicant_id"), ("applicant_documents", "kind_id"), ("users", "sort_order"),
+          ("class_times", "class_offering_id"), ("class_changes", "class_offering_id"), ("class_changes", "day")}  # the label says it already
 ENROLLED = {"active": "In the class", "dropped": "Dropped out", "passed_out": "Not finished", "on_break": "Study break", "moved": "Went to another section"}
 REQUEST = {"leave": "leave", "section_change": "section change", "study_break": "study break", "come_back": "request to come back"}
 TAKES_EFFECT = {"next_session": "From the next session on", "now": "Now"}
 MARKS_RULE = {"by_week": "Matched by week", "attendance_only": "Only the attendance goes along"}
 REQUEST_STATUS = {"waiting": "Waiting", "with_office": "With the office", "approved": "Approved", "refused": "Refused",
                   "taken_back": "Taken back"}
+CONTROL = {"move": "Moved", "cancel": "Cancelled", "substitute": "Another teacher"}
 APPLICANT = {"asked": "Asked", "not_coming": "Not coming", "applied": "Applied", "accepted": "Accepted", "refused": "Refused"}
 LEFT = {"other_college": "Other college", "too_expensive": "Too expensive", "too_far": "Too far", "other": "Other reason"}
 HOW = {"phone": "By phone", "college": "At the college"}
 CALL = {"reason": "Told the reason", "no_answer": "No answer"}
 ATTENDANCE = {"P": "Present", "LP": "Late", "A": "Absent"}
 REFERS = {"program_id": "programs", "section_id": "sections", "from_section_id": "sections", "to_section_id": "sections", "subject_id": "subjects",
-          "academic_session_id": "academic_sessions", "class_offering_id": "class_offerings",
+          "academic_session_id": "academic_sessions", "hour_id": "class_hours", "class_offering_id": "class_offerings",
           "teacher_id": "users", "student_id": "users", "sheet_id": "attendance_sheets",
           "component_id": "grade_components", "assignment_id": "assignments",
           "submission_id": "submissions", "author_id": "users", "applicant_id": "applicants", "kind_id": "document_kinds", "old_section_id": "sections"}
@@ -167,7 +172,10 @@ class Names:
             subject = self.find("subjects", v["subject_id"]) or {"name": "?"}
             return f"{subject['name']}, {self.name('sections', v['section_id'])}, {self.name('academic_sessions', v['academic_session_id'])}"
         if table == "attendance_sheets":
-            return day_text(date.fromisoformat(v["sheet_date"]))
+            moved = f" (class of {day_text(date.fromisoformat(v['for_day']))})" if v.get("for_day", v["sheet_date"]) != v["sheet_date"] else ""
+            return day_text(date.fromisoformat(v["sheet_date"])) + moved
+        if table == "class_hours":
+            return f"{v['shift']}, {v['start_time'][:5]} to {v['end_time'][:5]}"
         if table in ("assignments", "resources"):
             return v["title"]
         if table == "applicants":
@@ -192,7 +200,8 @@ class Names:
             return SETTINGS.get(r.key, r.key)
         if r.table in ("teacher_assignments", "enrollments", "session_holidays", "grade_components", "grade_scale",
                        "attendance_records", "component_marks", "submissions", "assignment_questions", "discussion_replies",
-                       "student_requests", "absence_calls", "applicant_notes", "applicant_documents", "student_logins") and r.op == "changed":
+                       "student_requests", "absence_calls", "applicant_notes", "applicant_documents", "student_logins",
+                       "class_times", "class_changes") and r.op == "changed":
             v = self.find(r.table, r.key) or v
         if r.table == "student_requests":
             if v["kind"] == "section_change":
@@ -204,6 +213,12 @@ class Names:
             return f"{self.name('users', v['student_id'])}, absent on {day_text(date.fromisoformat(v['absent_on']))}"
         if r.table == "student_logins":
             return self.name("users", v["student_id"])
+        if r.table == "class_times":
+            return self.name("class_offerings", v["class_offering_id"]) + (f", {DAYS[v['weekday'] - 1]}" if v["weekday"] else "")
+        if r.table == "class_changes":
+            return f"{self.name('class_offerings', v['class_offering_id'])}, {day_text(date.fromisoformat(v['day']))}"
+        if r.table == "class_actions":
+            return day_text(date.fromisoformat(v["day"]))
         if r.table == "applicant_notes":
             return f"{self.name('applicants', v['applicant_id'])}: “{_short(v['body'])}”"
         if r.table == "applicant_documents":
@@ -241,6 +256,10 @@ class Names:
             return when_text(datetime.fromisoformat(value))
         if column == "kind" and table == "student_requests":
             return REQUEST[value].capitalize()
+        if column == "kind" and value in CONTROL:
+            return CONTROL[value]
+        if column in ("start_time", "end_time"):
+            return value[:5]
         if column == "kind":
             return "DQ" if value == "discussion" else "Assignment"
         if column in REFERS:
@@ -265,9 +284,9 @@ class Names:
             return TAKES_EFFECT.get(value) or MARKS_RULE[value]
         if value in STUDY_STATUS and (column, table) in (("study_status", "student_profiles"), ("status", "student_statuses")):
             return STUDY_STATUS[value]
-        if column in ("start_date", "end_date", "holiday_date", "sheet_date", "on_date", "back_on", "first_day", "last_day", "absent_on", "asked_on", "next_call", *DATE_DETAILS):
+        if column in ("start_date", "end_date", "holiday_date", "sheet_date", "on_date", "back_on", "first_day", "last_day", "absent_on", "asked_on", "next_call", "day", "to_day", *DATE_DETAILS):
             return day_text(date.fromisoformat(value))
-        if column in ("grades_published_at", "returned_at", "deleted_at", "done_at", "papers_asked_at", "removed_at", "placed_at", "accounts_at", "made_at"):
+        if column in ("grades_published_at", "returned_at", "deleted_at", "done_at", "papers_asked_at", "removed_at", "placed_at", "accounts_at", "made_at", "ended_at"):
             return "Yes"
         if column == "setting_value" and value in ("both", "management"):
             return "The founder and management" if value == "both" else "Only management"
@@ -388,6 +407,8 @@ def title_of(names: Names, rows: list[Row], class_id: int | None) -> tuple[str, 
         return "settings", "Changed the documents that an application needs"
     if people := _people(names, by):
         return people
+    if "class_offerings" not in by and ("class_actions" in by or "class_changes" in by):
+        return "timetable", _control(names, by)
     if "absence_calls" in by:
         r = by["absence_calls"][0]
         done = "Removed" if (r.new or {}).get("result", "") is None else "Wrote" if r.op == "added" or r.old.get("result", "") is None else "Corrected"
@@ -397,6 +418,11 @@ def title_of(names: Names, rows: list[Row], class_id: int | None) -> tuple[str, 
     if "class_offerings" in by:
         extra = [many(len(by["enrollments"]), "student")] if "enrollments" in by else []
         return "classes", counted("class_offerings", "class", "classes") + (f", with {extra[0]}" if extra else "")
+    if "class_hours" in by:
+        return "timetable", "Changed the class hours of the college"
+    if "class_times" in by:
+        ids = {(names.find(r.table, r.key) or r.all)["class_offering_id"] if r.op == "changed" else r.all["class_offering_id"] for r in by["class_times"]}
+        return "timetable", "Changed the time of " + (names.name("class_offerings", next(iter(ids))) if len(ids) == 1 else many(len(ids), "class", "classes"))
     if "teacher_assignments" in by and "enrollments" not in by:
         return "classes", _members(names, by["teacher_assignments"], "teacher")
     if "enrollments" in by:
@@ -443,6 +469,20 @@ def _people(names: Names, by: dict[str, list[Row]]) -> tuple[str, str] | None:
     if all(set(r.new) == {"is_active"} for r in accounts) and accounts and not any(t in by for t in PROFILES):
         return "people", f"Turned {'on' if accounts[0].new['is_active'] else 'off'} the login of {whom}"
     return "people", f"Changed the details of {whom}"
+
+
+def _control(names: Names, by: dict[str, list[Row]]) -> str:
+    """A decision of Class control, or taking it back."""
+    new = [r for r in by.get("class_changes", []) if r.op == "added"]
+    rows = new or by["class_changes"]
+    whom = names.row(rows[0]) if len(rows) == 1 else many(len(rows), "class", "classes")
+    if not new:
+        return f"Took back a decision in Class control: {whom}"
+    v = new[0].all
+    if v["kind"] == "move" and v["to_day"] is None:
+        return f"Cancelled {whom}, the new day is chosen later"
+    return {"move": f"Moved {whom}" + (f" to {day_text(date.fromisoformat(v['to_day']))}" if v["to_day"] else ""), "cancel": f"Cancelled {whom}",
+            "substitute": f"Gave {whom} to {names.name('users', v['teacher_id'])}"}[v["kind"]]
 
 
 def _login_step(names: Names, by: dict[str, list[Row]]) -> str:

@@ -49,14 +49,22 @@ class AttendanceHistoryScreen extends ConsumerWidget {
                   itemCount: list.length,
                   separatorBuilder: (_, _) => const Divider(height: 1),
                   itemBuilder: (context, i) {
-                    final d = list[i];
+                    final d = list[i], moved = ymd(d.forDay) != ymd(d.date);
                     return ListTile(
-                      key: Key('day_${ymd(d.date)}'),
+                      key: Key('day_${ymd(d.date)}${moved ? '_${ymd(d.forDay)}' : ''}'),
                       leading: const Icon(Icons.event_note),
                       title: Text(niceDate(d.date)),
-                      subtitle: Text('${_countsText(d.counts)} · by ${d.takenBy}'),
+                      subtitle: Text(
+                        [
+                          '${_countsText(d.counts)} · by ${d.takenBy}',
+                          if (moved) 'The class of ${shortDay(d.forDay)}',
+                          if (!d.counted) 'Does not count: the class was cancelled or moved',
+                        ].join('\n'),
+                      ),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => pick ? context.pop(ymd(d.date)) : context.push('$base?date=${ymd(d.date)}'),
+                      onTap: () => pick
+                          ? context.pop('${ymd(d.date)} ${ymd(d.forDay)}')
+                          : context.push('$base?date=${ymd(d.date)}&for=${ymd(d.forDay)}'),
                     );
                   },
                 ),

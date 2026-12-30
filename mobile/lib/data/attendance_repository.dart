@@ -49,17 +49,22 @@ class AttendanceRepository {
 
   // ---------- one day ----------
   /// [date] null = today (the server's date).
-  Future<AttendanceDay> day(int offeringId, {DateTime? date}) async =>
-      AttendanceDay.fromJson(await dayRaw(offeringId, date: date));
+  /// [forDay]: the class of that day, when it was moved to [date].
+  Future<AttendanceDay> day(int offeringId, {DateTime? date, DateTime? forDay}) => _call(
+    () async => AttendanceDay.fromJson(
+      await _map('/offerings/$offeringId/attendance/day', {
+        if (date != null) 'date': ymd(date),
+        if (forDay != null) 'for_day': ymd(forDay),
+      }),
+    ),
+  );
 
-  Future<Map<String, dynamic>> dayRaw(int offeringId, {DateTime? date}) =>
-      _call(() => _map('/offerings/$offeringId/attendance/day', {if (date != null) 'date': ymd(date)}));
-
-  Future<AttendanceDay> saveDay(int offeringId, DateTime date, Map<int, Mark> marks) => _call(() async {
+  Future<AttendanceDay> saveDay(AttendanceDay day, Map<int, Mark> marks) => _call(() async {
     final r = await _dio.put<Map<String, dynamic>>(
-      '/offerings/$offeringId/attendance/day',
+      '/offerings/${day.offeringId}/attendance/day',
       data: {
-        'date': ymd(date),
+        'date': ymd(day.date),
+        'for_day': ymd(day.forDay),
         'records': [
           for (final e in marks.entries) {'student_id': e.key, 'status': e.value.code},
         ],

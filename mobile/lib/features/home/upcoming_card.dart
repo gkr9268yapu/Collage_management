@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config.dart';
 import '../../core/theme.dart';
 import '../../data/assignment_models.dart' show timeLeft;
+import '../../data/attendance_models.dart' show roomText;
 import '../../data/home_models.dart';
 import '../../data/models.dart';
 import 'home_providers.dart';
@@ -92,12 +93,22 @@ class _UpcomingCardState extends ConsumerState<UpcomingCard> {
   }
 
   _Row _classRow(TodayClass c, {required bool admin}) => _Row(
-    key: 'class_${c.offeringId}',
+    key: 'class_${c.offeringId}${c.moved ? '_moved' : ''}',
     title: c.subjectCode,
-    tag: c.sectionName == null ? '' : 'Section ${c.sectionName}',
-    line: c.subjectName,
+    tag: [
+      if (c.sectionName != null) 'Section ${c.sectionName}',
+      if (c.moved) 'moved to today',
+      if (c.substitute) 'only today',
+    ].join(' · '),
+    line: [
+      if (c.time.isNotEmpty) c.time,
+      if (c.teacher == null || c.substitute) ?roomText(c.room),
+      if (c.teacher != null && !c.substitute) '${c.teacher} takes it' else c.subjectName,
+    ].join(' · '),
     button: c.taken ? 'TAKEN' : (admin ? 'OPEN' : 'TAKE ATTENDANCE'),
-    route: '/attendance/class/${c.offeringId}',
+    route: c.substitute
+        ? '/attendance/cover/${c.offeringId}?for=${c.forDay}'
+        : '/attendance/class/${c.offeringId}${c.moved ? '?for=${c.forDay}' : ''}',
     done: c.taken,
   );
 

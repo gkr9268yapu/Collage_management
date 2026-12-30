@@ -3,20 +3,26 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../students/student_detail_screen.dart' show openStudent;
+import '../../data/admin_models.dart' show ymd;
 import '../../data/attendance_models.dart';
 import '../../data/models.dart' show studyText;
 import '../admin/admin_common.dart';
 import '../home/home_providers.dart';
+import '../timetable/timetable_providers.dart' show forgetTimetable;
 import 'attendance_providers.dart';
 
 /// One class on one day: a box per student, tap to cycle P -> LP -> A.
 /// Opens on today unless [date] is given. A day that was never saved starts with everyone P.
 /// Needs internet (there is no offline mode).
 class AttendanceSheetScreen extends ConsumerStatefulWidget {
-  const AttendanceSheetScreen({super.key, required this.offeringId, this.date});
+  const AttendanceSheetScreen({super.key, required this.offeringId, this.date, this.forDay, this.cover = false});
 
   final int offeringId;
   final DateTime? date;
+  final DateTime? forDay; // the class of that day, moved to [date]
+
+  /// For a substitute teacher: only this class, only today. The names and the attendance, nothing else.
+  final bool cover;
 
   @override
   ConsumerState<AttendanceSheetScreen> createState() => _AttendanceSheetScreenState();
@@ -32,16 +38,16 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
   @override
   void initState() {
     super.initState();
-    _load(widget.date);
+    _load(widget.date, widget.forDay);
   }
 
-  Future<void> _load(DateTime? date) async {
+  Future<void> _load(DateTime? date, [DateTime? forDay]) async {
     setState(() {
       _error = null;
       _day = null;
     });
     try {
-      final day = await ref.read(attendanceRepositoryProvider).day(widget.offeringId, date: date);
+      final day = await ref.read(attendanceRepositoryProvider).day(widget.offeringId, date: date, forDay: forDay);
       if (mounted) setState(() => _show(day));
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -102,12 +108,13 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
               title: Text(s.fullName),
               subtitle: Text([s.studentNo, if (s.onLeave) 'Approved leave', ?s.correction?.text].join('\n')),
             ),
-            ListTile(
-              key: const Key('choose_details'),
-              leading: const Icon(Icons.person_outline),
-              title: const Text('Student details'),
-              onTap: () => Navigator.pop(context, 'details'),
-            ),
+            if (!widget.cover)
+              ListTile(
+                key: const Key('choose_details'),
+                leading: const Icon(Icons.person_outline),
+                title: const Text('Student details'),
+                onTap: () => Navigator.pop(context, 'details'),
+              ),
             if (canMark)
               for (final m in Mark.values)
                 ListTile(
@@ -135,7 +142,7 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
     };
     AttendanceDay? saved;
     try {
-      saved = await ref.read(attendanceRepositoryProvider).saveDay(day.offeringId, day.date, marks);
+      saved = await ref.read(attendanceRepositoryProvider).saveDay(day, marks);
     } catch (e) {
       if (mounted) await showError(context, e);
     }
@@ -148,6 +155,7 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
       ref.invalidate(historyProvider(widget.offeringId));
       ref.invalidate(summaryProvider(widget.offeringId));
       ref.invalidate(homeCardProvider); // the home screen's "Today's classes"
+      forgetTimetable(ref);
       showMessage(context, 'Attendance saved');
     }
   }
@@ -207,11 +215,13 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
       case 'history':
         if (!await _okToLeave() || !mounted) return;
         final opened = await context.push<String>('$base/history?pick=1');
-        if (opened != null && mounted) _load(DateTime.parse(opened)); // a day chosen in the history
+        if (opened == null || !mounted) return; // a class chosen in the history: "2027-01-20 2027-01-19"
+        final [date, forDay] = opened.split(' ');
+        _load(DateTime.parse(date), DateTime.parse(forDay));
       case 'changes':
         if (!await _okToLeave() || !mounted) return;
         await context.push('$base/changes');
-        if (mounted) _load(_day?.date); // something may have been reverted
+        if (mounted) _load(_day?.date, _day?.forDay); // something may have been reverted
       case 'summary':
         context.push('$base/summary');
       case 'export':
@@ -221,8 +231,9 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final info = ref.watch(classInfoProvider(widget.offeringId)).value;
+    final info = widget.cover ? null : ref.watch(classInfoProvider(widget.offeringId)).value;
     final day = _day;
+    final under = widget.cover ? day?.section : info?.title;
     return PopScope(
       canPop: !_touched,
       onPopInvokedWithResult: (didPop, _) async {
@@ -236,8 +247,8 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(info?.subject.name ?? 'Attendance', overflow: TextOverflow.ellipsis),
-              if (info != null) Text(info.title, style: Theme.of(context).textTheme.bodySmall),
+              Text((widget.cover ? day?.subject : info?.subject.name) ?? 'Attendance', overflow: TextOverflow.ellipsis),
+              if (under != null) Text(under, style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
           actions: [
@@ -251,11 +262,13 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
                     value: 'all_present',
                     child: Text(_students.any((s) => s.onLeave) ? 'Mark the others present' : 'Mark all present'),
                   ),
-                const PopupMenuItem(key: Key('menu_pick_date'), value: 'pick_date', child: Text('Pick a date')),
-                const PopupMenuItem(key: Key('menu_history'), value: 'history', child: Text('See all')),
-                const PopupMenuItem(key: Key('menu_summary'), value: 'summary', child: Text('Summary & marks')),
-                const PopupMenuItem(key: Key('menu_changes'), value: 'changes', child: Text('Change history')),
-                const PopupMenuItem(key: Key('menu_export'), value: 'export', child: Text('Export CSV')),
+                if (!widget.cover) ...const [
+                  PopupMenuItem(key: Key('menu_pick_date'), value: 'pick_date', child: Text('Pick a date')),
+                  PopupMenuItem(key: Key('menu_history'), value: 'history', child: Text('See all')),
+                  PopupMenuItem(key: Key('menu_summary'), value: 'summary', child: Text('Summary & marks')),
+                  PopupMenuItem(key: Key('menu_changes'), value: 'changes', child: Text('Change history')),
+                  PopupMenuItem(key: Key('menu_export'), value: 'export', child: Text('Export CSV')),
+                ],
               ],
             ),
           ],
@@ -269,7 +282,7 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
                   padding: const EdgeInsets.all(24),
                   child: Text(errorText(error), textAlign: TextAlign.center),
                 ),
-                OutlinedButton(onPressed: () => _load(widget.date), child: const Text('Try again')),
+                OutlinedButton(onPressed: () => _load(widget.date, widget.forDay), child: const Text('Try again')),
               ],
             ),
           ),
@@ -301,6 +314,15 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
       for (final s in _students)
         if (s.enrolled || s.mark != null) _marks[s.studentId],
     ]);
+    final about = [
+      if (day.time.isNotEmpty) day.time,
+      ?roomText(day.room),
+      if (day.moved) 'The class of ${shortDay(day.forDay)}',
+      if (widget.cover)
+        'You take this class today'
+      else if (day.substitute != null)
+        '${day.substitute} takes this class',
+    ];
     final note = !day.canEdit
         ? (Icons.lock_outline, day.reason ?? 'Read only', 'sheet_locked')
         : !day.saved
@@ -325,10 +347,31 @@ class _AttendanceSheetScreenState extends ConsumerState<AttendanceSheetScreen> {
               '${day.isToday ? 'Today · ' : ''}${niceDate(day.date)}',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            trailing: const Icon(Icons.edit_calendar),
-            onTap: _pickDate,
+            subtitle: about.isEmpty ? null : Text(about.join(' · '), key: const Key('sheet_about')),
+            trailing: widget.cover ? null : const Icon(Icons.edit_calendar),
+            onTap: widget.cover ? null : _pickDate,
           ),
         ),
+        if (day.classes.length > 1 && !widget.cover)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final c in day.classes)
+                  ChoiceChip(
+                    key: Key('class_of_${ymd(c.forDay)}'),
+                    label: Text(
+                      '${c.time.isEmpty ? 'Class of ${shortDay(c.forDay)}' : c.time}${c.saved ? ' (taken)' : ''}',
+                    ),
+                    selected: ymd(c.forDay) == ymd(day.forDay),
+                    onSelected: (_) async {
+                      if (ymd(c.forDay) != ymd(day.forDay) && await _okToLeave()) _load(day.date, c.forDay);
+                    },
+                  ),
+              ],
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Row(
@@ -474,5 +517,10 @@ class _StudentBox extends StatelessWidget {
 }
 
 /// Opens the sheet from a URL like /attendance/class/5?date=2027-01-20
-AttendanceSheetScreen sheetFromRoute(int id, String? date) =>
-    AttendanceSheetScreen(offeringId: id, date: date == null ? null : DateTime.tryParse(date));
+/// and ...?date=2027-01-20&for=2027-01-19 for a class that was moved.
+AttendanceSheetScreen sheetFromRoute(int id, Map<String, String> query, {bool cover = false}) => AttendanceSheetScreen(
+  offeringId: id,
+  date: DateTime.tryParse(query['date'] ?? ''),
+  forDay: DateTime.tryParse(query['for'] ?? ''),
+  cover: cover,
+);

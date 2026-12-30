@@ -45,7 +45,15 @@ void main() {
       await enter(tester, 'login_id', '115472');
       await enter(tester, 'password', 'student-pass');
       await tap(tester, 'login_button');
-      expect(tileKeys(tester), ['attendances', 'assignments', 'grade', 'course', 'announcement', 'teachers']);
+      expect(tileKeys(tester), [
+        'attendances',
+        'assignments',
+        'grade',
+        'course',
+        'announcement',
+        'teachers',
+        'timetable',
+      ]);
       expect(gridColumns(tester), 3);
       expect(find.text('MIT'), findsOneWidget); // no header logo in tests: the short name
       expect(find.text('AR'), findsOneWidget); // avatar initials
@@ -64,7 +72,7 @@ void main() {
 
   group('home screen per role (same as docs/ui designs)', () {
     testWidgets(
-      'admin: 6 tiles in 3 columns, and the rows Teachers, New students, Requests, Reports and Change history',
+      'admin: 6 tiles in 3 columns, and the rows Teachers, Timetable, Class control, New students, Requests, Reports and Change history',
       (tester) async {
         await pumpApp(tester, saved: sessionFor(Role.admin));
         tester.view.physicalSize = const Size(1080, 3400); // tall enough for all rows: a list builds only what is seen
@@ -77,6 +85,8 @@ void main() {
           'announcement',
           'students',
           'teachers',
+          'timetable',
+          'control',
           'new_students',
           'requests',
           'reports',
@@ -86,9 +96,9 @@ void main() {
       },
     );
 
-    testWidgets('teacher: 5 tiles in 3 columns, no Teachers row', (tester) async {
+    testWidgets('teacher: 5 tiles in 3 columns and the row Timetable, no Teachers row', (tester) async {
       await pumpApp(tester, saved: sessionFor(Role.teacher));
-      expect(tileKeys(tester), ['attendances', 'assignments', 'grade', 'course', 'announcement']);
+      expect(tileKeys(tester), ['attendances', 'assignments', 'grade', 'course', 'announcement', 'timetable']);
       expect(gridColumns(tester), 3);
     });
 
@@ -103,7 +113,7 @@ void main() {
       final server = FakeServer()..offline = true;
       await pumpApp(tester, server: server, saved: sessionFor(Role.student));
       expect(find.byKey(const Key('offline_banner')), findsOneWidget);
-      expect(tileKeys(tester), hasLength(6));
+      expect(tileKeys(tester), hasLength(7));
       expect(find.byKey(const Key('upcoming_card')), findsNothing); // needs the server
     });
   });
@@ -217,7 +227,7 @@ void main() {
       await enter(tester, 'new_password', 'my-own-pass');
       await enter(tester, 'repeat_password', 'my-own-pass');
       await tap(tester, 'save_password');
-      expect(tileKeys(tester), hasLength(5)); // teacher home
+      expect(tileKeys(tester), hasLength(6)); // teacher home
     });
   });
 }

@@ -84,6 +84,22 @@ const _myTeachers = HomeTile(
   wide: true,
 );
 
+const _timetable = HomeTile(
+  'timetable',
+  'Timetable',
+  Icons.calendar_view_week_rounded,
+  stage: '15', // built: /timetable
+  about: 'When and where the classes are, with every change.',
+  wide: true,
+);
+const _control = HomeTile(
+  'control',
+  'Class control',
+  Icons.event_repeat_rounded,
+  stage: '15', // built: /office/class-control
+  about: 'Move or cancel classes, or let another teacher take them.',
+  wide: true,
+);
 const _access = HomeTile(
   'access',
   'People and access',
@@ -136,6 +152,8 @@ const _changes = HomeTile(
 /// Everything on this person's home screen: the features of the role, then the office pages of their levels.
 List<HomeTile> tilesOf(AppUser user) => [
   ...tilesFor(user.role),
+  if (user.seesTimetable) _timetable,
+  if (user.seesControl) _control,
   if (user.isAdmin) ...[_newStudents, requestsTile],
   if (user.answersRequests) _approvals,
   if (user.seesReports) _reports,

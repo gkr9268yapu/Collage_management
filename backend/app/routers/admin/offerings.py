@@ -14,7 +14,8 @@ from app.models import (
 )
 from app.schemas.academics import OfferingIn, OfferingOut, TeacherAssignIn, TimetableResultOut, offering_out
 from app.schemas.people import EnrollIdsIn, EnrollImportResult, EnrollmentOut, EnrollResult
-from app.services import class_teachers
+from app.schemas.timetable import ClassTimesIn, ClassTimesOut
+from app.services import class_teachers, class_times
 from app.services import enrollments as svc
 from app.services.timetable import import_timetable
 from app.services.table_import import MAX_IMPORT_BYTES, read_table
@@ -87,12 +88,25 @@ def delete_offering(offering_id: int, db: Session = Depends(get_db)):
 @router.post("/timetable/import", response_model=TimetableResultOut)
 def import_timetable_csv(file: UploadFile = File(...), preview: bool = Query(False), db: Session = Depends(get_db)):
     """CSV columns: session, subject_code, section_name, employee_no (optional),
-    program_code / batch_year (optional, only to tell apart same names).
+    program_code / batch_year (optional, only to tell apart same names), and when the class meets: hour ("Day 1") or
+    start_time and end_time, room, on_days (all optional). `warnings`: clashes, they do not stop the import.
     Creates classes, assigns teachers and enrolls whole sections. All-or-nothing.
     CSV, Excel (.xlsx/.xls), .ods or pasted rows. preview=true checks and counts only, saves nothing."""
     r = import_timetable(db, file.file.read(MAX_IMPORT_BYTES + 1), preview)
     return TimetableResultOut(rows=r.rows, classes_created=r.classes_created, teachers_assigned=r.teachers_assigned,
-                              students_enrolled=r.students_enrolled, preview=preview, columns=r.columns)
+                              students_enrolled=r.students_enrolled, times_set=r.times_set, warnings=r.warnings, preview=preview, columns=r.columns)
+
+
+# ---------- when and where the class meets (Stage 15) ----------
+@router.get("/offerings/{offering_id}/times", response_model=ClassTimesOut)
+def get_times(offering_id: int, db: Session = Depends(get_db)):
+    return class_times.times_out(db, _get_offering(db, offering_id))
+
+
+@router.put("/offerings/{offering_id}/times", response_model=ClassTimesOut)
+def set_times(offering_id: int, body: ClassTimesIn, db: Session = Depends(get_db)):
+    """The usual time and the weekdays that are different. A clash answers 409 with `warnings`; send `anyway` to save it."""
+    return class_times.save_times(db, _get_offering(db, offering_id), body)
 
 
 # ---------- teachers on an offering ----------

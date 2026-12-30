@@ -14,6 +14,7 @@ import '../auth/auth_controller.dart';
 import '../course/resources_screens.dart' show classResourcesProvider;
 import '../grades/grade_providers.dart' show gradebookProvider, studentGradesProvider, subjectPartsProvider;
 import '../home/home_providers.dart';
+import '../timetable/timetable_providers.dart' show forgetTimetable;
 
 final officeRepositoryProvider = Provider<OfficeRepository>((ref) => OfficeRepository(ref.read(apiClientProvider)));
 final accessProvider = FutureProvider.autoDispose<AccessPage>((ref) => ref.read(officeRepositoryProvider).access());
@@ -44,6 +45,7 @@ void forgetLists(WidgetRef ref) {
   ref.invalidate(discussionProvider);
   ref.invalidate(classResourcesProvider);
   invalidateClasses(ref);
+  forgetTimetable(ref);
   ref.read(authControllerProvider.notifier).syncProfile();
 }
 

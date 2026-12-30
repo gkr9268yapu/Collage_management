@@ -8,6 +8,7 @@ import 'package:mit_college/core/device_lock.dart';
 import 'package:mit_college/core/router.dart';
 import 'package:mit_college/data/models.dart';
 import 'package:mit_college/features/auth/auth_controller.dart';
+import 'package:mit_college/features/home/tiles.dart';
 
 import 'support.dart';
 
@@ -230,10 +231,10 @@ void main() {
       }
     });
 
-    testWidgets('the founder: three rows, no classes card and no search', (tester) async {
+    testWidgets('the founder: six rows, no classes card and no search', (tester) async {
       final server = serverFor(founder);
       await pumpApp(tester, saved: founder, server: server);
-      expect(tileKeys(tester), ['approvals', 'reports', 'access', 'changes']);
+      expect(tileKeys(tester), ['timetable', 'control', 'approvals', 'reports', 'access', 'changes']);
       expect(find.byKey(const Key('upcoming_card')), findsNothing);
       expect(find.byKey(const Key('nav_search')), findsNothing);
       expect(server.calls('GET', '/home'), isEmpty);
@@ -246,12 +247,15 @@ void main() {
     testWidgets('a teacher who is also an admin keeps the teacher pages', (tester) async {
       final s = saved(Role.teacher, levels: ['admin']);
       await pumpApp(tester, saved: s, server: serverFor(s));
-      expect(tileKeys(tester), [
+      expect(tileKeys(tester).take(6).last, 'timetable');
+      expect(tilesOf(s.user).map((t) => t.key), [
         'attendances',
         'assignments',
         'grade',
         'course',
         'announcement',
+        'timetable',
+        'control',
         'new_students',
         'requests',
         'reports',
@@ -262,7 +266,7 @@ void main() {
     testWidgets('an admin who is also the founder has both', (tester) async {
       final s = saved(Role.admin, levels: ['founder', 'admin'], rights: ['decide_access']);
       await pumpApp(tester, saved: s, server: serverFor(s));
-      expect(tileKeys(tester).sublist(6), ['teachers', 'new_students']);
+      expect(tileKeys(tester).sublist(6), ['teachers', 'timetable']);
       expect(find.byKey(const Key('approvals_card')), findsOneWidget);
       await tester.scrollUntilVisible(
         find.byKey(const Key('tile_access')),

@@ -1,6 +1,7 @@
 /// The blue "Upcoming activities" card on the home screen (GET /me/home, Stage 10a).
 library;
 
+import 'attendance_models.dart' show timeText;
 import 'models.dart';
 
 /// Student: work I haven't handed in. Admin: work due this week in any class.
@@ -50,6 +51,12 @@ class TodayClass {
     required this.subjectName,
     this.sectionName,
     this.taken = false,
+    this.forDay,
+    this.time = '',
+    this.room,
+    this.moved = false,
+    this.teacher,
+    this.substitute = false,
   });
 
   final int offeringId;
@@ -57,6 +64,12 @@ class TodayClass {
   final String subjectName;
   final String? sectionName;
   final bool taken;
+  final String? forDay; // its class day, another date when the class was moved to today
+  final String time; // "10:30 to 11:30", empty = not in the timetable yet
+  final String? room;
+  final bool moved;
+  final String? teacher; // somebody else takes the class today
+  final bool substitute; // ...and that is me: only this class, only today
 
   String get name => sectionName == null ? subjectCode : '$subjectCode · Section $sectionName';
 
@@ -66,6 +79,12 @@ class TodayClass {
     subjectName: j['subject_name'] as String,
     sectionName: j['section_name'] as String?,
     taken: j['taken'] as bool? ?? false,
+    forDay: j['for_day'] as String?,
+    time: timeText(j['start'], j['end']),
+    room: j['room'] as String?,
+    moved: j['moved'] as bool? ?? false,
+    teacher: j['teacher'] as String?,
+    substitute: j['substitute'] as bool? ?? false,
   );
 }
 

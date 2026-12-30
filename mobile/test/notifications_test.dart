@@ -250,6 +250,7 @@ void main() {
       await tap(tester, 'menu_button');
       final menu = find.descendant(of: find.byKey(const Key('home_menu')), matching: find.byType(Scrollable)).first;
       await tester.scrollUntilVisible(find.byKey(const Key('menu_notification_settings')), 100, scrollable: menu);
+      await tester.pumpAndSettle();
       await tap(tester, 'menu_notification_settings');
       return server;
     }

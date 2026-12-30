@@ -12,6 +12,8 @@
 | a student hands in (first time)     | the class's teachers: bell only, no phone pop-up    |
 | a student asks for leave            | the admins: bell only (services/requests.py)        |
 | a request is answered               | that student (always a pop-up, it has no switch)    |
+| a class is moved, cancelled, or     | its students and teachers and the substitute: one   |
+| taken by another teacher            | for each person, always a pop-up (class_control.py) |
 
 Every notification is also saved for the bell list (Stage 10b), even when the person has no phone
 registered or turned that kind of pop-up off; admins also get class messages in the bell (no pop-up).
@@ -103,9 +105,10 @@ def deliver(tokens: list[str], push: Push) -> dict[str, int]:
 KIND_FOR_TYPE = {"chat": "messages", "assignment": "work", "grades": "grades", "marked": "grades",
                  "resource": "work", "given_back": "work", "submitted": "submitted",
                  "request": "requests", "my_request": "requests", "approval": "requests", "break_ends": "requests",
-                 "new_login": "requests"}
+                 "new_login": "requests", "class_change": "classes"}
 SWITCHES = ("messages", "work", "grades")  # the kinds a person can turn off (pop-ups only)
-ALWAYS = ("requests",)  # the answer to something the student asked for, or a request that waits for an answer
+# always a pop-up: the answer to something the student asked for, a request that waits, or a class at another time
+ALWAYS = ("requests", "classes")
 
 
 def kind_of(push: Push) -> str:
@@ -166,6 +169,35 @@ def on_placed(background: BackgroundTasks, db: Session, actor: User, names: list
                             .where(UserLevel.level == "enrollment", User.is_active.is_(True)))) - {actor.id}
     title = "A new student needs a login" if len(names) == 1 else f"{len(names)} new students need a login"
     queue(background, db, people, Push(title=title, body=_short(f"{section}: {', '.join(names)}"), data={"type": "new_login"}))
+
+
+CHANGED = {"move": "moved", "cancel": "cancelled", "substitute": "with another teacher", "usual": "as planned again"}
+
+
+def on_class_change(background: BackgroundTasks, db: Session, people: list[int], kind: str, classes: list[tuple]) -> None:
+    """These people have the same changed classes: (before, after) of app.services.schedule.Meeting."""
+    def day(d) -> str:
+        return f"{d:%a} {d.day} {d:%b}"
+
+    def when(m) -> str:
+        return day(m.day or m.for_day) + (f", {m.start:%H:%M}" if m.start else "") + (f", {m.room}" if m.room else "")
+
+    before, after = classes[0]
+    if kind == "substitute":
+        to = after.substitute.teacher.full_name if after.substitute.teacher else db.get(User, after.substitute.teacher_id).full_name
+        text = f"{when(before)}: {to} takes the class"
+    elif after.day is None:
+        text = f"{when(before)}: no class" + (". The new day comes later" if kind == "move" else "")
+    else:
+        text = f"{when(before)} → {when(after)}" if kind == "move" else when(after)
+    if len(classes) == 1:
+        title = f"{_class_name(before.offering)}: class {CHANGED[kind]}"
+    else:
+        title = f"{len(classes)} classes {CHANGED[kind]}"
+        text = _short(f"{day(before.day or before.for_day)}{f' → {day(after.day)}' if kind == 'move' and after.day else ''}: "
+                      + ", ".join(dict.fromkeys(b.offering.subject.name for b, _ in classes)), 200)
+    queue(background, db, people, Push(title=title, body=text, data={
+        "type": "class_change", "offering_id": str(before.offering.id), "day": str(after.day or before.day or before.for_day)}))
 
 
 def class_teachers(db: Session, offering_id: int) -> list[int]:

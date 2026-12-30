@@ -139,6 +139,7 @@ class AppUser {
     this.rights = const [],
     this.jobTitle,
     this.emailStep = false,
+    this.head,
   });
 
   final int id;
@@ -164,6 +165,13 @@ class AppUser {
   /// Needs a code by email on a new phone, and to change the email address (Stage 11d).
   final bool emailStep;
 
+  /// A head of program: which one, and the ticks of the founder. As the server sent it.
+  final Map<String, dynamic>? head;
+
+  /// "BIT", only for a head who may see the timetable of the whole program.
+  String? get headSees =>
+      head != null && (head!['may'] as List).contains('see') ? (head!['program'] as Map)['code'] as String : null;
+
   bool get isFounder => levels.contains('founder');
   bool get isAdmin => role == Role.admin || levels.contains('admin');
 
@@ -179,6 +187,13 @@ class AppUser {
   /// The page Reports in the app: the founder, the admin, and management with this tick who also have another office
   /// page here. Who only looks at numbers uses the website.
   bool get seesReports => isFounder || isAdmin || (seesChanges && rights.contains('see_reports'));
+
+  /// The page Timetable: the own week, or the week of every section, teacher and room ([seesAllClasses]).
+  bool get seesTimetable => role != Role.staff || seesAllClasses;
+  bool get seesAllClasses => isAdmin || isFounder || headSees != null;
+
+  /// The page Class control: the admin decides, the founder looks.
+  bool get seesControl => isAdmin || isFounder;
 
   /// "Founder, Admin", or just the role.
   String get roleName {
@@ -211,6 +226,7 @@ class AppUser {
     rights: rights,
     jobTitle: jobTitle,
     emailStep: emailStep,
+    head: head,
   );
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
@@ -228,6 +244,7 @@ class AppUser {
     rights: ((j['rights'] as List?) ?? const []).cast<String>(),
     jobTitle: j['job_title'] as String?,
     emailStep: j['email_step'] as bool? ?? false,
+    head: j['head'] as Map<String, dynamic>?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -245,6 +262,7 @@ class AppUser {
     'rights': rights,
     'job_title': jobTitle,
     'email_step': emailStep,
+    'head': head,
   };
 }
 

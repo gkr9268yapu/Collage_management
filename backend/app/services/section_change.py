@@ -15,6 +15,7 @@ marks can differ. The late cut is already in it. Work without a mark, or without
 """
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -33,7 +34,8 @@ from app.models import (
     User,
 )
 from app.schemas.requests import MovedMark, SectionMove, SectionMoves
-from app.services import assignments, attendance, grades, student_status
+from app.services import assignments, attendance, grades, schedule, student_status
+from app.services.schedule import Schedule
 
 
 @dataclass
@@ -51,7 +53,7 @@ class Move:
     enrollment: Enrollment
     old: ClassOffering
     new: ClassOffering | None  # None: the new section does not have this subject
-    days: list[tuple[AttendanceSheet, AttendanceRecord]] = field(default_factory=list)
+    days: list[tuple[date, AttendanceSheet, AttendanceRecord]] = field(default_factory=list)
     marks: list[Mark] = field(default_factory=list)
     left: list[str] = field(default_factory=list)  # work that can't go along, and why
     to_type: list[str] = field(default_factory=list)  # work of the new class that is closed already and has no mark after it
@@ -114,14 +116,18 @@ def _find_marks(db: Session, move: Move, student: User) -> None:
 
 def _find_days(db: Session, move: Move, student: User) -> None:
     """All days, but not today when the new class has not taken it yet: its teacher marks the student there."""
-    today_there = db.scalar(select(AttendanceSheet.id).where(
-        AttendanceSheet.class_offering_id == move.new.id, AttendanceSheet.sheet_date == attendance.today()))
+    today, plan = attendance.today(), Schedule(db, [move.new])
+    today_there = set(db.scalars(select(AttendanceSheet.for_day).where(
+        AttendanceSheet.class_offering_id == move.new.id, AttendanceSheet.sheet_date == today)))
     for sheet, record in db.execute(
             select(AttendanceSheet, AttendanceRecord).join(AttendanceRecord, AttendanceRecord.sheet_id == AttendanceSheet.id)
-            .where(AttendanceSheet.class_offering_id == move.old.id, AttendanceRecord.student_id == student.id)
-            .order_by(AttendanceSheet.sheet_date)).unique():
-        if today_there or sheet.sheet_date != attendance.today():
-            move.days.append((sheet, record))
+            .where(AttendanceSheet.class_offering_id == move.old.id, AttendanceRecord.student_id == student.id, schedule.counts())
+            .order_by(*schedule.IN_ORDER)).unique():
+        # the same class of the timetable in the new section: it can take place on another day there, or not at all
+        there = plan.meeting(move.new, sheet.for_day)
+        if there is None or there.day is None or there.day > today or (there.day == today and sheet.for_day not in today_there):
+            continue
+        move.days.append((there.day, sheet, record))
 
 
 def _old_sections(db: Session, student: User) -> set[int]:
@@ -178,11 +184,11 @@ def _join(db: Session, move: Move) -> None:
 
 
 def _copy_days(db: Session, actor: User, move: Move) -> None:
-    sheets = {s.sheet_date: s for s in db.scalars(select(AttendanceSheet).where(AttendanceSheet.class_offering_id == move.new.id))}
-    for old_sheet, r in move.days:
-        sheet = sheets.get(old_sheet.sheet_date)
+    sheets = {(s.for_day, s.sheet_date): s for s in db.scalars(select(AttendanceSheet).where(AttendanceSheet.class_offering_id == move.new.id))}
+    for day, old_sheet, r in move.days:
+        sheet = sheets.get((old_sheet.for_day, day))
         if sheet is None:  # the new class has not taken this day: only this student is on it
-            sheet = AttendanceSheet(class_offering_id=move.new.id, sheet_date=old_sheet.sheet_date, taken_by=old_sheet.taken_by)
+            sheet = AttendanceSheet(class_offering_id=move.new.id, sheet_date=day, for_day=old_sheet.for_day, taken_by=old_sheet.taken_by)
             db.add(sheet)
             db.flush()
         there = next((x for x in sheet.records if x.student_id == r.student_id), None)

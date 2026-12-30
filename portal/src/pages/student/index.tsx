@@ -5,6 +5,7 @@ import { ResourcesPage } from '../shared/Resources'
 import { AttendancePage, ClassAttendancePage } from './Attendance'
 import { ClassGradesPage, GradesPage, HistoryPage } from './Grades'
 import { HomePage } from './Home'
+import { MyTimetablePage } from '../shared/Timetable'
 import { RequestsPage } from './Requests'
 import { MyTeachersPage } from './Teachers'
 import { ClassPage, WorkListPage, WorkPage } from './Work'
@@ -14,6 +15,7 @@ export default function StudentPages() {
     <Routes>
       <Route index element={<HomePage />} />
       <Route path="attendance" element={<AttendancePage />} />
+      <Route path="timetable" element={<MyTimetablePage />} />
       <Route path="work" element={<WorkListPage />} />
       <Route path="work/:id" element={<WorkPage />} />
       <Route path="grades" element={<GradesPage />} />

@@ -35,7 +35,7 @@ def test_sets_up_a_session_in_one_upload(client, db, world, admin_headers):
            "mar-apr 2027,it101,n,t002\n")    # existing class, names in any case
     r = upload(client, admin_headers, csv)
     assert r.status_code == 200, r.text
-    assert r.json() | {"columns": None} == {"rows": 3, "classes_created": 2, "teachers_assigned": 3, "students_enrolled": 4,
+    assert r.json() | {"columns": None} == {"rows": 3, "classes_created": 2, "teachers_assigned": 3, "students_enrolled": 4, "times_set": 0, "warnings": [],
                                          "preview": False, "columns": None}
 
     db.expire_all()

@@ -35,6 +35,11 @@ IMPORT_FIELDS: dict[str, list[str]] = {
     "class_days": ["class days", "class weekdays", "weekdays", "days"],
     "holidays": ["holidays", "holiday"],
     "session": ["session", "session name", "academic session", "term", "semester"],
+    "hour": ["hour", "class hour", "period", "class no", "class number"],
+    "start_time": ["start time", "class start", "time from", "from time"],
+    "end_time": ["end time", "class end", "time to", "to time"],
+    "room": ["room", "room no", "room number", "classroom", "class room"],
+    "on_days": ["on days", "days", "weekdays", "class days", "day"],
     "subject_code": ["subject code", "subject", "course code", "module code", "code"],
 }
 

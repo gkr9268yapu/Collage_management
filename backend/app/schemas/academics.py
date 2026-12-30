@@ -243,5 +243,7 @@ class TimetableResultOut(OutModel):
     classes_created: int
     teachers_assigned: int
     students_enrolled: int
+    times_set: int = 0  # classes that got a time or a room, or another one
+    warnings: list[str] = []  # clashes of teacher, section or room; the import works all the same
     preview: bool = False
     columns: dict[str, str] = {}

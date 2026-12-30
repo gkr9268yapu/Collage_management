@@ -8,11 +8,17 @@ For every row the server
 
 All-or-nothing, like the other imports: if any row is wrong nothing changes and
 every problem is listed with its line number. Uploading the same file again
-changes nothing (no duplicates). Students the admin removed (dropped) from a
+changes nothing (no duplicates).
+
+Optional: when and where the class meets. `hour` is a class hour of the college ("Day 1"), or `start_time` and
+`end_time` are written freely; `room`; `on_days` only when the time is for some weekdays ("Fri"). A file without these
+columns leaves the times as they are. Clashes only warn. Students the admin removed (dropped) from a
 class by hand stay removed.
 """
+import re
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import time
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -29,11 +35,19 @@ from app.models import (
     TeacherProfile,
     User,
 )
+from app.schemas.timetable import TimeIn
+from app.services import class_times
+from app.services.calendar import parse_weekdays
 from app.services.enrollments import section_students
+from app.services.schedule import Schedule
+from app.services.session_import import _weekdays
 from app.services.table_import import read_table
 
 REQUIRED = ["session", "subject_code", "section_name"]
-OPTIONAL = ["employee_no", "program_code", "batch_year"]
+TIMES = ["hour", "start_time", "end_time", "room", "on_days"]
+OPTIONAL = ["employee_no", "program_code", "batch_year", *TIMES]
+_TIME = re.compile(r"(\d{1,2})(?:[:.](\d{2}))?(?::\d{2})?\s*([ap])?\.?m?\.?$", re.IGNORECASE)
+_HOUR = re.compile(r"(.*?)[\s,:-]*(\d{1,2})\s*(?:st|nd|rd|th)?\s*(?:class|period|hour)?$", re.IGNORECASE)
 # optional: employee_no, program_code (only if two programs share a subject code),
 #           batch_year (only if a program has two sections with the same name)
 
@@ -45,6 +59,45 @@ class TimetableResult:
     teachers_assigned: int
     students_enrolled: int
     columns: dict[str, str]
+    times_set: int = 0
+    warnings: list[str] = field(default_factory=list)
+
+
+def read_time(text: str) -> time:
+    """"10:30", "10.30", "2:15 PM", "14:15:00" (Excel)."""
+    found = _TIME.search(text.strip())
+    if found:
+        hour, minute, half = int(found[1]), int(found[2] or 0), (found[3] or "").lower()
+        if half and 1 <= hour <= 12:
+            hour = hour % 12 + (12 if half == "p" else 0)
+        if (found[2] or half) and hour < 24 and minute < 60:
+            return time(hour, minute)
+    raise ValueError(f"{text!r} is not a time; write it like 10:30 or 2:15 PM")
+
+
+def _time_of(row: dict[str, str], hours: dict[str, dict[int, int]]) -> TimeIn | None:
+    """The time and room of one row, or None when it has none. ValueError: what is wrong with it."""
+    hour, start, end, room = (row.get(k, "") for k in ("hour", "start_time", "end_time", "room"))
+    if not (hour or start or end):
+        return None  # a room or days alone say nothing: older files can have such columns
+    if len(room) > 40:
+        raise ValueError("room: at most 40 characters")
+    if hour:
+        if start or end:
+            raise ValueError("write either the hour, or start_time and end_time")
+        found = _HOUR.match(hour.strip())
+        shift = " ".join(found[1].split()).casefold() if found else ""
+        numbers = hours.get(shift) if shift else next(iter(hours.values())) if len(hours) == 1 else None
+        if not found or not numbers or int(found[2]) not in numbers:
+            known = ", ".join(f"{s.capitalize()} {n}" for s, ns in hours.items() for n in ns) or "none yet, write them in Settings first"
+            raise ValueError(f"unknown class hour {hour!r}; known: {known}")
+        return TimeIn(hour_id=numbers[int(found[2])], room=room or None)
+    if not (start and end):
+        raise ValueError("a time needs the hour, or start_time and end_time")
+    first, last = read_time(start), read_time(end)
+    if last <= first:
+        raise ValueError("end_time must be after start_time")
+    return TimeIn(start=first, end=last, room=room or None)
 
 
 def _pick_pairs(subjects: list[Subject], sections: list[Section]) -> list[tuple[Subject, Section]]:
@@ -72,6 +125,11 @@ def import_timetable(db: Session, content: bytes, preview: bool = False) -> Time
             select(User, TeacherProfile.employee_no).join(TeacherProfile, TeacherProfile.user_id == User.id)
         ).all()
     }
+
+    hours: dict[str, dict[int, int]] = defaultdict(dict)
+    for h in class_times.hours_out(db):
+        hours[h.shift.casefold()][h.number] = h.id
+    times: dict[tuple[int, int, int], dict[int, TimeIn]] = defaultdict(dict)
 
     # planned work: (session_id, subject_id, section_id) -> set of teacher ids
     plan: dict[tuple[int, int, int], set[int]] = {}
@@ -126,6 +184,22 @@ def import_timetable(db: Session, content: bytes, preview: bool = False) -> Time
                 fail(f"teacher {emp} is deactivated")
                 continue
             teacher_ids.add(teacher.id)
+        try:
+            when = _time_of(row, hours)
+            days = [0] if when is None or not row.get("on_days") else _weekdays(row["on_days"])
+        except ValueError as e:
+            fail(str(e))
+            continue
+        if when is not None:
+            weekdays = parse_weekdays(session.class_weekdays)
+            if any(d and d not in weekdays for d in days):
+                fail(f"on_days: {session.name} has no class on all of these days")
+            elif days == weekdays:
+                days = [0]
+            for d in days:
+                if times[session.id, subject.id, section.id].setdefault(d, when) != when:
+                    fail(f"{code} / {sec_name} has two different times for the same day")
+                    break
 
     if errors:
         raise HTTPException(
@@ -133,7 +207,8 @@ def import_timetable(db: Session, content: bytes, preview: bool = False) -> Time
         )
 
     # ---- everything is valid: apply it in one transaction ----
-    classes_created = teachers_assigned = students_enrolled = 0
+    classes_created = teachers_assigned = students_enrolled = times_set = 0
+    timed: list[ClassOffering] = []
     students_of_section: dict[tuple[int, int], list[int]] = {}
     for (session_id, subject_id, section_id), teacher_ids in plan.items():
         offering = db.scalar(select(ClassOffering).where(
@@ -153,6 +228,10 @@ def import_timetable(db: Session, content: bytes, preview: bool = False) -> Time
             db.add(TeacherAssignment(class_offering_id=offering.id, teacher_id=tid))
             teachers_assigned += 1
 
+        if (session_id, subject_id, section_id) in times:
+            times_set += class_times.put_times(db, offering, times[session_id, subject_id, section_id])
+            timed.append(offering)
+
         if (section_id, session_id) not in students_of_section:
             students_of_section[(section_id, session_id)] = section_students(db, section_id, session_id)
         already = set(db.scalars(select(Enrollment.student_id).where(
@@ -162,8 +241,29 @@ def import_timetable(db: Session, content: bytes, preview: bool = False) -> Time
                 db.add(Enrollment(class_offering_id=offering.id, student_id=sid))
                 students_enrolled += 1
 
+    warnings = _rooms_without_time(rows) + _clashes(db, timed)
     if preview:
         db.rollback()
     else:
         db.commit()
-    return TimetableResult(len(rows), classes_created, teachers_assigned, students_enrolled, table.columns)
+    return TimetableResult(len(rows), classes_created, teachers_assigned, students_enrolled, table.columns, times_set, warnings)
+
+
+def _rooms_without_time(rows) -> list[str]:
+    lines = [str(line) for line, row in rows if row.get("room") and not any(row.get(k) for k in ("hour", "start_time", "end_time"))]
+    return [f"The room is not saved without a time (line {', '.join(lines[:10])}{' and more' if len(lines) > 10 else ''})"] if lines else []
+
+
+def _clashes(db: Session, offerings: list[ClassOffering]) -> list[str]:
+    if not offerings:
+        return []
+    db.flush()
+    for o in offerings:
+        db.refresh(o)  # with its new teachers
+    together = {o.id: o for o in class_times._together(db, [o.academic_session for o in offerings])}
+    plan, seen, out = Schedule(db, together.values()), set(), []
+    for o in offerings:
+        seen.add(o.id)  # each pair once
+        others = [x for x in together.values() if x.id not in seen]
+        out += [f"{class_times.section_name(o)}, {o.subject.name}: {text}" for text in class_times.weekly_clashes(plan, o, others)]
+    return out[:50]

@@ -77,7 +77,8 @@ def test_teacher_sees_today_classes_and_which_are_taken(client, db, world):
     card = home(client, t1)
     # only the current session's class (not the planned or completed one)
     assert card["classes_today"] == [{"offering_id": world.it_n.id, "subject_code": "IT101",
-                                      "subject_name": "Information Technology", "section_name": "N", "taken": False}]
+                                      "subject_name": "Information Technology", "section_name": "N", "taken": False, "for_day": "2027-01-20",
+                                      "start": None, "end": None, "room": None, "moved": False, "teacher": None, "substitute": False}]
     assert (card["classes_total"], card["classes_taken"], card["work"]) == (1, 0, [])
 
     take_attendance(db, world.it_n, world.teacher1)

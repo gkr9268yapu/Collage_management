@@ -229,6 +229,7 @@ def update_academic_session(session_id: int, body: AcademicSessionUpdate, db: Se
         if body.class_weekdays is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "class_weekdays can't be empty")
         session.class_weekdays = weekdays_text(body.class_weekdays)
+    before = {h.holiday_date for h in session.holidays}
     if body.holidays is not None:
         holidays_in_range([h.date for h in body.holidays], start, end)
         _set_holidays(session, body.holidays)
@@ -236,7 +237,7 @@ def update_academic_session(session_id: int, body: AcademicSessionUpdate, db: Se
         holidays_in_range([h.holiday_date for h in session.holidays], start, end)
     _apply(session, changes, ("name", "start_date", "end_date", "weeks"))
     db.flush()
-    attendance_still_fits(db, session)
+    attendance_still_fits(db, session, {h.holiday_date for h in session.holidays} - before)
     commit_or_409(db, "Academic session name already exists")
     db.refresh(session)
     return session_out(session)

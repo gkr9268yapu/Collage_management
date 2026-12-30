@@ -1,5 +1,5 @@
 """The blue "Upcoming activities" card on the home screen (Stage 10a): GET /me/home."""
-from datetime import datetime
+from datetime import date, datetime, time
 
 from app.schemas.common import OutModel
 
@@ -22,6 +22,13 @@ class TodayClassOut(OutModel):
     subject_name: str
     section_name: str | None
     taken: bool  # attendance of today is saved
+    for_day: date  # the class day of the timetable: another date when the class was moved to today
+    start: time | None = None  # None = no time in the timetable yet
+    end: time | None = None
+    room: str | None = None
+    moved: bool = False
+    teacher: str | None = None  # somebody else takes the class today
+    substitute: bool = False  # ...and that is me: I can open only this class, only today
 
 
 class HomeOut(OutModel):

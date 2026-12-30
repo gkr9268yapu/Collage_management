@@ -67,6 +67,7 @@ from app.schemas.grades import (
     StudentGrades,
 )
 from app.services import assignments as assignment_rules
+from app.services import schedule
 from app.services.attendance import (
     ClassDays,
     _sheets,
@@ -293,8 +294,8 @@ def load_for_student(db: Session, offering: ClassOffering, student_id: int, tabl
     days = db.execute(
         select(AttendanceSheet.sheet_date, AttendanceRecord.status)
         .join(AttendanceRecord, AttendanceRecord.sheet_id == AttendanceSheet.id)
-        .where(AttendanceSheet.class_offering_id == offering.id, AttendanceRecord.student_id == student_id)
-        .order_by(AttendanceSheet.sheet_date)
+        .where(AttendanceSheet.class_offering_id == offering.id, AttendanceRecord.student_id == student_id, schedule.counts())
+        .order_by(*schedule.IN_ORDER)
     ).all()
     enrolled = db.scalar(select(Enrollment.created_at).where(
         Enrollment.class_offering_id == offering.id, Enrollment.student_id == student_id))
@@ -302,7 +303,7 @@ def load_for_student(db: Session, offering: ClassOffering, student_id: int, tabl
     return ClassData(
         offering=offering, parts=components(db, offering.subject_id, offering), items=items, labels=_labels(items), subs=subs,
         typed=typed, statuses={student_id: [s for _, s in days]},
-        class_days={student_id: ClassDays(offering).from_date(joined)}, table=table,
+        class_days={student_id: ClassDays(db, offering).from_date(joined)}, table=table,
     )
 
 

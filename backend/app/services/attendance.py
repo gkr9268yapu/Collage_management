@@ -10,6 +10,9 @@ Who may change a day (checked here, on the server, every time):
   also after those days (1.26).
 - What an admin or a head set stays: the teacher can't change it any more (1.27).
 - Admin: any day of any session (still not the future).
+- Substitute teacher: the one class that the admin gave them, only on the day it takes place (4.10).
+Attendance belongs to one class of the timetable (`for_day`), not only to a date: a moved class is taken on its new
+day, and two classes of a subject on one day have two attendances. What counts is in app.services.schedule.
 Only students actively enrolled in the class can be marked. Every change is written to
 attendance_audit (old status, new status, who, from where).
 """
@@ -38,6 +41,8 @@ from app.models import (
     User,
 )
 from app.schemas.attendance import (
+    DayChange,
+    DayClass,
     DayCounts,
     DayOut,
     DayStudent,
@@ -50,9 +55,10 @@ from app.schemas.attendance import (
     SummaryOut,
     SummaryStudent,
 )
-from app.services import leave
+from app.services import leave, schedule
 from app.services.attendance_marks import MarksRule, load_rule, score
-from app.services.calendar import not_a_class_day, parse_weekdays, session_class_dates
+from app.services.calendar import not_a_class_day, parse_weekdays
+from app.services.schedule import Meeting, Schedule
 from app.services.settings import get_int
 
 
@@ -61,10 +67,46 @@ def today() -> date:
     return date.today()
 
 
+# ---------- which class ----------
+def class_on(db: Session, offering: ClassOffering, day: date) -> date:
+    """The class day of the class that takes place on `day`: the usual one, or else the first that was moved there."""
+    held = [m.for_day for m in Schedule(db, [offering]).held(day, day)]
+    return day if day in held or not held else held[0]
+
+
+def _no_class(offering: ClassOffering, m: Meeting | None, day: date, for_day: date) -> str | None:
+    """Why the class of `for_day` can't be marked on `day`, or None."""
+    if m is None or m.state == "holiday":
+        return not_a_class_day(offering.academic_session, for_day)
+    if m.day == day:
+        return None
+    if m.state == "cancelled":
+        return f"The class of {for_day} was cancelled; there is no class to mark"
+    if m.day is None:
+        return f"The class of {for_day} does not take place then. Its new day is not chosen yet"
+    return f"The class of {for_day} was moved to {m.day}" if m.state == "moved" else f"This class takes place on {for_day}, not on {day}"
+
+
+def is_substitute(user: User, m: Meeting | None) -> bool:
+    return m is not None and m.substitute is not None and m.substitute.teacher_id == user.id
+
+
+def substitute_class(db: Session, user: User, offering: ClassOffering, day: date, for_day: date) -> bool:
+    """May this person open this class as its substitute? Only on the day it takes place (4.10)."""
+    if user.role != "teacher" or offering.academic_session.status != "current":
+        return False
+    m = Schedule(db, [offering]).meeting(offering, for_day)
+    if not is_substitute(user, m):
+        return False
+    if m.day != day or day != today():
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"You take this class on {m.day}. It is open for you only on that day")
+    return True
+
+
 # ---------- who may edit ----------
-def edit_problem(db: Session, user: User, offering: ClassOffering, day: date) -> tuple[int, str] | None:
-    """None if `user` may change attendance of `day`, else (HTTP status, reason)."""
-    session = offering.academic_session
+def edit_problem(db: Session, user: User, offering: ClassOffering, day: date, for_day: date | None = None) -> tuple[int, str] | None:
+    """None if `user` may change the attendance of this class, else (HTTP status, reason). `day`: when it takes place."""
+    session, for_day = offering.academic_session, for_day or day
     if day > today():
         return status.HTTP_422_UNPROCESSABLE_CONTENT, "You can't mark attendance for a future date"
     if not session.start_date <= day <= session.end_date:
@@ -72,10 +114,10 @@ def edit_problem(db: Session, user: User, offering: ClassOffering, day: date) ->
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             f"{day} is outside this session ({session.start_date} to {session.end_date})",
         )
-    reason = not_a_class_day(session, day)
-    if reason:
+    m = Schedule(db, [offering]).meeting(offering, for_day)
+    if reason := _no_class(offering, m, day, for_day):
         return status.HTTP_422_UNPROCESSABLE_CONTENT, reason
-    if is_admin(user):
+    if is_admin(user) or (is_substitute(user, m) and session.status == "current" and day == today()):
         return None
     if not may(db, user, offering, CORRECT):
         return status.HTTP_403_FORBIDDEN, "You can look at this class, but not change it"
@@ -128,30 +170,31 @@ def _counts(statuses) -> DayCounts:
     return DayCounts(P=statuses.count("P"), LP=statuses.count("LP"), A=statuses.count("A"))
 
 
-def _sheet(db: Session, offering: ClassOffering, day: date) -> AttendanceSheet | None:
+def _sheet(db: Session, offering: ClassOffering, day: date, for_day: date) -> AttendanceSheet | None:
     return db.scalar(select(AttendanceSheet).where(
-        AttendanceSheet.class_offering_id == offering.id, AttendanceSheet.sheet_date == day
+        AttendanceSheet.class_offering_id == offering.id, AttendanceSheet.sheet_date == day, AttendanceSheet.for_day == for_day
     ))
 
 
-def get_or_create_sheet(db: Session, user: User, offering: ClassOffering, day: date) -> AttendanceSheet:
-    sheet = _sheet(db, offering, day)
+def get_or_create_sheet(db: Session, user: User, offering: ClassOffering, day: date, for_day: date) -> AttendanceSheet:
+    sheet = _sheet(db, offering, day, for_day)
     if sheet is None:
-        sheet = AttendanceSheet(class_offering_id=offering.id, sheet_date=day, taken_by=user.id)
+        sheet = AttendanceSheet(class_offering_id=offering.id, sheet_date=day, for_day=for_day, taken_by=user.id)
         db.add(sheet)
         try:
             with db.begin_nested():  # someone else may create the same day at the same moment
                 db.flush()
         except IntegrityError:
-            sheet = _sheet(db, offering, day)
+            sheet = _sheet(db, offering, day, for_day)
     return sheet
 
 
 def _sheets(db: Session, offering: ClassOffering) -> list[AttendanceSheet]:
+    """The attendance that counts: not the one of a class that was cancelled or moved away later."""
     return list(db.scalars(
         select(AttendanceSheet)
-        .where(AttendanceSheet.class_offering_id == offering.id)
-        .order_by(AttendanceSheet.sheet_date)
+        .where(AttendanceSheet.class_offering_id == offering.id, schedule.counts())
+        .order_by(*schedule.IN_ORDER)
     ))
 
 
@@ -172,16 +215,29 @@ def session_ended(offering: ClassOffering) -> bool:
 
 
 # ---------- one day ----------
-def get_day(db: Session, user: User, offering: ClassOffering, day: date) -> DayOut:
-    sheet = _sheet(db, offering, day)
+def get_day(db: Session, user: User, offering: ClassOffering, day: date, for_day: date) -> DayOut:
+    sheet = _sheet(db, offering, day, for_day)
     marks = {r.student_id: r.status for r in sheet.records} if sheet else {}
     corrected = {r.student_id: correction(db, user, offering, r.corrected_by) for r in sheet.records} if sheet else {}
     people = _with_former(db, roster(db, offering), set(marks))
-    problem = edit_problem(db, user, offering, day)
+    problem = edit_problem(db, user, offering, day, for_day)
     away = leave.on_leave(db, offering, day)
+    plan = Schedule(db, [offering])
+    m = plan.meeting(offering, for_day)
+    taken = set(db.scalars(select(AttendanceSheet.for_day).where(
+        AttendanceSheet.class_offering_id == offering.id, AttendanceSheet.sheet_date == day)))
     return DayOut(
         offering_id=offering.id,
+        subject=offering.subject.name,
+        section=f"{offering.subject.program.code}-{offering.section.name}",
         date=day,
+        for_day=for_day,
+        start=m.start if m else None,
+        end=m.end if m else None,
+        room=m.room if m else None,
+        substitute=m.substitute.teacher.full_name if m and m.substitute else None,
+        classes=[DayClass(for_day=x.for_day, start=x.start, end=x.end, room=x.room, saved=x.for_day in taken)
+                 for x in plan.held(day, day)],
         today=today(),
         session_start=offering.academic_session.start_date,
         session_end=offering.academic_session.end_date,
@@ -200,8 +256,8 @@ def get_day(db: Session, user: User, offering: ClassOffering, day: date) -> DayO
     )
 
 
-def save_day(db: Session, user: User, offering: ClassOffering, day: date, marks: list[MarkIn]) -> DayOut:
-    problem = edit_problem(db, user, offering, day)
+def save_day(db: Session, user: User, offering: ClassOffering, day: date, for_day: date, marks: list[MarkIn]) -> DayOut:
+    problem = edit_problem(db, user, offering, day, for_day)
     if problem:
         raise HTTPException(*problem)
 
@@ -216,11 +272,13 @@ def save_day(db: Session, user: User, offering: ClassOffering, day: date, marks:
             f"Not enrolled in this class: student id {', '.join(map(str, outsiders))}",
         )
 
-    sheet = get_or_create_sheet(db, user, offering, day)
+    sheet = get_or_create_sheet(db, user, offering, day, for_day)
     source = "admin" if is_admin(user) else "online"
     now = utcnow()
     existing = {r.student_id: r for r in sheet.records}
-    corrected_by = corrector(db, user, offering)
+    # the substitute is the teacher of this class, also when they are an admin
+    as_teacher = is_substitute(user, Schedule(db, [offering]).meeting(offering, for_day))
+    corrected_by = None if as_teacher else corrector(db, user, offering)
     for mark in marks:
         record = existing.get(mark.student_id)
         if record is None:
@@ -244,15 +302,16 @@ def save_day(db: Session, user: User, offering: ClassOffering, day: date, marks:
                                changed_by=user.id, source=source))
     db.commit()
     db.expire_all()
-    return get_day(db, user, offering, day)
+    return get_day(db, user, offering, day, for_day)
 
 
 # ---------- history and summary ----------
 def history(db: Session, offering: ClassOffering, date_from: date | None, date_to: date | None) -> list[HistoryDay]:
+    counting = {s.id for s in _sheets(db, offering)}
     days = [
-        HistoryDay(date=s.sheet_date, taken_by=s.taken_by_user.full_name,
+        HistoryDay(date=s.sheet_date, for_day=s.for_day, counted=s.id in counting, taken_by=s.taken_by_user.full_name,
                    counts=_counts(r.status for r in s.records))
-        for s in _sheets(db, offering)
+        for s in db.scalars(select(AttendanceSheet).where(AttendanceSheet.class_offering_id == offering.id).order_by(*schedule.IN_ORDER))
         if (date_from is None or s.sheet_date >= date_from) and (date_to is None or s.sheet_date <= date_to)
     ]
     return list(reversed(days))  # newest first
@@ -281,10 +340,10 @@ def joined_dates(db: Session, offering: ClassOffering, sheets: list[AttendanceSh
 
 
 class ClassDays:
-    """The session's class days, and how many count for a student who joined on a date."""
+    """The days on which this class takes place, and how many count for a student who joined on a date."""
 
-    def __init__(self, offering: ClassOffering):
-        self.dates = session_class_dates(offering.academic_session)
+    def __init__(self, db: Session, offering: ClassOffering):
+        self.dates = Schedule(db, [offering]).held_dates(offering)
 
     def from_date(self, joined: date | None) -> int:
         if joined is None:
@@ -299,7 +358,7 @@ def counted_from(offering: ClassOffering, joined: dict[int, date], student_id: i
 
 
 def class_days_by_student(db: Session, offering: ClassOffering, sheets: list[AttendanceSheet]) -> dict[int, int]:
-    calendar, joined = ClassDays(offering), joined_dates(db, offering, sheets)
+    calendar, joined = ClassDays(db, offering), joined_dates(db, offering, sheets)
     return defaultdict(lambda: len(calendar.dates), {sid: calendar.from_date(d) for sid, d in joined.items()})
 
 
@@ -307,7 +366,7 @@ def summary(db: Session, offering: ClassOffering) -> SummaryOut:
     rule = load_rule(db, offering)
     sheets = _sheets(db, offering)
     by_student = _statuses_by_student(sheets)
-    calendar, joined = ClassDays(offering), joined_dates(db, offering, sheets)
+    calendar, joined = ClassDays(db, offering), joined_dates(db, offering, sheets)
     people = _with_former(db, roster(db, offering), set(by_student))
     since = {u.id: counted_from(offering, joined, u.id) for u, _ in people}
     return SummaryOut(
@@ -331,12 +390,12 @@ def export_csv(db: Session, offering: ClassOffering) -> str:
     rule = load_rule(db, offering)
     sheets = _sheets(db, offering)
     by_student = _statuses_by_student(sheets)
-    calendar, joined = ClassDays(offering), joined_dates(db, offering, sheets)
+    calendar, joined = ClassDays(db, offering), joined_dates(db, offering, sheets)
     people = _with_former(db, roster(db, offering), set(by_student))
 
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(["student_no", "name", "joined_on", *[s.sheet_date.isoformat() for s in sheets],
+    writer.writerow(["student_no", "name", "joined_on", *[_column(s) for s in sheets],
                      "P", "LP", "A", "late_as_absent", "class_days", "percent",
                      *([f"marks_of_{rule.max_marks:g}"] if session_ended(offering) else [])])
     for user, _ in people:
@@ -344,35 +403,41 @@ def export_csv(db: Session, offering: ClassOffering) -> str:
         for sheet in sheets:
             for record in sheet.records:
                 if record.student_id == user.id:
-                    day_status[sheet.sheet_date] = record.status
+                    day_status[sheet.id] = record.status
         since = counted_from(offering, joined, user.id)
         s = score(by_student.get(user.id, []), rule, calendar.from_date(since))
         writer.writerow([safe_cell(_student_no(user)), safe_cell(user.full_name), since.isoformat(),
-                         *[day_status.get(sheet.sheet_date, "") for sheet in sheets],
+                         *[day_status.get(sheet.id, "") for sheet in sheets],
                          s.present, s.late, s.absent, s.late_as_absent, s.class_days, s.percent,
                          *([s.marks] if session_ended(offering) else [])])
     return "﻿" + out.getvalue()  # the BOM makes Excel read names in UTF-8
 
 
+def _column(s: AttendanceSheet) -> str:
+    return s.sheet_date.isoformat() if s.for_day == s.sheet_date else f"{s.sheet_date} (class of {s.for_day})"
+
+
 # ---------- a student's own attendance ----------
 def my_days(db: Session, student: User, offering: ClassOffering) -> list[MyDay]:
     rows = db.execute(
-        select(AttendanceSheet.sheet_date, AttendanceRecord.status)
+        select(AttendanceSheet.sheet_date, AttendanceSheet.for_day, AttendanceRecord.status)
         .join(AttendanceRecord, AttendanceRecord.sheet_id == AttendanceSheet.id)
-        .where(AttendanceSheet.class_offering_id == offering.id, AttendanceRecord.student_id == student.id)
-        .order_by(AttendanceSheet.sheet_date)
+        .where(AttendanceSheet.class_offering_id == offering.id, AttendanceRecord.student_id == student.id, schedule.counts())
+        .order_by(*schedule.IN_ORDER)
     ).all()
     away = leave.leave_days(db, student, offering)
-    return [MyDay(date=d, status=s, on_leave=s == "A" and away(d)) for d, s in rows]
+    return [MyDay(date=d, for_day=f, status=s, on_leave=s == "A" and away(d)) for d, f, s in rows]
 
 
-def day_by_day(offering: ClassOffering, days: list[MyDay], joined: date) -> dict:
+def day_by_day(db: Session, offering: ClassOffering, days: list[MyDay], joined: date) -> dict:
     """The fields of DayByDay: the student's days and the session's calendar around them."""
     session = offering.academic_session
     return {
         "session_start": session.start_date, "session_end": session.end_date, "today": today(), "days": days,
         "class_weekdays": parse_weekdays(session.class_weekdays), "joined_on": joined,
         "holidays": [HolidayDay(date=h.holiday_date, name=h.name) for h in session.holidays],
+        "changes": [DayChange(day=m.for_day, state=m.state, to_day=m.day)
+                    for m in Schedule(db, [offering]).of(offering) if m.change is not None],
     }
 
 
@@ -385,7 +450,7 @@ def my_score(db: Session, student: User, offering: ClassOffering, days: list[MyD
         joined = local_day(enrollment.created_at)
     if days and (joined is None or days[0].date < joined):
         joined = days[0].date
-    calendar = ClassDays(offering)
+    calendar = ClassDays(db, offering)
     joined = max(joined or offering.academic_session.start_date, offering.academic_session.start_date)
     out = score_out([d.status for d in days], load_rule(db, offering), calendar.from_date(joined), with_marks=False)
     return out, joined

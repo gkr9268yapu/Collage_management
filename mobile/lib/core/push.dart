@@ -105,6 +105,7 @@ final deviceTokenProvider = Provider<DeviceTokenHolder>((ref) => DeviceTokenHold
 /// Which page the screen [path] is for the bell, and which one: the other way round of [routeForPush]. A chat tells
 /// the server by itself how far it was read. Null = no notification leads here.
 (String page, int? id)? pageForBell(String path) {
+  if (path == '/timetable') return ('timetable', null);
   final m = RegExp(
     r'^/(assignments|grades/my|grades/class|resources/class|students|requests|office/requests|office/approvals)(?:/(\d+))?$',
   ).firstMatch(path);
@@ -136,6 +137,7 @@ String? routeForPush(Map<String, dynamic> data, Role role) {
     'approval' when data['request_id'] != null => '/office/approvals/${data['request_id']}', // founder, management
     'break_ends' when data['student_id'] != null => '/students/${data['student_id']}', // admins
     'my_request' => '/requests', // students: the college answered
+    'class_change' => '/timetable?day=${data['day']}', // moved, cancelled, or another teacher
     _ => null,
   };
 }

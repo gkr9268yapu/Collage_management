@@ -10,6 +10,8 @@ const ITEMS: Record<Page, Item> = {
   records: { to: '/records', icon: 'cap', label: 'Students', on: /^\/(students|records)/ },
   teachers: { to: '/teachers', icon: 'users', label: 'Teachers' },
   courses: { to: '/courses', icon: 'book', label: 'Courses', on: /^\/courses|^\/classes\/\d+$|^\/students/ },
+  timetable: { to: '/timetable', icon: 'week', label: 'Timetable' },
+  control: { to: '/class-control', icon: 'move', label: 'Class control' },
   attendance: { to: '/attendance', icon: 'check', label: 'Attendance', on: /\/attendance/ },
   work: { to: '/work', icon: 'doc', label: 'Assignments', on: /\/work/ },
   grades: { to: '/grades', icon: 'chart', label: 'Gradebook', on: /\/grades/ },

@@ -233,7 +233,7 @@ describe('Requests for the admin', () => {
 describe('Approved leave on the attendance sheet', () => {
   it('chooses absent for this student, keeps it with one click for the others, and stays changeable', async () => {
     const row = (id: number, name: string, on_leave: boolean): DayOut['students'][number] => ({ student_id: id, student_no: `S${id}`, full_name: name, status: null, study_status: 'studying', enrolled: true, correction: null, on_leave })
-    const day: DayOut = { offering_id: 7, date: '2026-12-28', today: '2026-12-28', saved: false, taken_by: null, updated_at: null, can_edit: true, reason: null, students: [row(1, 'Asha Rai', true), row(2, 'Bina Rai', false)] } as DayOut
+    const day: DayOut = { offering_id: 7, date: '2026-12-28', for_day: '2026-12-28', classes: [], today: '2026-12-28', saved: false, taken_by: null, updated_at: null, can_edit: true, reason: null, students: [row(1, 'Asha Rai', true), row(2, 'Bina Rai', false)] } as unknown as DayOut
     const sent = serve({ ...base(person('teacher')), 'GET /offerings/7': { ...CLASS, academic_session: SESSION }, 'GET /offerings/7/attendance/day': day, 'PUT /offerings/7/attendance/day': day, 'GET /offerings/7/attendance': [], 'GET /offerings/7/attendance/summary': fail(404, 'x') })
     open('/classes/7/attendance')
     const asha = within(await find('radiogroup', 'Asha Rai'))
@@ -246,6 +246,6 @@ describe('Approved leave on the attendance sheet', () => {
     expect(asha.getByRole('radio', { name: 'Absent' })).toBeChecked()
     await userEvent.click(asha.getByRole('radio', { name: 'Late' })) // came anyway
     await userEvent.click(save)
-    expect(sent.find((s) => s.method === 'PUT')!.body).toEqual({ date: '2026-12-28', records: [{ student_id: 1, status: 'LP' }, { student_id: 2, status: 'P' }] })
+    expect(sent.find((s) => s.method === 'PUT')!.body).toEqual({ date: '2026-12-28', for_day: '2026-12-28', records: [{ student_id: 1, status: 'LP' }, { student_id: 2, status: 'P' }] })
   })
 })

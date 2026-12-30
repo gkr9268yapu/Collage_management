@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { answersRequests, givesAccess, makesCalls, roleName, seesRecords, seesReports } from '../../lib/access'
 import { useGet } from '../../lib/data'
-import { ago, isoDay, kindName, longDay, many, when } from '../../lib/format'
+import { ago, hours, isoDay, kindName, longDay, many, roomName, when } from '../../lib/format'
 import { useMe } from '../../lib/session'
 import { useSessions, weekOf } from '../../lib/sessions'
 import type { AssignmentOut, ChatOut, HomeOut, OfferingOut } from '../../lib/types'
@@ -34,10 +34,11 @@ export function HomePage() {
                   <table className="table">
                     <tbody>
                       {h.classes_today.map((c) => (
-                        <tr key={c.offering_id}>
-                          <td><Link to={`/classes/${c.offering_id}`}><b>{c.subject_name}</b></Link><small>{c.subject_code}{c.section_name && `, section ${c.section_name}`}</small></td>
+                        <tr key={`${c.offering_id} ${c.for_day}`}>
+                          <td>{c.substitute ? <b>{c.subject_name}</b> : <Link to={`/classes/${c.offering_id}`}><b>{c.subject_name}</b></Link>}<small>{c.subject_code}{c.section_name && `, section ${c.section_name}`}{c.substitute ? '. You take this class today' : c.teacher && `. ${c.teacher} takes it today`}</small></td>
+                          <td className="nowrap">{c.start && <b>{hours(c)}</b>}<small>{[roomName(c.room), c.moved && 'Moved to today'].filter(Boolean).join(', ')}</small></td>
                           <td className="wide-only">{c.taken ? <Tag kind="good">Taken</Tag> : <Tag kind="warn">Not taken yet</Tag>}</td>
-                          <td className="end"><LinkButton small kind={c.taken || admin ? 'plain' : 'main'} to={`/classes/${c.offering_id}/attendance`}>{c.taken ? 'Open' : 'Take attendance'}</LinkButton></td>
+                          <td className="end"><LinkButton small kind={c.taken || admin ? 'plain' : 'main'} to={c.substitute ? `/cover/${c.offering_id}?for=${c.for_day}` : `/classes/${c.offering_id}/attendance${c.moved ? `?for=${c.for_day}` : ''}`}>{c.taken ? 'Open' : 'Take attendance'}</LinkButton></td>
                         </tr>
                       ))}
                     </tbody>
@@ -72,6 +73,7 @@ export function OfficeHomePage() {
   const me = useMe()
   const works = (level: string) => me.levels.includes(level) // the founder finds these pages in the menu
   const doors: { may: boolean; title: string; text: string; icon: IconName; to: string }[] = [
+    { may: works('founder'), title: 'Timetable', text: 'The week of every section, teacher and room. Only to look.', icon: 'week' as const, to: '/timetable' },
     { may: works('inquiry'), title: 'Inquiries', text: 'Who asked about the college, and who to call again today.', icon: 'call' as const, to: '/inquiries' },
     { may: works('admission'), title: 'Applications', text: 'Collect and check the documents, then accept or refuse.', icon: 'doc' as const, to: '/applications' },
     { may: works('enrollment'), title: 'Logins', text: 'Make the student ID and the login for students who have a section.', icon: 'login' as const, to: '/logins' },

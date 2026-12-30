@@ -46,6 +46,9 @@ import '../features/office/access_screens.dart';
 import '../features/office/changes_screens.dart';
 import '../features/office/reports_screen.dart';
 import '../features/requests/admin_requests_screens.dart';
+import '../features/timetable/class_control_screen.dart';
+import '../features/timetable/class_times_screens.dart';
+import '../features/timetable/timetable_screen.dart';
 import '../features/requests/ask_other_screen.dart';
 import '../features/requests/my_requests_screens.dart';
 import '../features/profile/logins_screen.dart';
@@ -73,6 +76,7 @@ Object redirectInputs(AuthState? auth) => switch (auth) {
     user.answersRequests,
     user.seesChanges,
     user.isAdmin,
+    user.seesTimetable,
   ),
   LoggedOut() => 'out',
   NeedsCode() => 'code',
@@ -98,12 +102,14 @@ String? redirectFor(AuthState auth, String location) {
       if (location.startsWith('/office/changes') && !user.seesChanges) return '/';
       if (location.startsWith('/office/reports') && !user.seesReports) return '/';
       if (location.startsWith('/office/requests') && !user.isAdmin) return '/';
+      if (location.startsWith('/office/class-control') && !user.seesControl) return '/';
+      if (location.startsWith('/timetable') && !user.seesTimetable) return '/';
       if (location.startsWith('/office/new-students') && !user.isAdmin) return '/';
       if (location.startsWith('/office/approvals') && !user.answersRequests) return '/';
       if (location.startsWith('/requests') && user.role != Role.student) return '/';
       if (user.role == Role.staff && location != '/' && !_officePages.any(location.startsWith)) return '/';
       if (location.startsWith('/admin') && user.role != Role.admin) return '/';
-      if (location.startsWith('/attendance/class') && user.role == Role.student) return '/';
+      if (RegExp('^/attendance/(class|cover)').hasMatch(location) && user.role == Role.student) return '/';
       if (location.startsWith('/attendance/my') && user.role != Role.student) return '/';
       final staffOnly =
           location.startsWith('/submissions/') ||
@@ -125,10 +131,12 @@ String? redirectFor(AuthState auth, String location) {
 }
 
 /// All that a person of the office can open: no classes, students or marks.
-const _officePages = ['/office/', '/feature/', '/profile', '/notifications'];
+const _officePages = ['/office/', '/timetable', '/feature/', '/profile', '/notifications'];
 
 /// Tiles that have real screens for every role.
 const tileRoutes = {
+  'timetable': '/timetable',
+  'control': '/office/class-control',
   'access': '/office/access',
   'changes': '/office/changes',
   'reports': '/office/reports',
@@ -175,11 +183,17 @@ final _noBar = {
   '/admin/subjects/:id/parts',
   '/admin/grade-scale',
   '/attendance/class/:id',
+  '/attendance/cover/:id',
   '/admin/attendance-settings',
+  '/admin/class-hours',
+  '/admin/classes/:id/times',
   '/office/access/:id',
   '/requests/new',
   '/requests/new/:kind',
 };
+
+/// Light blue-grey pages with white cards.
+const _soft = {'/office/reports', '/office/class-control', '/timetable'};
 
 List<GoRoute> _withBars(List<GoRoute> routes) {
   assert(_noBar.every((path) => routes.any((r) => r.path == path)), 'a path in _noBar has no page');
@@ -191,7 +205,7 @@ List<GoRoute> _withBars(List<GoRoute> routes) {
         GoRoute(
           path: r.path,
           redirect: r.redirect,
-          builder: (context, state) => WithNavBar(soft: r.path == '/office/reports', child: r.builder!(context, state)),
+          builder: (context, state) => WithNavBar(soft: _soft.contains(r.path), child: r.builder!(context, state)),
         ),
   ];
 }
@@ -367,7 +381,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/admin/grade-scale', builder: (_, _) => const GradeScaleScreen()),
       GoRoute(path: '/attendance', builder: (_, _) => const AttendanceHomeScreen()),
-      GoRoute(path: '/attendance/class/:id', builder: (_, s) => sheetFromRoute(_id(s), s.uri.queryParameters['date'])),
+      GoRoute(path: '/attendance/class/:id', builder: (_, s) => sheetFromRoute(_id(s), s.uri.queryParameters)),
+      GoRoute(
+        path: '/attendance/cover/:id',
+        builder: (_, s) => sheetFromRoute(_id(s), s.uri.queryParameters, cover: true),
+      ),
       GoRoute(
         path: '/attendance/class/:id/changes',
         builder: (_, s) => ChangesScreen(offeringId: _id(s)),
@@ -389,6 +407,22 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, s) => MyClassScreen(offeringId: _id(s)),
       ),
       GoRoute(path: '/admin/attendance-settings', builder: (_, _) => const AttendanceSettingsScreen()),
+      GoRoute(
+        path: '/timetable',
+        builder: (_, s) => TimetableScreen(day: DateTime.tryParse(s.uri.queryParameters['day'] ?? '')),
+      ),
+      GoRoute(
+        path: '/office/class-control',
+        builder: (_, s) => ClassControlScreen(
+          day: DateTime.tryParse(s.uri.queryParameters['day'] ?? ''),
+          pick: s.uri.queryParameters['pick'],
+        ),
+      ),
+      GoRoute(path: '/admin/class-hours', builder: (_, _) => const ClassHoursScreen()),
+      GoRoute(
+        path: '/admin/classes/:id/times',
+        builder: (_, s) => ClassTimesScreen(offeringId: _id(s)),
+      ),
       GoRoute(path: '/office/access', builder: (_, _) => const AccessScreen()),
       GoRoute(
         path: '/office/access/:id',

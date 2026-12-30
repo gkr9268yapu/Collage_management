@@ -197,6 +197,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     'messages' => Icons.chat_rounded,
     'grades' => Icons.workspace_premium_rounded,
     'requests' => Icons.mail_rounded,
+    'classes' => Icons.event_repeat_rounded,
     'submitted' => Icons.assignment_turned_in_rounded,
     _ => Icons.description_rounded,
   };

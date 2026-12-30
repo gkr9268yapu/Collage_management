@@ -30,6 +30,7 @@ from app.models import (
     ChangeLog,
     ChangeRow,
     ClassOffering,
+    ClassTime,
     ComponentMark,
     Enrollment,
     GradeComponent,
@@ -130,7 +131,7 @@ def _why_not_in_class(db: Session, actor: User, change: ChangeLog, rows: list[Ro
         return f"{change.actor_name} did this as {LEVEL_NAMES[change.level]}, so it stays. Ask {change.actor_name} if it is wrong"
     tables, office = {r.table for r in rows}, lv.is_founder(actor) or lv.is_admin(actor)
     if tables & {"attendance_sheets", "attendance_records"}:
-        problem = attendance.edit_problem(db, actor, offering, _day_of(db, rows))
+        problem = attendance.edit_problem(db, actor, offering, *_day_of(db, rows))
         return problem[1] if problem and not (lv.is_founder(actor) and problem[0] == status.HTTP_403_FORBIDDEN) else None
     if office:
         return None
@@ -144,14 +145,18 @@ def _why_not_in_class(db: Session, actor: User, change: ChangeLog, rows: list[Ro
     return "Only the teacher of the class or the admin can do this"
 
 
-def _day_of(db: Session, rows: list[Row]) -> date:
+def _day_of(db: Session, rows: list[Row]) -> tuple[date, date]:
+    """When the class took place, and its class day in the timetable (missing in changes before Stage 15: the same)."""
+    def days(sheet: dict) -> tuple[date, date]:
+        return date.fromisoformat(sheet["sheet_date"]), date.fromisoformat(sheet.get("for_day") or sheet["sheet_date"])
+
     for r in rows:
         if r.table == "attendance_sheets":
-            return date.fromisoformat(r.all["sheet_date"])
+            return days(r.all)
     names = Names(db, rows)
     r = rows[0]
     record = names.find("attendance_records", r.key) if r.op == "changed" else r.all
-    return date.fromisoformat(names.find("attendance_sheets", record["sheet_id"])["sheet_date"])
+    return days(names.find("attendance_sheets", record["sheet_id"]))
 
 
 # ---------- reading ----------
@@ -290,7 +295,8 @@ _AGAIN = {AttendanceSheet: "the attendance of this day was taken again by now. D
           AttendanceRecord: "this student was marked again on that day",
           ComponentMark: "this student has a new mark by now. Remove that one first",
           Submission: "this student has handed in or was marked again by now",
-          AssignmentQuestion: "the questions were changed again by now. Revert that change first"}
+          ClassTime: "this class has another time by now. Change it on the page Timetable",
+         AssignmentQuestion: "the questions were changed again by now. Revert that change first"}
 
 
 def _save(db: Session, added: bool, label: str, hint: str = "", model=None) -> None:
@@ -385,6 +391,8 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
     """Puts the old values back, without saving for good. Returns what the person must know before."""
     if step := next((r for r in rows if r.table == "student_logins"), None):
         raise Blocked(_LOGIN_PAGE if step.op == "changed" and "accounts_at" in step.new or "made_at" in step.all and step.all["made_at"] else _SECTION_PAGE)
+    if any(r.table in ("class_actions", "class_changes") and r.op != "deleted" for r in rows):  # deleted: together with its class
+        raise Blocked(_CONTROL_PAGE)
     work = _class_work(db, actor, change)
     names, warnings, did = Names(db, rows), [], 0
     had_founder = _founder_there(db)
@@ -465,6 +473,7 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
 
 
 _SECTION_PAGE = "This has its own way back: on the page New students, where the student can be put back in the list or placed again"
+_CONTROL_PAGE = "This has its own way back: on the page Class control, under Record of changes. The students and teachers are told there"
 _LOGIN_PAGE = "This has its own way back: on the pages of Enrollment, where the login can be closed or opened and the tick taken away"
 
 

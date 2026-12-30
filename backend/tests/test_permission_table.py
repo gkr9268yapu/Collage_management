@@ -14,6 +14,8 @@ Who:  public = no login · any = any logged-in user · admin · staff = admin or
       records = Level 2, the founder, management with the right for student records and the admin ·
       inquiry / admission / enrollment = that department; the founder only looks (GET) ·
       applicants = Inquiry, Admission and the founder · new = the page New students: the admin, and the founder looks ·
+      own = a teacher or a student, the own week · timetable = the admin, the founder, and a head with the tick to see ·
+      control = the page Class control: the admin, and the founder looks ·
       changes = the admin, the founder, management with one of these two rights, and a teacher (only the work in their
       own classes)
 Scope (what the ids in the path belong to, for the "other person" test):
@@ -179,6 +181,17 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("POST", "/new-students/section"): ("admin", None),
     ("POST", "/new-students/{user_id}/put-back"): ("admin", None),
     ("DELETE", "/new-students/{user_id}"): ("admin", None),
+    ("GET", "/me/timetable"): ("own", None),  # only my own week (tests/test_class_times.py)
+    ("GET", "/timetable/choices"): ("timetable", None),
+    ("GET", "/timetable/week"): ("timetable", None),
+    ("GET", "/class-control"): ("control", None),
+    ("GET", "/class-control/record"): ("control", None),
+    **{("POST", "/class-control" + p): ("admin", None) for p in ("", "/preview", "/free-days", "/free-teachers",
+                                                                 "/{action_id}/preview-back", "/{action_id}/take-back")},
+    ("GET", "/admin/class-hours"): ("admin", None),
+    ("PUT", "/admin/class-hours"): ("admin", None),
+    ("GET", "/admin/offerings/{offering_id}/times"): ("admin", None),
+    ("PUT", "/admin/offerings/{offering_id}/times"): ("admin", None),
     ("GET", "/admin/document-kinds"): ("admin", None),
     ("PUT", "/admin/document-kinds"): ("admin", None),
     **{(m, "/student-logins" + p): ("enrollment", None) for m, p in [
@@ -257,6 +270,9 @@ ALLOWED_ROLES = {
     "staff": {"admin", "teacher"},
     "student": {"student"},
     "teacher": {"teacher"},
+    "own": {"teacher", "student"},
+    "timetable": {"admin"},
+    "control": {"admin"},
     "access": set(),
     "approvals": set(),
     "calls": {"admin"},
@@ -271,7 +287,7 @@ ALLOWED_ROLES = {
 }
 ALL_IDS = ["offering_id", "assignment_id", "submission_id", "reply_id", "file_id", "student_id", "session_id",
            "user_id", "program_id", "section_id", "subject_id", "teacher_id", "message_id", "poll_id",
-           "resource_id", "change_id", "request_id", "applicant_id", "note_id", "document_id"]
+           "resource_id", "change_id", "request_id", "applicant_id", "note_id", "document_id", "action_id"]
 LOGINS = {"admin": ("admin1", "admin"), "teacher": ("T001", "teacher"), "student": ("S001", "student")}
 
 
@@ -454,7 +470,7 @@ def test_every_address_with_every_level(client, db, world, records, level):
         status = ask(client, headers, records, world, method, path).status_code
         opens = {"access": ("founder", "access"), "changes": ("founder", "access", "management"),
                  "approvals": ("founder", "access", "management"), "calls": ("reception",), "reports": ("founder", "access", "management", "numbers"),
-                 "records": ("founder", "access", "management", "records"), "applicants": ("founder", "inquiry", "admission"), "new": ("founder",),
+                 "records": ("founder", "access", "management", "records"), "applicants": ("founder", "inquiry", "admission"), "new": ("founder",), "timetable": ("founder",), "control": ("founder",),
                  **{x: (x, "founder") if method == "GET" else (x,) for x in ("inquiry", "admission", "enrollment")}}.get(who, ())
         if (method, path) in FOR_EVERYBODY or level in opens:
             if status in (401, 403) and not (level == "access" and who == "access" and method != "GET"):

@@ -16,7 +16,9 @@ class AttendanceSheet(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     class_offering_id: Mapped[int] = mapped_column(ForeignKey("class_offerings.id"))
-    sheet_date: Mapped[date] = mapped_column(Date)
+    sheet_date: Mapped[date] = mapped_column(Date)  # the day on which the class took place
+    # the class day of the timetable it belongs to: another day only when the class was moved (Stage 15)
+    for_day: Mapped[date] = mapped_column(Date, default=lambda c: c.get_current_parameters()["sheet_date"])
     taken_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
 
     taken_by_user: Mapped[User] = relationship(lazy="joined")

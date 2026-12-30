@@ -194,7 +194,7 @@ describe('settings and the look', () => {
 describe('teacher', () => {
   const me = person('teacher', { full_name: 'Sita Sharma' })
   const day: DayOut = {
-    offering_id: 7, date: '2026-12-21', today: '2026-12-21', session_start: '2026-11-09', session_end: '2027-01-01', saved: false, taken_by: null, updated_at: null, can_edit: true, reason: null, counts: { P: 0, LP: 0, A: 0 },
+    offering_id: 7, subject: 'Database Management Systems', section: 'BIT-N', date: '2026-12-21', for_day: '2026-12-21', start: null, end: null, room: null, substitute: null, classes: [], today: '2026-12-21', session_start: '2026-11-09', session_end: '2027-01-01', saved: false, taken_by: null, updated_at: null, can_edit: true, reason: null, counts: { P: 0, LP: 0, A: 0 },
     students: [{ student_id: 11, student_no: '1', full_name: 'Asha Rai', status: null, study_status: 'studying', enrolled: true, correction: null, on_leave: false }, { student_id: 12, student_no: '2', full_name: 'Bikash Lama', status: null, study_status: 'studying', enrolled: true, correction: null, on_leave: false }],
   }
   it('takes attendance: everyone present, one late, save', async () => {
@@ -205,7 +205,7 @@ describe('teacher', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Mark everyone present' }))
     await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Bikash Lama' })).getByRole('radio', { name: 'Late' }))
     await userEvent.click(save)
-    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ date: '2026-12-21', records: [{ student_id: 11, status: 'P' }, { student_id: 12, status: 'LP' }] }))
+    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ date: '2026-12-21', for_day: '2026-12-21', records: [{ student_id: 11, status: 'P' }, { student_id: 12, status: 'LP' }] }))
   })
   it('leaves alone what the admin corrected, and marks the others', async () => {
     const fixed = { ...day, saved: true, students: [{ ...day.students[0], status: 'A' as const, correction: { by: 'College Office', locked: true } }, day.students[1]] }
@@ -215,7 +215,7 @@ describe('teacher', () => {
     expect(screen.getByText('Set by College Office')).toBeVisible()
     expect(screen.queryByRole('radiogroup', { name: 'Asha Rai' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Save attendance' }))
-    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ date: '2026-12-21', records: [{ student_id: 11, status: 'A' }, { student_id: 12, status: 'P' }] }))
+    await waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ date: '2026-12-21', for_day: '2026-12-21', records: [{ student_id: 11, status: 'A' }, { student_id: 12, status: 'P' }] }))
   })
   it('types marks past a corrected one, which has no box', async () => {
     const part = { id: 5, name: 'Project', type: 'other', max_marks: 10, typed: true, class_only: true }
@@ -406,8 +406,8 @@ describe('admin', () => {
     expect(sent.filter((s) => s.method === 'POST' && s.path.includes('import')).every((s) => s.path.endsWith('preview=true'))).toBe(true)
   })
   const item = (id: number, kind: 'discussion' | 'assignment', week_no: number, marks: number | null, more: object = {}) => ({ assignment_id: id, kind, label: `W${week_no}`, week_no, title: `Work ${id}`, max_marks: kind === 'assignment' ? 20 : 10, marks, status: marks === null ? 'missing' : 'graded', outside_app: false, counted: marks !== null, ...more })
-  const days = Array.from({ length: 13 }, (_, i) => ({ date: `2026-12-${String(i + 7).padStart(2, '0')}`, status: ['P', 'P', 'P', 'LP', 'A'][i] })).filter((d) => d.status)
-  const calendar = { session_start: '2026-12-07', session_end: '2026-12-18', today: '2026-12-15', class_weekdays: [1, 2, 3, 4, 5], holidays: [{ date: '2026-12-16', name: 'Sports day' }], joined_on: '2026-12-07', days }
+  const days = Array.from({ length: 13 }, (_, i) => `2026-12-${String(i + 7).padStart(2, '0')}`).map((date, i) => ({ date, for_day: date, status: ['P', 'P', 'P', 'LP', 'A'][i], on_leave: false })).filter((d) => d.status)
+  const calendar = { session_start: '2026-12-07', session_end: '2026-12-18', today: '2026-12-15', class_weekdays: [1, 2, 3, 4, 5], holidays: [{ date: '2026-12-16', name: 'Sports day' }], joined_on: '2026-12-07', changes: [], days }
   const work = (id: number, status: string, due_at: string) => ({ assignment_id: id, kind: 'assignment', week_no: 1, title: `Essay ${id}`, max_marks: 20, due_at, submission_id: null, result: { ...RESULT, status, final_marks: status === 'graded' ? 18 : null } })
   const parts = [{ component_id: null, name: 'Attendance', type: 'attendance', max_marks: 68, earned: 6.8, note: null }, { component_id: 1, name: 'Assignments', type: 'assignment', max_marks: 40, earned: 18, note: null }]
   const classOf = { offering: CLASS, enrolled: true, attendance: { score: { ...SCORE, days: 5, present: 3, late: 1, absent: 1, points: 4, percent: 10, class_days: 40 }, ...calendar }, work: [work(1, 'graded', '2020-01-01T00:00:00'), work(2, 'missing', '2020-01-01T00:00:00'), work(3, 'missing', '2099-01-01T00:00:00')], parts, so_far: { total: 24.8, max_total: 108 }, grade: null }

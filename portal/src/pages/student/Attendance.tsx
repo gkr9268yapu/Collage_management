@@ -1,9 +1,10 @@
+import { Fragment } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { query } from '../../lib/api'
 import { useGet } from '../../lib/data'
 import { day, many, num, toDay } from '../../lib/format'
 import { SessionPicker, useSessions } from '../../lib/sessions'
-import { schoolWeeks } from '../../lib/weeks'
+import { fromText, goneText, schoolWeeks, type SchoolDay } from '../../lib/weeks'
 import type { MyClassAttendance, MyClassDetail } from '../../lib/types'
 import { Empty, Load, Mark, PageHead } from '../../ui/kit'
 import { AttendanceBar, lateNote } from '../shared/parts'
@@ -56,9 +57,7 @@ export function Calendar({ d }: { d: MyClassDetail }) {
               <th>{i + 1}</th>
               {w.map((x) => (
                 <td key={x.date} className={x.date === d.today ? 'today' : ''} title={x.holiday ? `Holiday: ${x.holiday}` : undefined}>
-                  {(x.inSession && !x.beforeJoining) || x.mark ? (
-                    <><small>{toDay(x.date).getDate()}/{toDay(x.date).getMonth() + 1}</small>{x.mark ? <><Mark value={x.mark} />{x.leave && <span className="leave">On leave</span>}</> : x.holiday ? <span className="holiday">{x.holiday}</span> : <span className="dot none">{x.future ? '' : '–'}</span>}</>
-                  ) : null}
+                  {(x.inSession && !x.beforeJoining) || x.marks.length > 0 ? <><small>{toDay(x.date).getDate()}/{toDay(x.date).getMonth() + 1}</small><DayCell x={x} /></> : null}
                 </td>
               ))}
             </tr>
@@ -66,6 +65,16 @@ export function Calendar({ d }: { d: MyClassDetail }) {
         </tbody>
       </table>
     </div>
+  )
+}
+
+function DayCell({ x }: { x: SchoolDay }) {
+  return (
+    <>
+      {x.marks.map((m) => <Fragment key={m.from ?? ''}><Mark value={m.mark} />{m.leave && <span className="leave">On leave</span>}{m.from && <span className="holiday">{fromText(m.from)}</span>}</Fragment>)}
+      {x.gone ? <span className="holiday">{goneText(x.gone)}</span> : x.marks.length > 0 ? null : x.holiday ? <span className="holiday">{x.holiday}</span> : <span className="dot none">{x.future ? '' : '–'}</span>}
+      {x.comes.filter((d) => !x.marks.some((m) => m.from === d)).map((d) => <span key={d} className="holiday">{fromText(d)}</span>)}
+    </>
   )
 }
 

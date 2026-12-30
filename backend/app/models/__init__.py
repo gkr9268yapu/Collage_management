@@ -33,9 +33,14 @@ from app.models.levels import ManagementRight, ProgramHead, UserLevel
 from app.models.notifications import Notification, NotificationSettings
 from app.models.requests import StudentRequest, request_classes
 from app.models.resources import Resource
+from app.models.timetable import ClassAction, ClassChange, ClassHour, ClassTime
 from app.models.users import BackupCode, DeviceToken, LoginCode, LoginDevice, RefreshToken, StudentLogin, StudentProfile, StudentStatus, TeacherProfile, User
 
 __all__ = [
+    "ClassAction",
+    "ClassChange",
+    "ClassHour",
+    "ClassTime",
     "StudentLogin",
     "Applicant",
     "ApplicantDocument",

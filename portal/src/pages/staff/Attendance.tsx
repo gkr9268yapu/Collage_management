@@ -1,9 +1,9 @@
 import { useQueries } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { api, download } from '../../lib/api'
+import { api, download, query } from '../../lib/api'
 import { keyOf, useGet, useSave } from '../../lib/data'
-import { day, leftText, longDay, many, num, whenIn } from '../../lib/format'
+import { day, hours, leftText, longDay, many, num, roomName, whenIn } from '../../lib/format'
 import type { DayOut, HistoryDay, OfferingOut, SummaryOut } from '../../lib/types'
 import { useUnsaved } from '../../lib/unsaved'
 import { Icon } from '../../ui/icons'
@@ -16,9 +16,9 @@ const CHOICES: [P, string][] = [['P', 'Present'], ['LP', 'Late'], ['A', 'Absent'
 export function AttendanceDayPage() {
   const { id } = useParams()
   const [params, setParams] = useSearchParams()
-  const date = params.get('date')
+  const date = params.get('date'), forDay = params.get('for')
   const o = useGet<OfferingOut>(`/offerings/${id}`)
-  const d = useGet<DayOut>(`/offerings/${id}/attendance/day${date ? `?date=${date}` : ''}`)
+  const d = useGet<DayOut>(`/offerings/${id}/attendance/day${query({ date, for_day: forDay })}`)
   const exported = useSave(() => download(`/offerings/${id}/attendance/export`))
   return (
     <Load q={o}>
@@ -29,10 +29,39 @@ export function AttendanceDayPage() {
             <LinkButton to={`/classes/${id}/attendance/summary`}>Summary</LinkButton>
             <Button busy={exported.isPending} onClick={() => exported.mutate()}>Export</Button>
           </PageHead>
-          <Load q={d}>{(x) => <>{c.academic_session.status === 'planned' && <NotStarted name={c.academic_session.name} />}<DaySheet key={x.date} d={x} isToday={x.date === x.today} /></>}</Load>
+          <Load q={d}>{(x) => <>{c.academic_session.status === 'planned' && <NotStarted name={c.academic_session.name} />}<DaySheet key={`${x.date} ${x.for_day}`} d={x} isToday={x.date === x.today} /></>}</Load>
         </>
       )}
     </Load>
+  )
+}
+
+/** For a substitute teacher: only this class, only today. The names and the attendance, nothing else (4.9). */
+export function CoverPage() {
+  const { id } = useParams()
+  const [params] = useSearchParams()
+  const q = useGet<DayOut>(`/offerings/${id}/attendance/day${query({ for_day: params.get('for') })}`)
+  return (
+    <>
+      <PageHead crumb={<Back to="/">Home</Back>} title={q.data ? `${q.data.subject}, ${q.data.section}` : 'Attendance'} sub="You take this class today. After today, its own teacher corrects the attendance." />
+      <Load q={q}>{(x) => <DaySheet key={x.for_day} d={x} isToday cover />}</Load>
+    </>
+  )
+}
+
+/** The classes of one day (two, when one was moved here), their time and room, and who takes them. */
+function ClassOfDay({ d, cover }: { d: DayOut; cover?: boolean }) {
+  const [, setParams] = useSearchParams()
+  const parts = [hours(d), roomName(d.room), d.for_day !== d.date && `This is the class of ${longDay(d.for_day)}`, d.substitute && !cover && `${d.substitute} takes this class`].filter(Boolean)
+  return (
+    <>
+      {d.classes.length > 1 && !cover && (
+        <div className="tabs" role="tablist" aria-label="Classes of this day">
+          {d.classes.map((c) => <button key={c.for_day} type="button" role="tab" aria-selected={c.for_day === d.for_day} className={c.for_day === d.for_day ? 'active' : ''} onClick={() => setParams({ date: d.date, for: c.for_day })}>{hours(c) || `Class of ${day(c.for_day)}`}{c.saved && ' (taken)'}</button>)}
+        </div>
+      )}
+      {parts.length > 0 && <p className="mute class-of-day">{parts.join('. ')}</p>}
+    </>
   )
 }
 
@@ -51,7 +80,7 @@ export function PickDate({ value, max, onPick }: { value: string; max?: string; 
   )
 }
 
-function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
+function DaySheet({ d, isToday, cover }: { d: DayOut; isToday: boolean; cover?: boolean }) {
   const base = `/offerings/${d.offering_id}/attendance`
   const saved = () => Object.fromEntries(d.students.filter((s) => s.status).map((s) => [s.student_id, s.status!])) as Record<number, P>
   const open = (s: DayOut['students'][number]) => d.can_edit && s.enrolled && !s.correction?.locked
@@ -66,20 +95,22 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
   const left = roster.filter((s) => !marks[s.student_id]).length
   const count = (p: P) => d.students.filter((s) => marks[s.student_id] === p).length
   const save = useSave(
-    () => api<DayOut>(`${base}/day`, { method: 'PUT', json: { date: d.date, records: roster.map((s) => ({ student_id: s.student_id, status: marks[s.student_id] })) } }),
-    { again: [base, '/me/home'], done: 'Attendance saved' },
+    () => api<DayOut>(`${base}/day`, { method: 'PUT', json: { date: d.date, for_day: d.for_day, records: roster.map((s) => ({ student_id: s.student_id, status: marks[s.student_id] })) } }),
+    { again: [base, '/me/home', '/me/timetable', '/timetable', '/class-control'], done: 'Attendance saved' },
   )
 
   // the last five class days before this one, and how each student does so far
-  const history = useGet<HistoryDay[]>(base).data
-  const earlier = (history ?? []).map((h) => h.date).filter((x) => x < d.date).sort().slice(-5)
-  const days = useQueries({ queries: earlier.map((x) => ({ queryKey: keyOf(`${base}/day?date=${x}`), queryFn: () => api<DayOut>(`${base}/day?date=${x}`), staleTime: 60_000 })) })
-  const summary = useGet<SummaryOut>(`${base}/summary`).data
+  const history = useGet<HistoryDay[]>(cover ? null : base).data
+  const at = (h: { date: string; for_day: string }) => `${h.date} ${h.for_day}`
+  const earlier = (history ?? []).filter((h) => h.counted && at(h) < at(d)).sort((a, b) => at(a).localeCompare(at(b))).slice(-5)
+  const days = useQueries({ queries: earlier.map((h) => `${base}/day${query({ date: h.date, for_day: h.for_day })}`).map((x) => ({ queryKey: keyOf(x), queryFn: () => api<DayOut>(x), staleTime: 60_000 })) })
+  const summary = useGet<SummaryOut>(cover ? null : `${base}/summary`).data
   const photo = (id: number) => summary?.students.find((s) => s.student_id === id)
 
   if (!d.students.length) return <Empty>No students are in this class yet. The college office enrols them.</Empty>
   return (
     <>
+      <ClassOfDay d={d} cover={cover} />
       {d.reason && <Note>{d.reason}</Note>}
       {d.can_edit && d.students.some((s) => s.correction?.locked) && <Note>What the office or the head of program set stays. Ask that person if it is wrong.</Note>}
       <div className="day-bar">
@@ -96,8 +127,8 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
           <thead>
             <tr>
               <th className="wide-only">ID</th><th>Student</th>
-              {earlier.map((x) => <th key={x} className="c wide-only earlier" title={longDay(x)}>{day(x).split(' ').slice(0, 2).join(' ')}</th>)}
-              <th className="wide-only" title="Days present, of the days taken">Present so far</th><th className="end">{isToday ? 'Today' : day(d.date)}</th>
+              {earlier.map((h) => <th key={at(h)} className="c wide-only earlier" title={longDay(h.date)}>{day(h.date).split(' ').slice(0, 2).join(' ')}</th>)}
+              {!cover && <th className="wide-only" title="Days present, of the days taken">Present so far</th>}<th className="end">{isToday ? 'Today' : day(d.date)}</th>
             </tr>
           </thead>
           <tbody>
@@ -107,8 +138,8 @@ function DaySheet({ d, isToday }: { d: DayOut; isToday: boolean }) {
                 <tr key={s.student_id}>
                   <td className="mute wide-only">{s.student_no}</td>
                   <td><div className="person"><Avatar person={{ id: s.student_id, full_name: s.full_name, photo_id: total?.photo_id }} size={34} /><div>{s.full_name}{!s.enrolled ? <small>{leftText(s)}</small> : total && total.joined_on > summary!.session_start && <small>Joined {day(total.joined_on)}</small>}{s.on_leave && <small className="on-leave">Approved leave</small>}{s.correction && <small>Set by {s.correction.by}</small>}<small className="phone-only">{s.student_no}</small></div></div></td>
-                  {earlier.map((x, i) => <td key={x} className="c wide-only earlier"><Mark value={days[i]?.data?.students.find((y) => y.student_id === s.student_id)?.status ?? null} /></td>)}
-                  <td className="wide-only">{total && <SoFar s={total} />}</td>
+                  {earlier.map((h, i) => <td key={at(h)} className="c wide-only earlier"><Mark value={days[i]?.data?.students.find((y) => y.student_id === s.student_id)?.status ?? null} /></td>)}
+                  {!cover && <td className="wide-only">{total && <SoFar s={total} />}</td>}
                   <td className="end">
                     {open(s) ? (
                       <span className="seg" role="radiogroup" aria-label={s.full_name}>
@@ -167,8 +198,8 @@ export function AttendanceSummaryPage() {
               <Load q={history}>
                 {(days) => days.length === 0 ? <p className="mute">None yet.</p> : (
                   <ul className="lines">
-                    {[...days].sort((a, b) => b.date.localeCompare(a.date)).map((h) => (
-                      <li key={h.date}><DayLink id={id!} h={h} /></li>
+                    {[...days].sort((a, b) => b.date.localeCompare(a.date) || b.for_day.localeCompare(a.for_day)).map((h) => (
+                      <li key={`${h.date} ${h.for_day}`}><DayLink id={id!} h={h} /></li>
                     ))}
                   </ul>
                 )}
@@ -183,5 +214,5 @@ export function AttendanceSummaryPage() {
   )
 }
 function DayLink({ id, h }: { id: string; h: HistoryDay }) {
-  return <Link className="line" to={`/classes/${id}/attendance?date=${h.date}`}><b>{longDay(h.date)}</b><small>{h.counts.P} present, {h.counts.LP} late, {h.counts.A} absent. {h.taken_by}</small></Link>
+  return <Link className="line" to={`/classes/${id}/attendance${query({ date: h.date, for: h.for_day === h.date ? null : h.for_day })}`}><b>{longDay(h.date)}</b><small>{h.for_day !== h.date && `Class of ${day(h.for_day)}. `}{!h.counted && 'Does not count: the class was cancelled or moved. '}{h.counts.P} present, {h.counts.LP} late, {h.counts.A} absent. {h.taken_by}</small></Link>
 }

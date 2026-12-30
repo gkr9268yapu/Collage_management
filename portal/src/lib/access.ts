@@ -20,6 +20,10 @@ export const seesApplications = levelOrFounder('admission')
 export const seesLogins = levelOrFounder('enrollment')
 /** The page New students: the admin chooses the sections, the founder only looks. */
 export const seesNewStudents = levelOrFounder('admin')
+/** The page Timetable with every class: the admin and the founder; a head of program with the tick to see, only the own program. */
+export const seesTimetable = (me: MeOut) => levelOrFounder('admin')(me) || !!me.head?.may.includes('see')
+/** The page Class control: the admin decides, the founder looks. */
+export const seesControl = levelOrFounder('admin')
 /** The page Results: the numbers of all steps for Inquiry and Admission. */
 export const seesResults = (me: Pick<MeOut, 'levels'>) => ['inquiry', 'admission'].some((x) => me.levels.includes(x))
 /** The page Change history: each of these levels sees its own changes, the founder all. A teacher finds the
@@ -52,11 +56,13 @@ export function roleName(me: MeOut): string {
 }
 
 type Shape = Pick<MeOut, 'role' | 'levels' | 'rights'>
-export type Page = 'home' | 'students' | 'records' | 'teachers' | 'courses' | 'attendance' | 'work' | 'grades' | 'chats' | 'requests' | 'inquiries' | 'applications' | 'new' | 'logins' | 'results' | 'absent' | 'reports' | 'approvals' | 'access' | 'changes'
+export type Page = 'home' | 'students' | 'records' | 'teachers' | 'courses' | 'timetable' | 'control' | 'attendance' | 'work' | 'grades' | 'chats' | 'requests' | 'inquiries' | 'applications' | 'new' | 'logins' | 'results' | 'absent' | 'reports' | 'approvals' | 'access' | 'changes'
 /** The pages in the side menu. More come with the next stages; a page that isn't built is not promised here. */
 export function pagesOf({ role, levels, rights }: Shape): Page[] {
-  const classes: Page[] = levels.includes('admin') ? ['students', 'teachers', 'courses', 'attendance', 'work', 'grades', 'chats', 'requests']
-    : role === 'teacher' ? ['attendance', 'work', 'courses', 'grades', 'chats'] : []
+  const classes: Page[] = levels.includes('admin') ? ['students', 'teachers', 'courses', 'timetable', 'control', 'attendance', 'work', 'grades', 'chats', 'requests']
+    : role === 'teacher' ? ['timetable', 'attendance', 'work', 'courses', 'grades', 'chats'] : []
+  // the founder without classes of their own only looks at them
+  if (levels.includes('founder') && !levels.includes('admin')) classes.push(...(['timetable', 'control'] as const).filter((x) => !classes.includes(x)))
   const may = (right: string) => levels.includes('founder') || (levels.includes('management') && rights.includes(right))
   const access = may('decide_access'), answers = may('decide_section')
   const calls = levels.includes('admin') || levels.includes('reception')

@@ -1,11 +1,12 @@
 import { lazy } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { NotFound } from '../../App'
-import { answersRequests, givesAccess, isAdmin, isTeacher, makesCalls, seesApplications, seesChanges, seesInquiries, seesLogins, seesNewStudents, seesRecords, seesReports, seesResults } from '../../lib/access'
+import { answersRequests, givesAccess, isAdmin, isTeacher, makesCalls, seesApplications, seesChanges, seesControl, seesInquiries, seesLogins, seesNewStudents, seesRecords, seesReports, seesResults, seesTimetable } from '../../lib/access'
 import { useMe } from '../../lib/session'
 import { ChatPage } from '../shared/Chat'
 import { ResourcesPage } from '../shared/Resources'
-import { AttendanceDayPage, AttendanceSummaryPage } from './Attendance'
+import { MyTimetablePage } from '../shared/Timetable'
+import { AttendanceDayPage, AttendanceSummaryPage, CoverPage } from './Attendance'
 import { ClassListPage, ClassPage } from './Classes'
 import { GradebookPage, StudentGradesPage } from './Gradebook'
 import { HomePage, OfficeHomePage } from './Home'
@@ -22,6 +23,8 @@ const AbsentPage = lazy(() => import('../admin/Absent'))
 const AccessPage = lazy(() => import('../admin/Access'))
 const ApprovalsPage = lazy(() => import('../admin/Approvals'))
 const ChangesPage = lazy(() => import('../admin/Changes'))
+const TimetablePage = lazy(() => import('../admin/Timetable'))
+const ClassControlPage = lazy(() => import('../admin/ClassControl'))
 const RecordsPage = lazy(() => import('../admin/Records'))
 const ReportsPage = lazy(() => import('../admin/Reports'))
 const RequestsPage = lazy(() => import('../admin/Requests'))
@@ -34,13 +37,15 @@ export default function StaffPages() {
   const me = useMe()
   const admin = isAdmin(me)
   const steps = <>{seesInquiries(me) && <Route path="inquiries" element={<InquiriesPage />} />}{seesApplications(me) && <Route path="applications" element={<ApplicationsPage />} />}{seesNewStudents(me) && <Route path="new-students" element={<NewStudentsPage />} />}{seesLogins(me) && <Route path="logins" element={<LoginsPage />} />}{seesResults(me) && <Route path="results" element={<ResultsPage />} />}</>
-  const access = <>{steps}{seesRecords(me) && <Route path="records" element={<RecordsPage />} />}{makesCalls(me) && <Route path="absent" element={<AbsentPage />} />}{seesReports(me) && <Route path="reports" element={<ReportsPage />} />}{answersRequests(me) && <Route path="approvals" element={<ApprovalsPage />} />}{givesAccess(me) && <Route path="access" element={<AccessPage />} />}{seesChanges(me) && <Route path="changes" element={<ChangesPage />} />}</>
+  const access = <>{steps}{seesTimetable(me) && <Route path="timetable" element={<TimetablePage />} />}{seesControl(me) && <Route path="class-control" element={<ClassControlPage />} />}{seesRecords(me) && <Route path="records" element={<RecordsPage />} />}{makesCalls(me) && <Route path="absent" element={<AbsentPage />} />}{seesReports(me) && <Route path="reports" element={<ReportsPage />} />}{answersRequests(me) && <Route path="approvals" element={<ApprovalsPage />} />}{givesAccess(me) && <Route path="access" element={<AccessPage />} />}{seesChanges(me) && <Route path="changes" element={<ChangesPage />} />}</>
   // the office: no classes, so none of the class pages
   if (!admin && !isTeacher(me)) return <Routes><Route index element={<OfficeHomePage />} />{seesRecords(me) && <Route path="students/:id" element={<StudentPage />} />}{access}<Route path="*" element={<NotFound />} /></Routes>
   return (
     <Routes>
       <Route index element={<HomePage />} />
       <Route path="attendance" element={<ClassListPage title="Attendance" part="attendance" />} />
+      {!seesTimetable(me) && <Route path="timetable" element={<MyTimetablePage />} />}
+      <Route path="cover/:id" element={<CoverPage />} />
       <Route path="work" element={<ClassListPage title="Assignments and DQs" part="work" />} />
       <Route path="grades" element={<ClassListPage title={admin ? 'Grades' : 'Gradebook'} part="grades" />} />
       <Route path="chats" element={<ChatPage />} />

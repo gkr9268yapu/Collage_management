@@ -18,7 +18,7 @@ from app.models import AcademicSession, AttendanceRecord, AttendanceSheet, Class
 from app.schemas.common import ProgramBrief, SectionBrief
 from app.schemas.records import RecordChoices, RecordProgram, RecordRow
 from app.schemas.reports import SessionName
-from app.services import reports
+from app.services import reports, schedule
 from app.services.attendance_marks import load_rule, score
 from app.services.students import without_moved
 
@@ -92,8 +92,8 @@ def _attendance(db: Session, students: list[User]) -> dict[int, float]:
     for student, offering, mark in db.execute(
             select(AttendanceRecord.student_id, AttendanceSheet.class_offering_id, AttendanceRecord.status)
             .join(AttendanceSheet, AttendanceSheet.id == AttendanceRecord.sheet_id)
-            .where(AttendanceRecord.student_id.in_(ids), AttendanceSheet.class_offering_id.in_(classes))
-            .order_by(AttendanceSheet.sheet_date)):
+            .where(AttendanceRecord.student_id.in_(ids), AttendanceSheet.class_offering_id.in_(classes), schedule.counts())
+            .order_by(*schedule.IN_ORDER)):
         marks[student, offering].append(mark)
     rule, out = load_rule(db), {}
     for student, mine in theirs.items():
