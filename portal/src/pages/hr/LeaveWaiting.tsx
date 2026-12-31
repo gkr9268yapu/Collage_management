@@ -21,7 +21,7 @@ export function LeaveWaiting() {
                   <td><Person person={l.employee} sub={l.position ?? l.employee.login_id} /></td>
                   <td>{datesOf(l, dayMonth)}<small>{daysText(l.days)}</small></td>
                   <td className="mute wide-only">{l.checked_by ? <>Checked by {l.checked_by}<small>{ago(l.checked_at!)}</small></> : 'Came directly'}</td>
-                  <td className="end"><LinkButton small kind={l.may_answer ? 'main' : 'plain'} to={`/approvals?list=leave&open=${l.id}`}>{l.may_answer ? 'Answer' : 'Open'}</LinkButton></td>
+                  <td className="end"><LinkButton small kind={l === list.find((x) => x.may_answer) ? 'main' : 'plain'} to={`/approvals?list=leave&open=${l.id}`}>{l.may_answer ? 'Answer' : 'Open'}</LinkButton></td>
                 </tr>
               ))}
             </tbody></table>

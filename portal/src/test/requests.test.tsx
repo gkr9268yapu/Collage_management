@@ -168,6 +168,20 @@ describe('The dashboard on Home', () => {
   const coming = { id: 13, kind: 'study_break' as const, student: { ...waiting().student, full_name: 'Bikash Thapa' }, sent_at: '2026-12-28T04:00:00', first_day: '2027-01-04', last_day: '2027-06-01', from_section: null, to_section: null }
   const founder = person('staff', { levels: ['founder'], rights: ['decide_section', 'decide_access', 'see_reports'] })
 
+  it('has one blue button: the first request to answer, and none on the pages to open', async () => {
+    const r = (id: number) => change({ id, status: 'with_office', checked_by: 'Sita', checked_at: '2026-12-28T05:00:00' })
+    serve({ ...base(founder), 'GET /approvals': [], 'GET /approvals/board': board({ waiting: [r(11), r(12)], waiting_total: 2 }) })
+    open('/')
+    await find('heading', 'Waiting for your approval 2')
+    expect(screen.getAllByRole('link', { name: 'Answer' }).map((x) => x.classList.contains('main'))).toEqual([true, false])
+    expect(await find('link', 'Open Reports')).not.toHaveClass('main')
+  })
+  it('without anything to answer, the first page to open is the blue button', async () => {
+    serve(base(person('staff', { levels: ['inquiry'] })))
+    open('/')
+    expect(await find('link', 'Open Inquiries')).toHaveClass('main')
+    expect(await find('link', 'Open My leave')).not.toHaveClass('main')
+  })
   it('shows what waits for the founder, what is with the admin, and the last answers', async () => {
     const done = change({ id: 11, status: 'approved', checked_by: 'Sita', checked_at: '2026-12-27T05:00:00', answered_by: 'Hari', answered_at: '2026-12-28T05:00:00', student: { ...waiting().student, full_name: 'Chandra Rai' } })
     serve({ ...base(founder), 'GET /approvals': [], 'GET /approvals/board': board({ waiting: [change({ status: 'with_office', checked_by: 'Sita', checked_at: '2026-12-28T05:00:00' })], waiting_total: 7, for_others: 1, with_admin: [coming], with_admin_total: 1, answered: [done] }) })

@@ -87,6 +87,7 @@ export function OfficeHomePage() {
     { may: asksLeave(me), title: 'My leave', text: 'Ask for leave, read the answer, and see how many paid days are left.', icon: 'sun' as const, to: '/my-leave' },
     { may: givesAccess(me), title: 'People and access', text: 'Add the people who work at the college, and choose what each of them may see and change.', icon: 'key' as const, to: '/access' },
   ].filter((d) => d.may)
+  const answers = answersRequests(me) || answersLeave(me) // then the main button is an answer, else it is the first door
   return (
     <>
       <PageHead title={longDay(isoDay(new Date()))} sub={`Welcome, ${me.full_name}`} />
@@ -94,11 +95,11 @@ export function OfficeHomePage() {
       {answersLeave(me) && <LeaveWaiting />}
       {doors.length > 0 && (
         <div className="doors">
-          {doors.map((d) => (
+          {doors.map((d, i) => (
             <section key={d.to} className="door">
               <h2><span className="round"><Icon name={d.icon} /></span>{d.title}</h2>
               <p>{d.text}</p>
-              <LinkButton kind="main" icon={d.icon} to={d.to}>Open {d.title}</LinkButton>
+              <LinkButton kind={i === 0 && !answers ? 'main' : 'plain'} icon={d.icon} to={d.to}>Open {d.title}</LinkButton>
             </section>
           ))}
         </div>

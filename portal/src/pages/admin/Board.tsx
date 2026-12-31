@@ -28,12 +28,12 @@ export function RequestBoard() {
               {b.waiting_total === 0 ? <p className="mute">Nothing waits for your approval now.</p> : (
                 <table className="table">
                   <tbody>
-                    {b.waiting.map((r) => (
+                    {b.waiting.map((r, i) => (
                       <tr key={r.id}>
                         <td><Person person={r.student} sub={who(r.student)} /></td>
                         <td><What r={r} /></td>
                         <td className="mute wide-only">Checked by {r.checked_by}<small>{ago(r.checked_at!)}</small></td>
-                        <td className="end"><LinkButton small kind="main" to={page(r.id)}>Answer</LinkButton></td>
+                        <td className="end"><LinkButton small kind={i === 0 ? 'main' : 'plain'} to={page(r.id)}>Answer</LinkButton></td>
                       </tr>
                     ))}
                   </tbody>
