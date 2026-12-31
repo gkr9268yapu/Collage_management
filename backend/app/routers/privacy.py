@@ -44,6 +44,9 @@ the date and the reason are kept too; the teachers see the status and the date, 
 <li><b>If you asked about the college or applied:</b> your name, phone number, the program you want, notes of the
 calls, and the documents you gave (for example a copy of the citizenship card and a marksheet). When you become a
 student, these details become your record. Only the admission office and the founder can open the documents.</li>
+<li><b>If you work at the college:</b> the details that HR or you wrote (date of birth, gender, address, emergency contact,
+position, working days, national ID and PAN) and your leave with its reason. Only HR, the founder and you see the national
+ID and the PAN. The reason of a leave is seen by HR and by the people who approve it.</li>
 <li><b>Your study records:</b> attendance, assignment and discussion answers and the files you hand
 in, marks, feedback and grades.</li>
 <li><b>Announcements:</b> chat messages, files and photos sent in your classes, and poll votes.</li>
@@ -62,7 +65,8 @@ advertising, or tracking and analytics tools.</p>
 <ul>
 <li><b>Students</b> see only their own records, and the announcements of their own classes.</li>
 <li><b>Teachers</b> see only the students and records of the classes they teach.</li>
-<li><b>College administrators</b> can see and manage all records, to run the college.</li>
+<li><b>College administrators</b> can see and manage all records of students and classes, to run the college. Of a teacher they
+also see the days of a leave, not the reason.</li>
 <li><b>People of the office</b> see only what the founder of the college allows them, for their work. The founder, and
 those who are allowed to, can read the records of all students without changing them. The reception sees the names,
 phone numbers and missed classes of students who are absent.</li>

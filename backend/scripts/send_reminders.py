@@ -14,7 +14,7 @@ import time
 from app.core.database import SessionLocal
 from app.core.push import get_sender
 from app.services.assignments import now
-from app.services import files, inbox, logins, office_requests
+from app.services import employee_leave, employees, files, inbox, logins, office_requests
 from app.services.reminders import send_reminders
 
 
@@ -24,6 +24,8 @@ def run_once() -> int:
         files.forget_old(db)
         logins.forget_old(db)
         office_requests.daily(db)
+        employees.close_logins(db)
+        employee_leave.daily(db)
         return send_reminders(db, now())
 
 

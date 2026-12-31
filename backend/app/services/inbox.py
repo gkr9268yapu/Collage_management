@@ -75,6 +75,11 @@ PAGES = {
     "student": (("break_ends",), "student_id"),
     "logins": (("new_login",), ""),
     "timetable": (("class_change",), ""),
+    "leave": (("leave_check",), "leave_id"),
+    "leave_approvals": (("leave_approval",), "leave_id"),
+    "my_leave": (("my_leave",), "leave_id"),
+    "class_control": (("leave_classes",), ""),
+    "employee": (("teacher_left",), "employee_id"),
 }
 
 

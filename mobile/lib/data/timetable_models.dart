@@ -99,6 +99,7 @@ class Meeting {
     required this.usualStart,
     required this.usualRoom,
     required this.saved,
+    this.leave,
   });
   final int offeringId;
   final DateTime forDay; // its class day in the timetable
@@ -119,6 +120,7 @@ class Meeting {
   final String usualTime, usualStart; // as in the timetable, before the change
   final String? usualRoom;
   final bool saved; // attendance is taken
+  final String? leave; // the teacher is on leave: approved / waiting. Only in Class control
 
   factory Meeting.fromJson(Map<String, dynamic> j) {
     final section = j['section'] as Map<String, dynamic>;
@@ -143,6 +145,7 @@ class Meeting {
       usualStart: hm(j['usual_start']),
       usualRoom: j['usual_room'] as String?,
       saved: j['saved'] as bool? ?? false,
+      leave: j['leave'] as String?,
     );
   }
 
@@ -245,6 +248,13 @@ class FreeTeacher {
   const FreeTeacher(this.teacher, this.busy);
   final PersonBrief teacher;
   final String? busy; // what this teacher has at that time
+
+  /// "free", "teaches ...", "asked for leave on this day"
+  String get text => busy == null
+      ? 'free'
+      : busy!.startsWith('Asked for leave')
+      ? 'asked for leave on this day'
+      : 'teaches $busy';
   factory FreeTeacher.fromJson(Map<String, dynamic> j) =>
       FreeTeacher(PersonBrief.fromJson(j['teacher'] as Map<String, dynamic>), j['busy'] as String?);
 }

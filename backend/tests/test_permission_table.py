@@ -16,7 +16,11 @@ Who:  public = no login · any = any logged-in user · admin · staff = admin or
       applicants = Inquiry, Admission and the founder · new = the page New students: the admin, and the founder looks ·
       own = a teacher or a student, the own week · timetable = the admin, the founder, and a head with the tick to see ·
       control = the page Class control: the admin, and the founder looks ·
-      changes = the admin, the founder, management with one of these two rights, and a teacher (only the work in their
+      employee = everybody who works at the college, only the own page · employees = the page Employees: HR, the founder,
+      management with this right, and the admin (only teachers: tests/test_employees.py) · departments = HR and the admin ·
+      hr = HR changes employees and checks leave · leave = the page Leave: HR, and the founder looks ·
+      leave_answers = the founder, or management with the right to decide leave ·
+      changes = the admin, the founder, HR, management with one of these rights, and a teacher (only the work in their
       own classes)
 Scope (what the ids in the path belong to, for the "other person" test):
       class = class it_n · work = an assignment of it_n · sub = student1's DQ answer in it_n ·
@@ -220,6 +224,24 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("POST", "/access/people/{user_id}/clear-email-step"): ("access", None),
     ("POST", "/admin/users/{user_id}/clear-email-step"): ("admin", None),
     ("PUT", "/access/answers"): ("access", None),
+    # ---- employees and leave (tests/test_employees.py, tests/test_leave.py) ----
+    **{k: ("employee", None) for k in [
+        ("GET", "/me/employee"), ("PUT", "/me/employee"), ("GET", "/me/leave"), ("POST", "/me/leave"), ("POST", "/me/leave/preview"),
+        ("POST", "/me/leave/{leave_id}/take-back")]},  # somebody else's: 404
+    **{("GET", "/employees" + p): ("employees", None) for p in ("", "/choices", "/{user_id}", "/{user_id}/timetable", "/{user_id}/leave")},
+    **{k: ("hr", None) for k in [
+        ("POST", "/employees"), ("POST", "/employees/import"), ("PATCH", "/employees/{user_id}"), ("POST", "/employees/{user_id}/new-password"),
+        ("GET", "/employees/{user_id}/leaving"), ("POST", "/employees/{user_id}/left"), ("POST", "/employees/{user_id}/back"),
+        ("POST", "/employees/{user_id}/leave/preview"), ("POST", "/leave"), ("POST", "/leave/{leave_id}/send"), ("POST", "/leave/{leave_id}/undo")]},
+    ("GET", "/departments"): ("departments", None),
+    ("PUT", "/departments"): ("departments", None),
+    ("GET", "/leave"): ("leave", None),
+    ("GET", "/leave/answered"): ("leave", None),
+    ("GET", "/leave/{leave_id}"): ("leave", None),
+    **{k: ("leave_answers", None) for k in [
+        ("GET", "/leave-approvals"), ("GET", "/leave-approvals/{leave_id}"), ("POST", "/leave-approvals/{leave_id}/decision"),
+        ("POST", "/leave-approvals/{leave_id}/undo"), ("POST", "/leave-approvals/{leave_id}/days")]},
+    ("GET", "/class-control/leaves"): ("control", None),
     # ---- change history (each level sees and reverts its own changes: test_changes.py, test_class_changes.py) ----
     ("GET", "/changes"): ("changes", None),
     ("GET", "/changes/{change_id}"): ("changes", None),
@@ -274,6 +296,12 @@ ALLOWED_ROLES = {
     "timetable": {"admin"},
     "control": {"admin"},
     "access": set(),
+    "employee": {"admin", "teacher"},
+    "employees": {"admin"},
+    "departments": {"admin"},
+    "hr": set(),
+    "leave": set(),
+    "leave_answers": set(),
     "approvals": set(),
     "calls": {"admin"},
     "inquiry": set(),
@@ -287,7 +315,7 @@ ALLOWED_ROLES = {
 }
 ALL_IDS = ["offering_id", "assignment_id", "submission_id", "reply_id", "file_id", "student_id", "session_id",
            "user_id", "program_id", "section_id", "subject_id", "teacher_id", "message_id", "poll_id",
-           "resource_id", "change_id", "request_id", "applicant_id", "note_id", "document_id", "action_id"]
+           "resource_id", "change_id", "request_id", "applicant_id", "note_id", "document_id", "action_id", "leave_id"]
 LOGINS = {"admin": ("admin1", "admin"), "teacher": ("T001", "teacher"), "student": ("S001", "student")}
 
 
@@ -468,7 +496,9 @@ def test_every_address_with_every_level(client, db, world, records, level):
         if who == "public" or path == "/me/password" or (method, path) == ("PUT", "/access/people/{user_id}/levels"):
             continue
         status = ask(client, headers, records, world, method, path).status_code
-        opens = {"access": ("founder", "access"), "changes": ("founder", "access", "management"),
+        opens = {"access": ("founder", "access"), "changes": ("founder", "access", "management", "hr"),
+                 "employee": OFFICE, "employees": ("founder", "access", "management", "hr"), "departments": ("hr",), "hr": ("hr",),
+                 "leave": ("founder", "hr"), "leave_answers": ("founder", "access", "management"),
                  "approvals": ("founder", "access", "management"), "calls": ("reception",), "reports": ("founder", "access", "management", "numbers"),
                  "records": ("founder", "access", "management", "records"), "applicants": ("founder", "inquiry", "admission"), "new": ("founder",), "timetable": ("founder",), "control": ("founder",),
                  **{x: (x, "founder") if method == "GET" else (x,) for x in ("inquiry", "admission", "enrollment")}}.get(who, ())

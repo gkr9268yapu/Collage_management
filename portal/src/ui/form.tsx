@@ -6,7 +6,7 @@ export type Values = Record<string, string | boolean>
 export interface FieldSpec {
   name: string
   label: string
-  type?: 'text' | 'number' | 'date' | 'email' | 'tel' | 'password' | 'select' | 'area' | 'check'
+  type?: 'text' | 'number' | 'date' | 'email' | 'tel' | 'password' | 'select' | 'area' | 'check' | 'weekdays'
   value?: string | number | boolean | null
   options?: [string | number, string][]
   hint?: ReactNode
@@ -75,6 +75,8 @@ export function FormDialog({ title, fields, save = 'Save', intro, onSave, onClos
               <Select {...common} onChange={(e) => { set(f.name, e.target.value); if (f.clears) set(f.clears, '') }}>
                 {f.options!.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
               </Select>
+            ) : f.type === 'weekdays' ? (
+              <Weekdays label={f.label} hint={f.hint} value={text} onChange={(v) => set(f.name, v)} />
             ) : f.type === 'area' ? (
               <Area {...common} maxLength={f.maxLength} onChange={(e) => set(f.name, e.target.value)} />
             ) : (
@@ -108,6 +110,21 @@ export function FormDialog({ title, fields, save = 'Save', intro, onSave, onClos
         </div>
       </form>
     </Dialog>
+  )
+}
+
+const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+/** Seven buttons. The value is "1,2,5" (Monday is 1); empty = none chosen. */
+function Weekdays({ label, hint, value, onChange }: { label: string; hint?: ReactNode; value: string; onChange: (v: string) => void }) {
+  const on = value.split(',').filter(Boolean).map(Number)
+  return (
+    <fieldset className="weekdays">
+      <legend>{label}</legend>
+      <div className="chips">{[7, 1, 2, 3, 4, 5, 6].map((d) => (
+        <button key={d} type="button" className={on.includes(d) ? 'chip on' : 'chip'} aria-pressed={on.includes(d)} onClick={() => onChange((on.includes(d) ? on.filter((x) => x !== d) : [...on, d]).sort().join(','))}>{WEEK[d - 1]}</button>
+      ))}</div>
+      {hint && <small>{hint}</small>}
+    </fieldset>
   )
 }
 

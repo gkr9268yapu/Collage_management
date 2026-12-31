@@ -15,16 +15,20 @@ from app.core.levels import (
     ADMISSION,
     ENROLLMENT,
     FOUNDER,
+    HR,
     INQUIRY,
     MANAGEMENT,
     RECEPTION,
     is_admin,
     is_founder,
+    is_hr,
     may_call,
+    may_decide_leave,
     may_decide_section,
     may_manage_access,
     may_see_applications,
     may_see_class_control,
+    may_see_employees,
     may_see_inquiries,
     may_see_logins,
     may_see_new_students,
@@ -182,6 +186,7 @@ def _department(level: str):
 work_inquiry = _department(INQUIRY)  # to change something on the page Inquiries
 work_admission = _department(ADMISSION)  # to change something on the page Applications
 work_enrollment = _department(ENROLLMENT)  # to change something on the pages Login waiting and Has a login
+work_hr = _department(HR)  # to change employees, and to check their leave
 
 
 def require_logins(user: User = Depends(get_current_user)) -> User:
@@ -212,9 +217,47 @@ def require_class_control(user: User = Depends(get_current_user)) -> User:
     return user
 
 
+def require_employee(user: User = Depends(get_current_user)) -> User:
+    """The own pages of everybody who works at the college: details and leave."""
+    if user.role == "student":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def require_employees(user: User = Depends(get_current_user)) -> User:
+    """To look at the page Employees: HR, the founder, management with this tick, and the admin (only teachers)."""
+    if not may_see_employees(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def require_leave(user: User = Depends(get_current_user)) -> User:
+    """To look at the page Leave: HR and the founder."""
+    if not (is_hr(user) or is_founder(user)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def require_departments(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
+    """The short list of departments: HR, and the admin with the other settings of the college."""
+    if not (is_hr(user) or is_admin(user)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    acting(db, user, FOUNDER if is_founder(user) else HR if is_hr(user) else ADMIN)
+    return user
+
+
+def require_leave_answers(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
+    """Leave on the page Approvals: the founder, or management with the tick "Leave" (6.8)."""
+    if not may_decide_leave(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    acting(db, user, FOUNDER if is_founder(user) else MANAGEMENT)
+    return user
+
+
 def require_changes(user: User = Depends(get_current_user)) -> User:
-    """The page Change history: the founder, management that may give access or answers requests, and the admin. A
+    """The page Change history: the founder, management that may give access or answers requests, HR and the admin. A
     teacher finds the changes of their own classes (app.services.changes decides which)."""
-    if not (is_admin(user) or may_manage_access(user) or may_decide_section(user) or user.role == "teacher"):
+    if not (is_admin(user) or is_hr(user) or may_manage_access(user) or may_decide_section(user) or may_decide_leave(user)
+            or user.role == "teacher"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
     return user

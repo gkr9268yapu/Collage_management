@@ -14,6 +14,9 @@
 | a request is answered               | that student (always a pop-up, it has no switch)    |
 | a class is moved, cancelled, or     | its students and teachers and the substitute: one   |
 | taken by another teacher            | for each person, always a pop-up (class_control.py) |
+| an employee asks for leave          | HR, then who approves; the employee gets the answer |
+| a teacher on leave has classes, or  | the admins (employee_leave.py, employees.py)        |
+| leaves the college                  |                                                     |
 
 Every notification is also saved for the bell list (Stage 10b), even when the person has no phone
 registered or turned that kind of pop-up off; admins also get class messages in the bell (no pop-up).
@@ -105,7 +108,9 @@ def deliver(tokens: list[str], push: Push) -> dict[str, int]:
 KIND_FOR_TYPE = {"chat": "messages", "assignment": "work", "grades": "grades", "marked": "grades",
                  "resource": "work", "given_back": "work", "submitted": "submitted",
                  "request": "requests", "my_request": "requests", "approval": "requests", "break_ends": "requests",
-                 "new_login": "requests", "class_change": "classes"}
+                 "new_login": "requests", "class_change": "classes",
+                 "leave_check": "requests", "leave_approval": "requests", "my_leave": "requests",
+                 "leave_classes": "classes", "teacher_left": "classes"}
 SWITCHES = ("messages", "work", "grades")  # the kinds a person can turn off (pop-ups only)
 # always a pop-up: the answer to something the student asked for, a request that waits, or a class at another time
 ALWAYS = ("requests", "classes")

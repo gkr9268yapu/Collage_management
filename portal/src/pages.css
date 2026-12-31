@@ -920,3 +920,37 @@ button.control-cell:hover { border-color: var(--link); }
   .decisions .lines { padding-left: 0; }
 }
 @media (max-width: 760px) { .control-grid { border-spacing: 5px; } .control-grid td { min-width: 150px; } .decisions > li { flex-wrap: wrap; } }
+
+/* ---------- employees and leave (Stage 16) ---------- */
+.seg.lists { margin-bottom: 14px; }
+.year { margin: -6px 0 18px; }
+.weekdays .chips { margin: 0 0 6px; }
+.weekdays small { color: var(--mute); }
+.kinds .check:not(:last-child) { border-bottom: 1px solid var(--line); }
+.kinds .check, .check-leave .check { padding: 9px 0; }
+.kinds small { display: block; color: var(--mute); }
+.leave-count { margin: 0 0 18px; padding: 12px 15px; border-radius: var(--r); background: var(--tint); }
+.leave-count b, .leave-count small { display: block; }
+.check-leave { margin: 18px 0 8px; }
+.check-leave > .btn { width: 100%; }
+.request-facts dd small { display: block; color: var(--mute); }
+.tab-tools { display: flex; justify-content: flex-end; margin-bottom: 14px; }
+.table.leave-rows { table-layout: fixed; } /* the cards of one page, with their columns in line */
+.teaches li { padding: 7px 0; }
+.teaches small { display: block; color: var(--mute); }
+.on-leave { margin-bottom: 18px; }
+.on-leave td { vertical-align: middle; }
+@media (max-width: 760px) {
+  .table.leave-rows td:first-child { width: 52%; }
+  .table.leave-rows :is(td, td:not(:first-child):not(.wide-only), td small) { white-space: normal; overflow-wrap: anywhere; }
+  .on-leave > .table { width: auto; margin: 0; }
+  .on-leave > .table, .on-leave .table :is(tbody, tr, td) { display: block; } /* one below the other: the names of the classes need the width */
+  .on-leave .table tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .on-leave .table tr:last-child { border-bottom: 0; padding-bottom: 0; }
+  .on-leave .table :is(td, td:first-child, td:last-child) { padding: 2px 0; border: 0; text-align: left; }
+  .on-leave .table :is(td, td small) { white-space: normal; overflow: visible; max-width: none; }
+  .on-leave .table td:empty { display: none; }
+  .on-leave .table td.end { padding-top: 8px; }
+  .dialog .seg.text { display: flex; }
+  .dialog .seg.text button { flex: 1; min-width: 0; height: auto; min-height: 42px; padding: 6px 8px; line-height: 1.25; }
+}

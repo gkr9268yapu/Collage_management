@@ -3,7 +3,7 @@ library;
 
 import 'package:dio/dio.dart' show FormData, RequestOptions;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show Scrollable;
+import 'package:material_ui/material_ui.dart' show Scrollable, Size;
 import 'package:mit_college/data/assignment_repository.dart' show PickedFile;
 import 'package:mit_college/data/models.dart';
 import 'package:mit_college/features/assignments/assignment_providers.dart' show attachmentAccessProvider;
@@ -501,6 +501,7 @@ void main() {
           return (200, r());
         });
       await pumpApp(tester, server: server, saved: decider);
+      tester.view.physicalSize = const Size(1080, 3400); // the whole card is seen
       await tester.pumpAndSettle();
       expect(byKey('approvals_card'), findsOneWidget);
       expect(find.textContaining('Checked by Gobinda Admin'), findsOneWidget);

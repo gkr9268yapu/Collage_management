@@ -17,6 +17,11 @@ export function useGet<T>(path: string | null, options: { every?: number; keep?:
   })
 }
 
+/** Asks the server something that needs a body, like "what happens when I choose this". Kept like a normal read. */
+export function useAsk<T>(path: string, body: object | null) {
+  return useQuery<T, ApiError>({ queryKey: [...keyOf(path), JSON.stringify(body)], queryFn: ({ signal }) => api<T>(path, { json: body, signal }), enabled: body !== null, retry: false })
+}
+
 /** "/offerings/3/grades?x=1" -> ["offerings", "3", "grades", "?x=1"] */
 export function keyOf(path: string): QueryKey {
   const [address, search] = path.split('?')

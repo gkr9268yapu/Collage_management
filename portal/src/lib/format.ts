@@ -66,6 +66,12 @@ export const fromInput = (s: string) => (s ? new Date(s).toISOString() : null)
 /** 9 -> "9", 8.5 -> "8.5", 61.256 -> "61.26" */
 export const num = (n: number | null | undefined) => (n === null || n === undefined ? '–' : String(Math.round(n * 100) / 100))
 export const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+/** [1, 2, 3, 4, 5] -> "Mon to Fri", [7, 1] -> "Sun, Mon" (the week begins on Sunday) */
+export function weekdayNames(days: number[]): string {
+  const order = [7, 1, 2, 3, 4, 5, 6], at = days.map((d) => order.indexOf(d)).sort((a, b) => a - b), name = (i: number) => WEEKDAYS[order[i]! - 1]!
+  return at.length > 2 && at.at(-1)! - at[0]! === at.length - 1 ? `${name(at[0]!)} to ${name(at.at(-1)!)}` : at.map(name).join(', ')
+}
 export const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('')
 export const fileSize = (n: number) =>

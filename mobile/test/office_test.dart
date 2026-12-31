@@ -146,8 +146,12 @@ void main() {
     test('the levels decide, not the position', () {
       expect(founder.user.givesAccess && founder.user.seesChanges, isTrue);
       expect(saved(Role.staff, levels: ['management'], rights: ['decide_access']).user.givesAccess, isTrue);
-      final looks = saved(Role.staff, levels: ['management'], rights: ['see_salaries', 'decide_leave']).user;
+      final looks = saved(Role.staff, levels: ['management'], rights: ['see_salaries', 'see_employees']).user;
       expect(looks.givesAccess || looks.seesChanges, isFalse);
+      final leave = saved(Role.staff, levels: ['management'], rights: ['decide_leave']).user; // Stage 16
+      expect(leave.seesChanges && leave.answersLeave, isTrue);
+      expect(leave.givesAccess || leave.answersRequests, isFalse);
+      expect(saved(Role.staff, levels: ['hr'], rights: ['decide_leave']).user.answersLeave, isFalse);
       // a tick left over without the level counts for nothing
       expect(saved(Role.staff, levels: ['hr'], rights: ['decide_access']).user.givesAccess, isFalse);
       final admin = saved(Role.admin, levels: ['admin']).user;
@@ -231,10 +235,21 @@ void main() {
       }
     });
 
-    testWidgets('the founder: six rows, no classes card and no search', (tester) async {
+    testWidgets('the founder: eight rows, no classes card and no search', (tester) async {
       final server = serverFor(founder);
       await pumpApp(tester, saved: founder, server: server);
-      expect(tileKeys(tester), ['timetable', 'control', 'approvals', 'reports', 'access', 'changes']);
+      tester.view.physicalSize = const Size(1080, 3600); // tall enough for all rows
+      await tester.pumpAndSettle();
+      expect(tileKeys(tester), [
+        'timetable',
+        'control',
+        'approvals',
+        'employees',
+        'leave',
+        'reports',
+        'access',
+        'changes',
+      ]);
       expect(find.byKey(const Key('upcoming_card')), findsNothing);
       expect(find.byKey(const Key('nav_search')), findsNothing);
       expect(server.calls('GET', '/home'), isEmpty);
@@ -266,7 +281,9 @@ void main() {
     testWidgets('an admin who is also the founder has both', (tester) async {
       final s = saved(Role.admin, levels: ['founder', 'admin'], rights: ['decide_access']);
       await pumpApp(tester, saved: s, server: serverFor(s));
-      expect(tileKeys(tester).sublist(6), ['teachers', 'timetable']);
+      tester.view.physicalSize = const Size(1080, 3400); // two cards stand above the tiles
+      await tester.pumpAndSettle();
+      expect(tileKeys(tester).sublist(6, 8), ['teachers', 'timetable']);
       expect(find.byKey(const Key('approvals_card')), findsOneWidget);
       await tester.scrollUntilVisible(
         find.byKey(const Key('tile_access')),
@@ -284,19 +301,7 @@ void main() {
       final now = saved(Role.staff, levels: ['management']);
       final before = saved(Role.staff, levels: ['management'], rights: ['decide_access']);
       await pumpApp(tester, saved: before, server: serverFor(now));
-      expect(tileKeys(tester), isEmpty);
-      expect(find.byKey(const Key('website_only')), findsOneWidget);
-    });
-
-    testWidgets('who only looks reads that the website is their place', (tester) async {
-      const text = 'Please use the website. The phone app has no pages for your work.';
-      final server = FakeServer()..on('POST', '/auth/login', (_) => (403, {'detail': text}));
-      await pumpApp(tester, server: server);
-      await tester.enterText(find.byType(TextField).first, 'E-1009');
-      await tester.enterText(find.byType(TextField).last, 'Some-pass-1');
-      await tester.tap(find.byType(FilledButton));
-      await tester.pumpAndSettle();
-      expect(find.text(text), findsOneWidget);
+      expect(tileKeys(tester), ['my_leave']); // everybody who works here has the own pages (Stage 16)
     });
   });
 

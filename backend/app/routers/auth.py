@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db, utcnow
-from app.core.levels import may_use_app
 from app.core.security import hash_token, verify_dummy, verify_password
 from app.models import RefreshToken, User
 from app.schemas.auth import LoginIn, LoginOut, LogoutIn, RefreshIn, TokenOut
@@ -19,7 +18,6 @@ from app.services.people import me_out, temp_password_expired
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 _BAD_LOGIN = HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong login ID or password")
-WEBSITE_ONLY = "Please use the website. The phone app has no pages for your work."
 _BAD_REFRESH = HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired, please log in again")
 
 
@@ -37,10 +35,10 @@ class AppStepOut(StepOut):
 
 @router.post("/login", response_model=LoginOut | AppStepOut)
 def app_login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
-    """The phone app. Office people without a page in the app are sent to the website (levels.may_use_app).
+    """The phone app: everybody. Who only works on the website finds their own pages there (Stage 16).
     `device_key`: the app keeps it and sends it with the next login, so this phone is known."""
     client = logins.client_of(request, body.device_key, "app", body.device_name)
-    user = check_password(body, db, app=True)
+    user = check_password(body, db)
     out = logins.start(db, user, client)
     if isinstance(out, StepOut):
         return AppStepOut(**out.model_dump(), device_key=client.key)
@@ -69,7 +67,7 @@ def app_step_code(body: AppStepCodeIn, request: Request, background: BackgroundT
                     backup_codes=done.backup_codes)
 
 
-def check_password(body: LoginIn, db: Session, app: bool = False) -> User:
+def check_password(body: LoginIn, db: Session) -> User:
     """The person of this ID and password. The caller commits."""
     user = db.scalar(select(User).where(User.login_id == body.login_id))
     if user is None:
@@ -93,6 +91,8 @@ def check_password(body: LoginIn, db: Session, app: bool = False) -> User:
     user.failed_logins, user.locked_until = 0, None
     if user.student_profile is not None and user.student_profile.no_login:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Your login is not open yet. Please ask the college office")
+    if user.has_left:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Your last day at the college is over, so this login is closed")
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This account is deactivated. Contact the admin.")
     if not user.may_log_in:  # a student who dropped out
@@ -103,9 +103,6 @@ def check_password(body: LoginIn, db: Session, app: bool = False) -> User:
             status.HTTP_403_FORBIDDEN,
             "Your temporary password has expired. Ask the college office for a new one.",
         )
-    if app and not may_use_app(user):
-        db.commit()
-        raise HTTPException(status.HTTP_403_FORBIDDEN, WEBSITE_ONLY)
     if new_hash:
         user.password_hash = new_hash
     return user
@@ -124,7 +121,7 @@ def refresh(body: RefreshIn, request: Request, db: Session = Depends(get_db)):
         db.commit()
         raise _BAD_REFRESH
     user = db.get(User, row.user_id)
-    if row.expires_at <= utcnow() or user is None or not user.may_log_in or not may_use_app(user):
+    if row.expires_at <= utcnow() or user is None or not user.may_log_in:
         raise _BAD_REFRESH
     device = logins.refreshed(db, user, row, request.client.host if request.client else None)
     if device is None:

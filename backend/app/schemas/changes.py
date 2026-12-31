@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, StringConstraints
 
 ChangeKind = Literal["access", "people", "programs", "sessions", "classes", "enrollments", "grades", "settings",
-                     "attendance", "marks", "work", "resources", "requests", "calls", "applicants",
+                     "attendance", "marks", "work", "resources", "requests", "leave", "calls", "applicants",
                      "timetable"]
 
 

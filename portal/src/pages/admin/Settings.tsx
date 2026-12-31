@@ -5,6 +5,7 @@ import { hm, many, num } from '../../lib/format'
 import type { ClassHourOut, DocumentKindOut, ScaleOut, SettingOut } from '../../lib/types'
 import { useUnsaved } from '../../lib/unsaved'
 import { Button, IconButton, Input, Load, PageHead } from '../../ui/kit'
+import { Departments } from '../hr/Departments'
 
 type Rule = [key: string, label: string, hint: string, min: number, max: number, whole?: boolean]
 const RULES: [string, Rule[]][] = [
@@ -28,6 +29,13 @@ const RULES: [string, Rule[]][] = [
     ['known_device_days', 'Days a device stays known', 'For the founder, management, admin and HR. After that they need a code by email again', 1, 365, true],
     ['temp_password_days', 'Days a temporary password works', '', 1, 90, true],
   ]],
+  ['Leave of employees', [
+    ['paid_leave_days', 'Paid leave days a year', 'HR can write another number for one person', 0, 366],
+    ['sick_leave_days', 'Paid sick days a year, counted apart', '0: sick days are a part of the paid days', 0, 366],
+    ['leave_year_month', 'The leave year starts in month', '1 is January, 4 is April', 1, 12, true],
+    ['leave_year_day', 'And on day', 'For example the first day of Baisakh', 1, 31, true],
+    ['half_day_hour', 'The second half of a day starts at', 'As an hour: 13 is 1 pm', 6, 20, true],
+  ]],
   ['Deleted files', [
     ['keep_deleted_days', 'Days a deleted file is kept', 'Until then it can be brought back. After that it is gone for good', 30, 3650, true],
   ]],
@@ -46,7 +54,8 @@ export default function CollegeRules({ tabs }: { tabs: ReactNode }) {
         <Load q={q}>{(s) => <Rules key={JSON.stringify(s)} saved={Object.fromEntries(s.map((x) => [x.key, x.value]))} />}</Load>
         <aside className="wide-aside"><h2>Letter grades</h2><Load q={scale}>{(rows) => <Scale key={JSON.stringify(rows)} saved={rows} />}</Load>
           <h2 className="papers-title">Class hours</h2><Load q={hours} lines={3}>{(rows) => <Hours key={JSON.stringify(rows)} saved={rows} />}</Load>
-          <h2 className="papers-title">Documents for admission</h2><Load q={papers} lines={2}>{(rows) => <Papers key={JSON.stringify(rows)} saved={rows} />}</Load></aside>
+          <h2 className="papers-title">Documents for admission</h2><Load q={papers} lines={2}>{(rows) => <Papers key={JSON.stringify(rows)} saved={rows} />}</Load>
+          <h2 className="papers-title">Departments</h2><Departments /></aside>
       </div>
     </>
   )
@@ -120,7 +129,7 @@ function Rules({ saved }: { saved: Record<string, string> }) {
   const changed = Object.keys(v).filter((k) => v[k] !== saved[k])
   useUnsaved(changed.length > 0)
   const save = useSave(() => api('/admin/settings', { method: 'PUT', json: Object.fromEntries(changed.map((k) => [k, Number(v[k])])) }), {
-    again: ['/admin/settings', '/assignment-rules', '/offerings'], done: 'Settings saved',
+    again: ['/admin/settings', '/assignment-rules', '/offerings', '/me/leave', '/leave', '/employees'], done: 'Settings saved',
   })
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate() }}>

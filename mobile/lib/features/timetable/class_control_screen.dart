@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/admin_models.dart' show ymd;
 import '../../data/assignment_models.dart' show niceDateTime;
 import '../../data/attendance_models.dart';
+import '../../data/employee_models.dart' show AwayTeacher;
 import '../../data/timetable_models.dart';
 import '../admin/admin_common.dart';
 import '../attendance/attendance_providers.dart' show historyProvider, summaryProvider;
@@ -163,6 +164,7 @@ class _ClassControlScreenState extends ConsumerState<ClassControlScreen> {
         if (d.holiday != null)
           NoteBox(['${d.holiday}: a holiday of the session.${admin ? ' You can give its classes a new day.' : ''}']),
         if (list.isEmpty) const EmptyNote('No classes on this day.'),
+        _onLeave(admin),
         if (admin && list.isNotEmpty) _groups(list),
         for (final e in times.entries)
           Padding(
@@ -193,6 +195,70 @@ class _ClassControlScreenState extends ConsumerState<ClassControlScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  /// Teachers on leave whose classes nobody takes yet, and leave that nobody has approved one day before the class.
+  Widget _onLeave(bool admin) {
+    final list = ref.watch(awayTeachersProvider).value ?? const <AwayTeacher>[];
+    if (list.isEmpty) return const SizedBox.shrink();
+    final s = Soft.of(context);
+    final rows = [
+      for (final a in list)
+        for (final day in {for (final m in a.classes) ymd(m.day!)})
+          (
+            a,
+            [
+              for (final m in a.classes)
+                if (ymd(m.day!) == day) m,
+            ],
+          ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: softGap),
+      child: SoftCard(
+        key: const Key('away_teachers'),
+        title: 'Teachers on leave',
+        sub: 'These classes have nobody who takes them yet',
+        children: [
+          for (final (i, (a, some)) in rows.indexed) ...[
+            if (i > 0) Divider(height: 1, color: s.line),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(a.teacher.fullName, style: s.text.copyWith(fontWeight: FontWeight.w700)),
+                  Text(
+                    '${niceDate(some.first.day!)}${a.part == 'day' ? '' : ', ${a.part} half of the day'}',
+                    style: s.text,
+                  ),
+                  for (final m in some)
+                    Text([?m.start.isEmpty ? null : m.start, m.subject.name, m.section].join(' · '), style: s.small),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (!a.confirmed)
+                        Transform.translate(
+                          offset: const Offset(-4, 0),
+                          child: Tag('Leave not confirmed', color: stateColor(context, 'moved')),
+                        ),
+                      if (admin)
+                        TextButton(
+                          key: Key('away_${a.leaveId}_${ymd(some.first.day!)}'),
+                          onPressed: () => _go(some.first.day!, [for (final m in some) m.key]),
+                          child: Text(some.length == 1 ? 'Choose this class' : 'Choose these ${some.length}'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -464,7 +530,8 @@ class DecideScreen extends ConsumerStatefulWidget {
 }
 
 class _DecideScreenState extends ConsumerState<DecideScreen> with _Checked {
-  String _kind = 'move';
+  // a teacher on leave: somebody else takes it
+  late String _kind = widget.classes.every((m) => m.leave != null && m.substitute == null) ? 'substitute' : 'move';
   List<FreeDay>? _days;
   List<FreeTeacher>? _teachers;
   String _to = ''; // empty = the day is chosen later
@@ -481,6 +548,7 @@ class _DecideScreenState extends ConsumerState<DecideScreen> with _Checked {
   void initState() {
     super.initState();
     _loadDays();
+    if (_kind == 'substitute') _loadTeachers();
   }
 
   Future<void> _loadDays() async {
@@ -585,10 +653,7 @@ class _DecideScreenState extends ConsumerState<DecideScreen> with _Checked {
                 for (final t in _teachers ?? const <FreeTeacher>[])
                   DropdownMenuItem(
                     value: t.teacher.id,
-                    child: Text(
-                      '${t.teacher.fullName}, ${t.busy == null ? 'free' : 'teaches ${t.busy}'}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: Text('${t.teacher.fullName}, ${t.text}', overflow: TextOverflow.ellipsis),
                   ),
               ],
               onChanged: (v) => changed(() => _teacher = v),

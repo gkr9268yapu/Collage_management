@@ -18,6 +18,7 @@ function TeacherPanel({ t, tools }: { t: TeacherOut; tools: React.ReactNode }) {
   return (
     <>
       <Facts rows={[['Position', t.designation], ['Program', t.program?.name], ['Phone', t.phone], ['Email', t.email]]} />
+      <p><Link to={`/employees/${t.id}`}>Open the full page: details and timetable</Link></p>
       <h3>Classes{chosen && `, ${chosen.name}`}</h3>
       <Load q={q} lines={2}>
         {(all) => {

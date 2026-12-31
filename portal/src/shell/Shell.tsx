@@ -4,10 +4,10 @@ import { useBrand } from '../lib/brand'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, query, request, type ApiError } from '../lib/api'
 import { keyOf, useGet, useOpened } from '../lib/data'
-import { answersRequests, everything, isAdmin, isTeacher, pagesOf, roleName, seesRecords } from '../lib/access'
+import { answersLeave, answersRequests, everything, isAdmin, isHr, isTeacher, pagesOf, roleName, seesRecords } from '../lib/access'
 import { useAuth, useMe } from '../lib/session'
 import { setLook, useDark } from '../lib/theme'
-import type { ChatOut, MeOut, NotificationsOut, SearchOut, UnreadOut } from '../lib/types'
+import type { ChatOut, LeaveBoard, MeOut, NotificationsOut, SearchOut, UnreadOut } from '../lib/types'
 import { useToast } from '../ui/feedback'
 import { Icon, rem } from '../ui/icons'
 import { Avatar, IconButton, useAway, useSettled } from '../ui/kit'
@@ -35,7 +35,9 @@ export function Logo({ height = 34, light, paper }: { height?: number; light?: b
 }
 
 /** Which page this is for the bell; the other way round of linkOf in Notifications.tsx. A chat tells it by itself. */
-function openedPage(path: string): [Parameters<typeof useOpened>[0], number?] {
+function openedPage(path: string, search: string): [Parameters<typeof useOpened>[0], number?] {
+  if (path === '/approvals' && new URLSearchParams(search).get('list') === 'leave') return ['leave_approvals']
+  if (path === '/leave' || path === '/my-leave' || path === '/class-control') return [path === '/leave' ? 'leave' : path === '/my-leave' ? 'my_leave' : 'class_control']
   if (path === '/requests' || path === '/approvals') return [path === '/requests' ? 'requests' : 'approvals']
   if (path === '/logins' || path === '/timetable') return [path === '/logins' ? 'logins' : 'timetable']
   const [, work, student, offering, part] = /^\/(?:work\/(\d+)|students\/(\d+)|classes\/(\d+)\/(grades|resources))$/.exec(path) ?? []
@@ -47,7 +49,7 @@ function openedPage(path: string): [Parameters<typeof useOpened>[0], number?] {
 /** The header on top of every page. Students: a narrow bar of icons (at the bottom on phones). Teachers and admins: the side menu. */
 export function Shell() {
   const me = useMe()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const [menu, setMenu] = useState(false)
   const main = useRef<HTMLElement>(null)
   const works = me.role === 'student' || isTeacher(me) || isAdmin(me) // has classes
@@ -56,13 +58,14 @@ export function Shell() {
   const student = me.role === 'student'
   const worksIn = (level: string) => me.levels.includes(level)
   const waiting: Record<string, number> = {
-    '/requests': useWaiting('/admin/requests', isAdmin(me)), '/approvals': useWaiting('/approvals', answersRequests(me)),
+    '/requests': useWaiting('/admin/requests', isAdmin(me)), '/approvals': useWaiting('/approvals', answersRequests(me)) + useWaiting('/leave-approvals', answersLeave(me)),
+    '/leave': useGet<LeaveBoard>(isHr(me) ? '/leave' : null, { every: 60_000 }).data?.check.length ?? 0,
     // only for who has to do it: the founder sees these pages without a number
     '/inquiries': useWaiting('/inquiries', worksIn('inquiry')), '/applications': useWaiting('/applications', worksIn('admission')),
     '/new-students': useWaiting('/new-students', isAdmin(me)), '/logins': useWaiting('/student-logins', worksIn('enrollment')),
   }
   useFreshMe()
-  const [page, id] = openedPage(pathname)
+  const [page, id] = openedPage(pathname, search)
   useOpened(page, id ? [id] : undefined)
 
   useEffect(() => {

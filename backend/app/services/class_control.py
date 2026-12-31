@@ -28,12 +28,13 @@ from app.schemas.timetable import (
     DecisionOut,
     FreeDayOut,
     FreeTeacherOut,
+    MeetingOut,
     PreviewOut,
     RecordOut,
     TakeBackIn,
     WaitingOut,
 )
-from app.services import announcements, attendance, class_teachers, notify, schedule
+from app.services import announcements, attendance, class_teachers, leave_days, notify, schedule
 from app.services.attendance_marks import load_rule
 from app.services.class_times import (
     _together,
@@ -166,7 +167,10 @@ def _substitute(db: Session, body: DecisionIn, before: list[Meeting]) -> User:
     teacher = next((t for t in class_teachers.choices(db) if t.id == body.teacher_id), None)
     if teacher is None:
         raise wrong("Choose a teacher whose login works")
+    leaves, half = _leaves(db, before, teacher.id), leave_days.half_day(db)
     for m in before:
+        if any(x.status == leave_days.APPROVED and leave_days.covers(x, m, half) for x in leaves):
+            raise wrong(f"{teacher.full_name} is on leave on {day_words(m.day)}")
         if m.day is None:
             raise wrong(f"{class_words(m.offering)} does not take place on {day_words(m.for_day)}. Give it a day first")
         if teacher.id in {t.id for t in m.offering.teachers}:
@@ -174,6 +178,12 @@ def _substitute(db: Session, body: DecisionIn, before: list[Meeting]) -> User:
         if m.substitute and m.substitute.teacher_id == teacher.id:
             raise wrong(f"{teacher.full_name} takes {class_words(m.offering)} on that day already")
     return teacher
+
+
+def _leaves(db: Session, meetings: list[Meeting], teacher_id: int | None = None) -> list:
+    """The leaves of teachers on the days of these classes."""
+    days = [m.day for m in meetings if m.day is not None]
+    return leave_days.live(db, min(days), max(days), teacher_id) if days else []
 
 
 def _work_out(db: Session, body: DecisionIn, only: set[int] | None = None, lock: bool = False) -> Plan:
@@ -190,6 +200,7 @@ def _work_out(db: Session, body: DecisionIn, only: set[int] | None = None, lock:
         plan = Plan("substitute", before, [replace(m, substitute=ClassChange(kind="substitute", teacher_id=teacher.id, teacher=None)) for m in before])
     else:
         plan = _back(db, before, only)
+    leaves, half = _leaves(db, before) if teacher else [], leave_days.half_day(db)
     times = plan.kind != "substitute"
     for m, a in zip(plan.before, plan.after, strict=True):
         if plan.kind == "usual":
@@ -203,10 +214,17 @@ def _work_out(db: Session, body: DecisionIn, only: set[int] | None = None, lock:
         plan.new.append(ClassChange(
             class_offering_id=m.offering.id, day=m.for_day, kind=plan.kind, to_day=a.day if moved else None,
             start_time=a.start if other_time else None, end_time=a.end if other_time else None,
-            room=a.room if moved and (body.room or (m.change and m.change.room)) else None, teacher_id=teacher.id if teacher else None))
+            room=a.room if moved and (body.room or (m.change and m.change.room)) else None, teacher_id=teacher.id if teacher else None,
+            leave_id=_because_of(leaves, m, half) if teacher else None))
     _warn(db, plan, teacher)
     _write_texts(plan, teacher, body.reason)
     return plan
+
+
+def _because_of(leaves: list, m: Meeting, half: time) -> int | None:
+    """The leave of the teacher who is replaced now; when a substitute is replaced, the one it was about before."""
+    found = next((x.id for x in leaves if x.employee_id in {t.id for t in m.offering.teachers} and leave_days.covers(x, m, half)), None)
+    return found or (m.substitute.leave_id if m.substitute else None)
 
 
 def _needs_reason(plan: Plan) -> bool:
@@ -455,8 +473,15 @@ def on_day(db: Session, day: date | None) -> ControlDayOut:
     found = plan.between(day, day)
     saved = saved_keys(db, found)
     holidays = {plan.holiday(o, day) for o in plan.offerings.values()}
+    leaves, half = _leaves(db, found), leave_days.half_day(db)
     return ControlDayOut(day=day, today=attendance.today(), holiday=holidays.pop() if len(holidays) == 1 else None,
-                         classes=[meeting_out(plan, m, m.key in saved) for m in found])
+                         classes=[with_leave(meeting_out(plan, m, m.key in saved), leave_days.away(leaves, m, half)) for m in found])
+
+
+def with_leave(out: MeetingOut, leave) -> MeetingOut:
+    if leave is not None:
+        out.leave = "approved" if leave.status == leave_days.APPROVED else "waiting"
+    return out
 
 
 def free_days(db: Session, keys: list[ClassKey], start: time | None) -> list[FreeDayOut]:
@@ -503,7 +528,14 @@ def free_teachers(db: Session, keys: list[ClassKey]) -> list[FreeTeacherOut]:
         if b.key not in mine and any(b.day == m.day and m.overlaps(b) for m in chosen):
             for t in b.teacher_ids:
                 busy.setdefault(t, f"{class_words(b.offering)}, {hm(b.start)} to {hm(b.end)}")
-    out = [FreeTeacherOut(teacher=brief(t), busy=busy.get(t.id)) for t in class_teachers.choices(db) if t.id not in own]
+    leaves, half, away = _leaves(db, chosen), leave_days.half_day(db), set()
+    for x in leaves:
+        if any(leave_days.covers(x, m, half) for m in chosen):
+            if x.status == leave_days.APPROVED:  # not offered at all
+                away.add(x.employee_id)
+            else:
+                busy.setdefault(x.employee_id, "Asked for leave on this day")
+    out = [FreeTeacherOut(teacher=brief(t), busy=busy.get(t.id)) for t in class_teachers.choices(db) if t.id not in own | away]
     return sorted(out, key=lambda x: x.busy is not None)
 
 

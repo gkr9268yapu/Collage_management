@@ -347,7 +347,7 @@ export interface ChangeOut {
   made_at: string
   actor_name: string
   level: string
-  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests' | 'calls' | 'applicants' | 'timetable'
+  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests' | 'leave' | 'calls' | 'applicants' | 'timetable'
   offering_id: number | null
   title: string
   reason: string | null
@@ -580,6 +580,18 @@ export interface DecisionOut {
 export interface DeleteResult {
   result: string
 }
+export interface DepartmentIn {
+  id?: number | null
+  name: string
+}
+export interface DepartmentOut {
+  id: number
+  name: string
+  people: number
+}
+export interface DepartmentsIn {
+  departments: DepartmentIn[]
+}
 export interface DetailField {
   key: string
   label: string
@@ -620,6 +632,98 @@ export interface DueSoonOut {
   kind: string
   stage: string
   deadline: string
+}
+export interface EmployeeChoices {
+  departments: DepartmentOut[]
+  programs: ProgramBrief[]
+  usual_weekdays: number[]
+  details: DetailGroup[]
+  college_paid_days: number
+}
+export interface EmployeeFull {
+  id: number
+  login_id: string
+  full_name: string
+  photo_id: number | null
+  kind: 'teacher' | 'other'
+  position: string | null
+  department: string | null
+  program: string | null
+  part_time: boolean | null
+  phone: string | null
+  email: string | null
+  state: 'working' | 'leaving' | 'left'
+  last_day: string | null
+  is_active: boolean
+  waits_for_login: boolean
+  missing: string[]
+  details: DetailGroup[]
+  department_id: number | null
+  program_id: number | null
+  weekdays: number[] | null
+  usual_weekdays: number[]
+  first_day: string | null
+  paid_days: number | null
+  college_paid_days: number
+  left_reason: string | null
+  classes: OfferingOut[]
+  tabs: ('overview' | 'timetable' | 'leave')[]
+  may_change: boolean
+  why_not_leave: string | null
+  may_give_password: boolean
+}
+export interface EmployeeIn {
+  kind: 'teacher' | 'other'
+  full_name: string
+  position?: string | null
+  department_id?: number | null
+  program_id?: number | null
+  part_time?: boolean | null
+  weekdays?: number[] | null
+  first_day?: string | null
+  paid_days?: number | null
+  details?: Record<string, string | null>
+}
+export interface EmployeeLeaveOut {
+  part_time: boolean
+  balance: LeaveBalance | null
+  leaves: LeaveOut[]
+}
+export interface EmployeeOut {
+  id: number
+  login_id: string
+  full_name: string
+  photo_id: number | null
+  kind: 'teacher' | 'other'
+  position: string | null
+  department: string | null
+  program: string | null
+  part_time: boolean | null
+  phone: string | null
+  email: string | null
+  state: 'working' | 'leaving' | 'left'
+  last_day: string | null
+  is_active: boolean
+  waits_for_login: boolean
+  missing: string[]
+}
+export interface EmployeeUpdate {
+  full_name?: string | null
+  position?: string | null
+  department_id?: number | null
+  program_id?: number | null
+  part_time?: boolean | null
+  weekdays?: number[] | null
+  first_day?: string | null
+  paid_days?: number | null
+  details?: Record<string, string | null>
+}
+export interface EmployeesOut {
+  employees: EmployeeOut[]
+  total: number
+  teachers: number
+  others: number
+  missing: number
 }
 export interface EnrollIdsIn {
   student_ids: number[]
@@ -867,6 +971,168 @@ export interface LastMessage {
   preview: string
   at: string
 }
+export interface LeaveAnswerIn {
+  approve: boolean
+  answer?: string | null
+}
+export interface LeaveAskIn {
+  first_day: string
+  last_day: string
+  part?: 'day' | 'first' | 'second'
+  kind?: 'paid' | 'sick' | 'unpaid' | null
+  reason: string
+}
+export interface LeaveBalance {
+  first: string
+  last: string
+  paid: number
+  paid_used: number
+  paid_waiting: number
+  paid_left: number
+  sick: number
+  sick_used: number
+  sick_waiting: number
+  sick_left: number
+  unpaid: number
+}
+export interface LeaveBoard {
+  check: LeaveOut[]
+  now: LeaveOut[]
+  coming: LeaveOut[]
+  sent: LeaveOut[]
+}
+export interface LeaveCheckIn {
+  kind?: 'paid' | 'sick' | 'unpaid' | null
+  extra_reason?: string | null
+  note?: string | null
+}
+export interface LeaveClass {
+  offering_id: number
+  for_day: string
+  day: string
+  start: string | null
+  end: string | null
+  subject: string
+  section: string
+  substitute: string | null
+}
+export interface LeaveClassesOut {
+  leave_id: number
+  teacher: UserBrief
+  first_day: string
+  last_day: string
+  part: 'day' | 'first' | 'second'
+  confirmed: boolean
+  classes: MeetingOut[]
+}
+export interface LeaveDaysIn {
+  first_day: string
+  last_day: string
+  part?: 'day' | 'first' | 'second'
+}
+export interface LeaveFull {
+  id: number
+  employee: UserBrief
+  employee_kind: 'teacher' | 'other'
+  position: string | null
+  part_time: boolean
+  status: 'waiting' | 'sent' | 'approved' | 'refused' | 'taken_back'
+  asked_kind: 'paid' | 'sick' | 'unpaid' | null
+  kind: 'paid' | 'sick' | 'unpaid' | null
+  first_day: string
+  last_day: string
+  part: 'day' | 'first' | 'second'
+  days: number
+  split: LeaveSum
+  reason: string
+  sent_late: boolean
+  asked_at: string
+  asked_by: string | null
+  extra_reason: string | null
+  note: string | null
+  checked_by: string | null
+  checked_at: string | null
+  answer: string | null
+  answered_by: string | null
+  answered_at: string | null
+  may_take_back: boolean
+  may_check: boolean
+  may_undo_check: boolean
+  may_answer: boolean
+  why_not_answer: string | null
+  may_undo_answer: boolean
+  balances: LeaveBalance[]
+  plans: LeavePlan[]
+  classes: LeaveClass[]
+}
+export interface LeaveOut {
+  id: number
+  employee: UserBrief
+  employee_kind: 'teacher' | 'other'
+  position: string | null
+  part_time: boolean
+  status: 'waiting' | 'sent' | 'approved' | 'refused' | 'taken_back'
+  asked_kind: 'paid' | 'sick' | 'unpaid' | null
+  kind: 'paid' | 'sick' | 'unpaid' | null
+  first_day: string
+  last_day: string
+  part: 'day' | 'first' | 'second'
+  days: number
+  split: LeaveSum
+  reason: string
+  sent_late: boolean
+  asked_at: string
+  asked_by: string | null
+  extra_reason: string | null
+  note: string | null
+  checked_by: string | null
+  checked_at: string | null
+  answer: string | null
+  answered_by: string | null
+  answered_at: string | null
+  may_take_back: boolean
+  may_check: boolean
+  may_undo_check: boolean
+  may_answer: boolean
+  why_not_answer: string | null
+  may_undo_answer: boolean
+}
+export interface LeavePlan {
+  kind: 'paid' | 'sick' | 'unpaid'
+  days: LeaveSum
+  enough: boolean
+}
+export interface LeavePreview {
+  days: number
+  dates: string[]
+  plans: LeavePlan[]
+  classes: number
+  late: boolean
+  problem: string | null
+}
+export interface LeaveSum {
+  paid: number
+  sick: number
+  unpaid: number
+}
+export interface LeaveWriteIn {
+  kind?: 'paid' | 'sick' | 'unpaid' | null
+  extra_reason?: string | null
+  note?: string | null
+  first_day: string
+  last_day: string
+  part?: 'day' | 'first' | 'second'
+  reason: string
+  employee_id: number
+}
+export interface LeavingOut {
+  closes_now: boolean
+  classes: OfferingOut[]
+}
+export interface LeftIn {
+  last_day: string
+  reason: string
+}
 export interface LevelOut {
   key: string
   name: string
@@ -987,6 +1253,7 @@ export interface MeetingOut {
   usual_end: string | null
   usual_room: string | null
   saved: boolean
+  leave: 'approved' | 'waiting' | null
 }
 export interface MessageOut {
   id: number
@@ -1043,10 +1310,31 @@ export interface MyDay {
   status: 'P' | 'LP' | 'A'
   on_leave: boolean
 }
+export interface MyDetailsIn {
+  details?: Record<string, string | null>
+}
+export interface MyEmployeeOut {
+  details: DetailGroup[]
+  may_change: string[]
+  position: string | null
+  department: string | null
+  program: string | null
+  part_time: boolean | null
+  weekdays: number[]
+  first_day: string | null
+  last_day: string | null
+}
 export interface MyGradeSummary {
   offering: OfferingOut
   so_far: SoFar
   grade: Grade | null
+}
+export interface MyLeaveOut {
+  part_time: boolean
+  kinds: ('paid' | 'sick' | 'unpaid')[]
+  balance: LeaveBalance | null
+  leaves: LeaveOut[]
+  why_not_ask: string | null
 }
 export interface MyRequestsOut {
   requests: RequestOut[]
@@ -1075,6 +1363,11 @@ export interface NewEmailCodesIn {
 export interface NewEmailIn {
   password: string
   email: string
+}
+export interface NewEmployeeOut {
+  employee: EmployeeFull
+  temporary_password: string
+  temporary_password_expires_at: string
 }
 export interface NewPasswordsIn {
   user_ids: number[]
@@ -1157,7 +1450,7 @@ export interface OfferingOut {
   attendance_max_marks: number | null
 }
 export interface OpenedIn {
-  page: 'work' | 'grades' | 'resources' | 'requests' | 'approvals' | 'student' | 'logins' | 'timetable'
+  page: 'work' | 'grades' | 'resources' | 'requests' | 'approvals' | 'student' | 'logins' | 'timetable' | 'leave' | 'leave_approvals' | 'my_leave' | 'class_control' | 'employee'
   ids?: number[] | null
 }
 export interface OtherClass {

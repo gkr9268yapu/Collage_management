@@ -17,7 +17,9 @@ def test_defaults(client, admin_headers):
     assert s["temp_password_days"] == "7"  # temporary passwords work 7 days
     assert s["keep_deleted_days"] == "365"  # deleted files can come back for a year
     assert s["study_break_max_days"] == "0"  # no limit
-    assert len(s) == 15
+    assert (s["paid_leave_days"], s["sick_leave_days"], s["half_day_hour"]) == ("12", "0", "13")  # leave of employees
+    assert (s["leave_year_month"], s["leave_year_day"]) == ("1", "1")
+    assert len(s) == 20
 
 
 def test_update_valid_values(client, admin_headers):

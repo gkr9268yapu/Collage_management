@@ -24,7 +24,7 @@ describe('People and access', () => {
   it('gives a person of management their ticks, and never lets one person make and agree', async () => {
     const sent = serve({ ...base(founder), 'GET /access': all([worker(2)]), 'PUT /access/people/2/levels': worker(2, { levels: ['management', 'hr'] }) })
     open('/access')
-    expect(await menu()).toEqual(['Home', 'Timetable', 'Class control', 'Students', 'Inquiries', 'Applications', 'New students', 'Logins', 'Reports', 'Approvals', 'People and access', 'Change history', 'Settings'])
+    expect(await menu()).toEqual(['Home', 'Timetable', 'Class control', 'Students', 'Inquiries', 'Applications', 'New students', 'Logins', 'Employees', 'Leave', 'Reports', 'Approvals', 'People and access', 'Change history', 'Settings'])
     await userEvent.click(await find('button', /Person 2/))
     const save = await find('button', 'Save access')
     expect(save).toBeDisabled()
@@ -115,11 +115,11 @@ describe('People and access', () => {
 })
 
 describe('menus follow the levels', () => {
-  it('somebody without a level has only Home, and no class page', async () => {
+  it('somebody without a level has only the own leave, and no class page', async () => {
     const sent = serve(base(person('staff', { job_title: 'Guard' })))
     open('/')
-    expect(await screen.findByText(/you have no access yet/, {}, { timeout: 5000 })).toBeVisible()
-    expect(await menu()).toEqual(['Home', 'Settings'])
+    expect(await screen.findByRole('link', { name: 'Open My leave' }, { timeout: 5000 })).toBeVisible()
+    expect(await menu()).toEqual(['Home', 'My leave', 'Settings'])
     expect(sent.some((s) => s.path.startsWith('/announcements'))).toBe(false)
   })
   it('a teacher or an admin does not see People and access', async () => {
@@ -131,7 +131,7 @@ describe('menus follow the levels', () => {
   it('a founder with the level Admin has both menus', async () => {
     serve(base(person('admin', { levels: ['founder', 'admin'], rights: RIGHTS })))
     open('/')
-    expect(await menu()).toEqual(['Home', 'Students', 'Teachers', 'Courses', 'Timetable', 'Class control', 'Attendance', 'Assignments', 'Grades', 'Announcements', 'Requests', 'Inquiries', 'Applications', 'New students', 'Logins', 'Absent today', 'Reports', 'Approvals', 'People and access', 'Change history', 'Settings'])
+    expect(await menu()).toEqual(['Home', 'Students', 'Teachers', 'Courses', 'Timetable', 'Class control', 'Attendance', 'Assignments', 'Grades', 'Announcements', 'Requests', 'Inquiries', 'Applications', 'New students', 'Logins', 'Absent today', 'Employees', 'Leave', 'Reports', 'Approvals', 'People and access', 'Change history', 'Settings'])
     expect(screen.getByText('Founder, Admin')).toBeVisible()
   })
 })

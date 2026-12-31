@@ -12,12 +12,12 @@ import { aboutOf, classesOf, fromWhen, REQUEST, RequestFacts, RequestStatus } fr
 
 const PAGE = 50
 export interface Tab { key: string; name: string; search: Record<string, string>; none: string }
-interface Props { title: string; sub: string; path: string; tabs: Tab[]; link?: boolean; children: (r: AdminRequestOut, close: () => void) => ReactNode }
+interface Props { title: string; sub: string; path: string; tabs: Tab[]; link?: boolean; lists?: ReactNode; children: (r: AdminRequestOut, close: () => void) => ReactNode }
 
 const section = (r: AdminRequestOut) => `${r.student.program}${r.student.section ? `-${r.student.section}` : ''}`
 const second = (r: AdminRequestOut) => (r.kind === 'leave' ? classesOf(r) : r.kind === 'section_change' && r.takes_effect ? fromWhen(r) : r.asked_by ? 'Asked by the admin' : null)
 
-export function RequestList({ title, sub, path, tabs, link, children }: Props) {
+export function RequestList({ title, sub, path, tabs, link, lists, children }: Props) {
   const [params, setParams] = useSearchParams()
   const tab = tabs.find((t) => t.key === params.get('show')) ?? tabs[0]!
   const answered = tab.key === 'answered'
@@ -41,6 +41,7 @@ export function RequestList({ title, sub, path, tabs, link, children }: Props) {
     <div className={open ? 'with-panel open' : 'with-panel'}>
       <div>
         <PageHead title={title} sub={sub} />
+        {lists}
         <TabButtons value={tab.key} onChange={(v) => { setPage(0); setParams(v === tabs[0]!.key ? {} : { show: v }, { replace: true }) }} items={tabs.map((t) => [t.key, t.name])} />
         <div className="filters">
           <SearchBox value={find} onChange={(v) => { setFind(v); setPage(0) }} placeholder="Name or student ID" />

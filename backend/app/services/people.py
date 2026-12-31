@@ -164,6 +164,8 @@ def give_temp_password(db: Session, user: User) -> str:
 
 
 def _refuse_dropped_out(target: User) -> None:
+    if target.has_left:
+        raise _http(status.HTTP_409_CONFLICT, "This person has left the college, so the login is closed. HR brings the person back first")
     if target.student_profile is not None and target.student_profile.no_login:
         raise _http(status.HTTP_409_CONFLICT, "This student has no login yet. Enrollment makes it")
     if target.student_profile is not None and target.student_profile.study_status == DROPPED_OUT:

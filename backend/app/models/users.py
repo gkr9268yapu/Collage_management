@@ -9,6 +9,7 @@ from sqlalchemy.orm import NO_VALUE, Mapped, mapped_column, relationship
 from app.core.student_fields import DETAILS, DROPPED_OUT, IN_USERS
 from app.models.academics import Program, Section
 from app.models.base import Base, StudentNumber, TimestampMixin
+from app.models.employees import Employee
 from app.models.levels import ManagementRight, ProgramHead, UserLevel
 
 
@@ -46,14 +47,25 @@ class User(TimestampMixin, Base):
 
     @property
     def may_log_in(self) -> bool:
-        """Login on, not a student who dropped out (Stage 12a), and not one whose login is still to be made (14)."""
+        """Login on, not a student who dropped out (Stage 12a), not one whose login is still to be made (14), and not
+        an employee after the last day (16)."""
         p = self.student_profile
-        return self.is_active and not (p is not None and (p.study_status == DROPPED_OUT or p.no_login))
+        return self.is_active and not (p is not None and (p.study_status == DROPPED_OUT or p.no_login)) and not self.has_left
+
+    @property
+    def has_left(self) -> bool:
+        """An employee whose last day at the college is over."""
+        from app.services.attendance import today  # the date of the college, which the tests replace
+
+        e = self.employee if self.role != "student" else None
+        return e is not None and e.last_day is not None and e.last_day < today()
 
     # read only when somebody asks (that is: for the person who is logged in, not for a whole class list)
     level_rows: Mapped[list[UserLevel]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
     right_rows: Mapped[list[ManagementRight]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
     head_row: Mapped[ProgramHead | None] = relationship(cascade="all, delete-orphan", passive_deletes=True)
+
+    employee: Mapped[Employee | None] = relationship(cascade="all, delete-orphan", passive_deletes=True)
 
     # passive_deletes: the database removes the profile itself (ON DELETE CASCADE)
     student_profile: Mapped[StudentProfile | None] = relationship(

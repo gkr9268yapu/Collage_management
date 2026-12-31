@@ -182,7 +182,23 @@ class AppUser {
   bool get answersRequests => isFounder || (levels.contains('management') && rights.contains('decide_section'));
 
   /// The page Change history. These are also the people who prove who they are when they open the app.
-  bool get seesChanges => isAdmin || givesAccess || answersRequests;
+  bool get seesChanges => isAdmin || isHr || givesAccess || answersRequests || answersLeave;
+
+  /// Leave of employees on the page Approvals: the founder, or management with this tick (Stage 16).
+  bool get answersLeave => isFounder || (levels.contains('management') && rights.contains('decide_leave'));
+  bool get isHr => levels.contains('hr');
+
+  /// The page Employees: HR works there, the founder and management with this tick look.
+  bool get seesEmployees => isHr || isFounder || (levels.contains('management') && rights.contains('see_employees'));
+
+  /// The page of one employee. The admin: only of teachers.
+  bool get opensEmployees => seesEmployees || isAdmin;
+
+  /// The page Leave: HR checks, the founder looks.
+  bool get seesLeave => isHr || isFounder;
+
+  /// The own page My leave: everybody who works here. The founder does not ask for leave.
+  bool get asksLeave => role != Role.student && !isFounder;
 
   /// The page Reports in the app: the founder, the admin, and management with this tick who also have another office
   /// page here. Who only looks at numbers uses the website.

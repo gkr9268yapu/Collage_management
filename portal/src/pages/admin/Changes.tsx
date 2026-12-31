@@ -16,7 +16,7 @@ const PAGE = 50
 type Kinds = Partial<Record<ChangeOut['kind'], string>>
 const OFFICE: Kinds = {
   access: 'Access', people: 'People', programs: 'Programs, subjects, sections', sessions: 'Sessions and holidays', classes: 'Classes and teachers',
-  enrollments: 'Students in classes', requests: 'Requests of students', calls: 'Calls of Reception', applicants: 'Inquiries and applications', grades: 'Mark parts and letters', settings: 'Settings',
+  enrollments: 'Students in classes', requests: 'Requests of students', leave: 'Leave of employees', calls: 'Calls of Reception', applicants: 'Inquiries and applications', grades: 'Mark parts and letters', settings: 'Settings',
 }
 const CLASSES: Kinds = { attendance: 'Attendance', marks: 'Marks', work: 'Assignments and DQs', resources: 'Resources' }
 const DONE = { added: 'Added', changed: 'Changed', deleted: 'Deleted' }

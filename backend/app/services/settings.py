@@ -22,6 +22,11 @@ RULES: dict[str, tuple[type, float, float]] = {
     "keep_deleted_days": (int, 30, 3650),
     "known_device_days": (int, 1, 365),
     "study_break_max_days": (int, 0, 3650),  # 0 = no limit
+    "paid_leave_days": (float, 0, 366),
+    "sick_leave_days": (float, 0, 366),  # 0 = sick days are part of the paid days
+    "leave_year_month": (int, 1, 12),
+    "leave_year_day": (int, 1, 31),
+    "half_day_hour": (int, 6, 20),
 }
 
 

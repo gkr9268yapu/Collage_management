@@ -129,7 +129,31 @@ const _approvals = HomeTile(
   'Approvals',
   Icons.fact_check_rounded,
   stage: '12b', // built: /office/approvals
-  about: 'Section changes and study breaks that an admin has checked: agree or refuse.',
+  about: 'Section changes, study breaks and leave of employees: agree or refuse.',
+  wide: true,
+);
+const _employees = HomeTile(
+  'employees',
+  'Employees',
+  Icons.badge_rounded,
+  stage: '16', // built: /office/employees
+  about: 'Everybody who works at the college: teachers and others.',
+  wide: true,
+);
+const _leave = HomeTile(
+  'leave',
+  'Leave',
+  Icons.event_available_rounded,
+  stage: '16', // built: /office/leave
+  about: 'Leave of employees: check it, and see who is on leave.',
+  wide: true,
+);
+const myLeaveTile = HomeTile(
+  'my_leave',
+  'My leave',
+  Icons.beach_access_rounded,
+  stage: '16', // built: /my-leave
+  about: 'Ask for leave, and see the days that are left.',
   wide: true,
 );
 const _reports = HomeTile(
@@ -155,10 +179,14 @@ List<HomeTile> tilesOf(AppUser user) => [
   if (user.seesTimetable) _timetable,
   if (user.seesControl) _control,
   if (user.isAdmin) ...[_newStudents, requestsTile],
-  if (user.answersRequests) _approvals,
+  if (user.answersRequests || user.answersLeave) _approvals,
+  if (user.seesEmployees) _employees,
+  if (user.seesLeave) _leave,
   if (user.seesReports) _reports,
   if (user.givesAccess) _access,
   if (user.seesChanges) _changes,
+  // the home screen of the teachers keeps its design: theirs is in the menu and in the profile
+  if (user.asksLeave && user.role != Role.teacher) myLeaveTile,
 ];
 
 /// Features per role, in the order of the home-screen design (Stage 10a). Wide rows come last.

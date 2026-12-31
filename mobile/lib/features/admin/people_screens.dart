@@ -465,6 +465,13 @@ class PersonDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(role == Role.student ? 'Student' : 'Teacher'),
         actions: [
+          if (role == Role.teacher)
+            IconButton(
+              key: const Key('open_employee'),
+              tooltip: 'Work and details',
+              icon: const Icon(Icons.badge_outlined),
+              onPressed: () => context.push('/office/employees/$id'),
+            ),
           if (value case AsyncData(value: final p))
             IconButton(
               key: const Key('edit_person'),

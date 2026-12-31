@@ -10,7 +10,7 @@ const find = (role: string, name: string | RegExp) => screen.findByRole(role, { 
 const HARI = CLASS.teachers[0]!, MAYA = { id: 12, login_id: 'T3', full_name: 'Maya Gurung', photo_id: null }
 const meet = (for_day: string, more: Partial<MeetingOut> = {}): MeetingOut => ({
   offering_id: 7, for_day, day: for_day, start: '10:30:00', end: '11:30:00', room: '204', state: 'usual', holiday: null, reason: null, subject: CLASS.subject, program: 'BIT', section: { id: 3, name: 'N', batch_year: null },
-  session_id: 5, session_status: 'current', teachers: [HARI], substitute: null, substitute_change_id: null, change_id: null, usual_start: '10:30:00', usual_end: '11:30:00', usual_room: '204', saved: false, ...more,
+  session_id: 5, session_status: 'current', teachers: [HARI], substitute: null, substitute_change_id: null, change_id: null, usual_start: '10:30:00', usual_end: '11:30:00', usual_room: '204', saved: false, leave: null, ...more,
 })
 const DAYS = ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']
 const week = (classes: MeetingOut[], more: Partial<WeekOut> = {}): WeekOut => ({ first: DAYS[0]!, last: DAYS[6]!, today: '2026-12-30', days: DAYS.map((date) => ({ date, holiday: null })), classes, no_time: [], ...more })

@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.employee_fields import LABELS as EMPLOYEE_LABELS, PRIVATE
 from app.core.levels import LEVELS
 from app.core.student_fields import DETAILS, DROPPED_OUT, LONG_LABELS, ON_BREAK, PASSED_OUT, STUDY_STATUS
 from app.models import ChangeRow, StoredFile
@@ -13,7 +14,7 @@ KINDS = {"access": "Access", "people": "People", "programs": "Programs, subjects
          "sessions": "Sessions and holidays", "classes": "Classes and their teachers",
          "enrollments": "Students in classes", "grades": "Mark parts and letter grades", "settings": "Settings",
          "attendance": "Attendance", "marks": "Marks", "work": "Assignments and DQs", "resources": "Resources",
-         "requests": "Requests of students", "calls": "Calls of Reception", "timetable": "Timetable and class control", "applicants": "Inquiries and applications"}
+         "requests": "Requests of students", "leave": "Leave of employees", "calls": "Calls of Reception", "timetable": "Timetable and class control", "applicants": "Inquiries and applications"}
 TICKS = {"see_reports": "See reports and charts", "see_students": "See student records", "see_employees": "See employees",
          "see_salaries": "See salaries", "see_ratings": "See teacher ratings", "decide_leave": "Decide leave",
          "decide_section": "Decide section changes and study breaks", "decide_salaries": "Decide salaries",
@@ -27,11 +28,14 @@ SETTINGS = {  # the same words as on the page Settings
     "session_days": "Days a login is remembered", "temp_password_days": "Days a temporary password works",
     "requests_answered_by": "Who answers the requests", "keep_deleted_days": "Days a deleted file is kept",
     "known_device_days": "Days a device stays known", "study_break_max_days": "Longest study break in days (0 = no limit)",
+    "paid_leave_days": "Paid leave days a year", "sick_leave_days": "Paid sick days a year, counted apart (0 = part of the paid days)",
+    "leave_year_month": "The leave year begins in month", "leave_year_day": "The leave year begins on day",
+    "half_day_hour": "The second half of a day begins at (hour)",
 }
 WHAT = {
     "programs": "Program", "subjects": "Subject", "sections": "Section", "academic_sessions": "Session",
     "session_holidays": "Holiday", "users": "Person", "student_profiles": "Student", "teacher_profiles": "Teacher",
-    "student_statuses": "Status of a student",
+    "student_statuses": "Status of a student", "employees": "Employee", "departments": "Department", "employee_leaves": "Leave of an employee",
     "user_levels": "Access level", "management_rights": "Tick of management", "program_heads": "Head of program",
     "class_offerings": "Class", "teacher_assignments": "Teacher of a class", "enrollments": "Student in a class",
     "grade_components": "Mark part", "grade_scale": "Letter grade", "settings": "Setting",
@@ -70,8 +74,14 @@ FIELDS = {
     "shift": "Shift", "hour_id": "Class hour", "start_time": "Start", "end_time": "End", "room": "Room", "day": "Class day", "to_day": "New day",
     "ended_at": "Taken back", "end_reason": "Why it was taken back",
     "placed_at": "Section chosen", "accounts_at": "The accounts office confirmed", "made_at": "Login made",
+    "department_id": "Department", "part_time": "Part time", "weekdays": "Working days", "paid_days": "Paid leave days a year",
+    "left_reason": "Why the person left", "pan": EMPLOYEE_LABELS["pan"], "contact_name": EMPLOYEE_LABELS["contact_name"],
+    "contact_relationship": EMPLOYEE_LABELS["contact_relationship"], "contact_phone": EMPLOYEE_LABELS["contact_phone"],
+    "asked_kind": "Asked for", "part": "Part of the day", "extra_reason": "Why more paid days", "note": "Note of HR",
     **LONG_LABELS,  # the details of a student
 }
+FIELDS_OF = {("employees", "address"): "Address", ("employees", "first_day"): "First day at the college",  # other words in this table
+             ("employees", "last_day"): "Last day at the college", ("employee_leaves", "answer"): "Answer"}
 HIDDEN = {("submissions", "status"), ("submissions", "student_id"), ("component_marks", "student_id"),
           ("component_marks", "class_offering_id"), ("attendance_records", "student_id"),
           ("assignments", "class_offering_id"), ("resources", "class_offering_id"), ("applicant_notes", "applicant_id"),
@@ -83,6 +93,9 @@ TAKES_EFFECT = {"next_session": "From the next session on", "now": "Now"}
 MARKS_RULE = {"by_week": "Matched by week", "attendance_only": "Only the attendance goes along"}
 REQUEST_STATUS = {"waiting": "Waiting", "with_office": "With the office", "approved": "Approved", "refused": "Refused",
                   "taken_back": "Taken back"}
+LEAVE_KIND = {"paid": "Paid leave", "sick": "Paid sick leave", "unpaid": "Leave with deduction"}
+LEAVE_PART = {"day": "Whole days", "first": "First half of the day", "second": "Second half of the day"}
+LEAVE_STATUS = {"waiting": "Waits for HR", "sent": "Waits for approval", "approved": "Approved", "refused": "Refused", "taken_back": "Taken back"}
 CONTROL = {"move": "Moved", "cancel": "Cancelled", "substitute": "Another teacher"}
 APPLICANT = {"asked": "Asked", "not_coming": "Not coming", "applied": "Applied", "accepted": "Accepted", "refused": "Refused"}
 LEFT = {"other_college": "Other college", "too_expensive": "Too expensive", "too_far": "Too far", "other": "Other reason"}
@@ -93,10 +106,11 @@ REFERS = {"program_id": "programs", "section_id": "sections", "from_section_id":
           "academic_session_id": "academic_sessions", "hour_id": "class_hours", "class_offering_id": "class_offerings",
           "teacher_id": "users", "student_id": "users", "sheet_id": "attendance_sheets",
           "component_id": "grade_components", "assignment_id": "assignments",
-          "submission_id": "submissions", "author_id": "users", "applicant_id": "applicants", "kind_id": "document_kinds", "old_section_id": "sections"}
+          "submission_id": "submissions", "author_id": "users", "applicant_id": "applicants", "kind_id": "document_kinds", "old_section_id": "sections",
+          "department_id": "departments", "employee_id": "users"}
 DATE_DETAILS = [k for k, d in DETAILS.items() if d.kind == "date"]
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-PROFILES = ("student_profiles", "teacher_profiles")
+PROFILES = ("student_profiles", "teacher_profiles", "employees")
 
 
 def day_text(d: date) -> str:
@@ -200,7 +214,7 @@ class Names:
             return SETTINGS.get(r.key, r.key)
         if r.table in ("teacher_assignments", "enrollments", "session_holidays", "grade_components", "grade_scale",
                        "attendance_records", "component_marks", "submissions", "assignment_questions", "discussion_replies",
-                       "student_requests", "absence_calls", "applicant_notes", "applicant_documents", "student_logins",
+                       "student_requests", "employee_leaves", "absence_calls", "applicant_notes", "applicant_documents", "student_logins",
                        "class_times", "class_changes") and r.op == "changed":
             v = self.find(r.table, r.key) or v
         if r.table == "student_requests":
@@ -209,6 +223,9 @@ class Names:
                 return f"{self.name('users', v['student_id'])}, {self.name('sections', v['from_section_id'])}{to}"
             days = [day_text(date.fromisoformat(v[c])) for c in ("first_day", "last_day")]
             return f"{self.name('users', v['student_id'])}, {' to '.join(dict.fromkeys(days))}"
+        if r.table == "employee_leaves":
+            days = [day_text(date.fromisoformat(v[c])) for c in ("first_day", "last_day")]
+            return f"{self.name('users', v['employee_id'])}, {' to '.join(dict.fromkeys(days))}"
         if r.table == "absence_calls":
             return f"{self.name('users', v['student_id'])}, absent on {day_text(date.fromisoformat(v['absent_on']))}"
         if r.table == "student_logins":
@@ -256,6 +273,8 @@ class Names:
             return when_text(datetime.fromisoformat(value))
         if column == "kind" and table == "student_requests":
             return REQUEST[value].capitalize()
+        if table == "employee_leaves" and column in ("kind", "asked_kind", "part", "status"):
+            return {"part": LEAVE_PART, "status": LEAVE_STATUS}.get(column, LEAVE_KIND)[value]
         if column == "kind" and value in CONTROL:
             return CONTROL[value]
         if column in ("start_time", "end_time"):
@@ -266,7 +285,7 @@ class Names:
             return self.name(REFERS[column], value)
         if isinstance(value, bool):
             return "Yes" if value else "No"
-        if column == "class_weekdays":
+        if column in ("class_weekdays", "weekdays"):
             return ", ".join(DAYS[int(d) - 1] for d in value.split(","))
         if column == "status" and value in ATTENDANCE:
             return ATTENDANCE[value]
@@ -291,7 +310,7 @@ class Names:
         if column == "setting_value" and value in ("both", "management"):
             return "The founder and management" if value == "both" else "Only management"
         text = str(value)
-        return text.rstrip("0").rstrip(".") if column in ("marks", "max_marks", "attendance_max_marks", "min_percent", "credits", "total_credits") and "." in text else text
+        return text.rstrip("0").rstrip(".") if column in ("marks", "max_marks", "attendance_max_marks", "min_percent", "credits", "total_credits", "paid_days") and "." in text else text
 
 
 # ---------- the title of one action ----------
@@ -403,6 +422,15 @@ def title_of(names: Names, rows: list[Row], class_id: int | None) -> tuple[str, 
         return "applicants", _login_step(names, by)
     if "applicants" in by or "applicant_notes" in by or "applicant_documents" in by:
         return "applicants", _applicant(names, by)
+    if "employee_leaves" in by:
+        r = by["employee_leaves"][0]
+        new = (r.new or {}).get("status")
+        done = {"sent": "Sent on" if r.op == "changed" else "Wrote", "waiting": "Took back", "approved": "Approved", "refused": "Refused"}.get(new, "Changed")
+        if r.op == "changed" and new == "sent" and r.old["status"] in ("approved", "refused"):
+            done = "Took back the answer to"
+        return "leave", f"{done} the leave of {names.row(r)}"
+    if "departments" in by and "users" not in by and "employees" not in by:
+        return "settings", "Changed the list of departments"
     if "document_kinds" in by:
         return "settings", "Changed the documents that an application needs"
     if people := _people(names, by):
@@ -464,6 +492,9 @@ def _people(names: Names, by: dict[str, list[Row]]) -> tuple[str, str] | None:
     if new_or_gone:
         return "people", f"{_DONE[new_or_gone[0].op]} {who}"
     whom = names.name("users", ids[0]) if len(ids) == 1 else who
+    if len(work := by.get("employees", [])) == 1 and "last_day" in (work[0].new or {}):
+        last = work[0].new["last_day"]
+        return "people", f"Marked {whom} as left, last day {day_text(date.fromisoformat(last))}" if last else f"Brought {whom} back to the college"
     if all(set(r.new) == {"avatar_file_id"} for r in accounts) and accounts and not any(t in by for t in PROFILES):
         return "people", f"{'Changed' if accounts[0].new['avatar_file_id'] else 'Removed'} the photo of {whom}"
     if all(set(r.new) == {"is_active"} for r in accounts) and accounts and not any(t in by for t in PROFILES):
@@ -554,8 +585,9 @@ def _members(names: Names, rows: list[Row], one: str) -> str:
 
 
 # ---------- the details ----------
-def fields_of(names: Names, r: Row) -> list[tuple[str, str | None, str | None]]:
-    """(field, old value, new value). None: there was no value, because the row is new or gone."""
+def fields_of(names: Names, r: Row, private: bool = False) -> list[tuple[str, str | None, str | None]]:
+    """(field, old value, new value). None: there was no value, because the row is new or gone.
+    private: the person may see the national ID and PAN of employees; everybody else reads that they are hidden."""
     out = []
     for column, label in FIELDS.items():
         if column in NOISE or (r.table, column) in HIDDEN or column not in (r.new or r.old):
@@ -564,9 +596,11 @@ def fields_of(names: Names, r: Row) -> list[tuple[str, str | None, str | None]]:
         new = names.value(column, r.new[column], r.table) if r.new is not None else None
         if r.op != "changed" and (old or new) == "–":
             continue
+        if r.table == "employees" and column in PRIVATE and not private:
+            old, new = (v if v in (None, "–") else "Hidden" for v in (old, new))
         if column == "avatar_file_id" and old == new:
             old, new = "The old photo", "A new photo"
-        out.append((label, old, new))
+        out.append((FIELDS_OF.get((r.table, column), label), old, new))
     if r.table == "applicants" and "details" in (r.new or r.old):  # one line for each detail that is different
         old, new = ((v or {}).get("details") or {} for v in (r.old, r.new))
         out += [(LONG_LABELS.get(k, k), *(None if v is None else names.value(k, side.get(k), r.table) for v, side in ((r.old, old), (r.new, new))))

@@ -24,7 +24,7 @@ describe('Absent today', () => {
     expect(await screen.findByText('Nobody to call.')).toBeVisible() // first: Home has the same heading
     expect(await find('heading', 'Absent today')).toBeVisible()
     expect(screen.getByText(/^3 of 8 classes have taken attendance/)).toBeVisible()
-    expect(within(screen.getAllByRole('navigation')[0]!).getAllByRole('link').map((x) => x.textContent)).toEqual(['Home', 'Absent today', 'Settings'])
+    expect(within(screen.getAllByRole('navigation')[0]!).getAllByRole('link').map((x) => x.textContent)).toEqual(['Home', 'Absent today', 'My leave', 'Settings'])
   })
   it('calls a student and writes the reason', async () => {
     let list = [student(), WAITS, CALLED]

@@ -22,6 +22,9 @@ import '../features/attendance/student_screens.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/course/course_screens.dart';
 import '../features/course/resources_screens.dart';
+import '../features/employees/employees_screens.dart';
+import '../features/employees/leave_common.dart' show MyLeaveScreen;
+import '../features/employees/leave_screens.dart';
 import '../features/grades/admin_grade_screens.dart';
 import '../features/grades/class_parts_screen.dart';
 import '../features/grades/grades_screens.dart';
@@ -77,6 +80,10 @@ Object redirectInputs(AuthState? auth) => switch (auth) {
     user.seesChanges,
     user.isAdmin,
     user.seesTimetable,
+    user.answersLeave,
+    user.isHr,
+    user.seesEmployees,
+    user.asksLeave,
   ),
   LoggedOut() => 'out',
   NeedsCode() => 'code',
@@ -105,7 +112,20 @@ String? redirectFor(AuthState auth, String location) {
       if (location.startsWith('/office/class-control') && !user.seesControl) return '/';
       if (location.startsWith('/timetable') && !user.seesTimetable) return '/';
       if (location.startsWith('/office/new-students') && !user.isAdmin) return '/';
-      if (location.startsWith('/office/approvals') && !user.answersRequests) return '/';
+      if (location.startsWith('/office/leave-approvals')) {
+        if (!user.answersLeave) return '/';
+      } else if (location.startsWith('/office/leave') && !user.seesLeave) {
+        return '/';
+      }
+      if (location == '/office/employees' && !user.seesEmployees) return '/';
+      if (location.startsWith('/office/employees/') && !user.opensEmployees) return '/';
+      if (RegExp(r'^/office/employees/(new$|\d+/edit)').hasMatch(location) && !user.isHr) return '/';
+      if (location == '/my-leave' && !user.asksLeave) return '/';
+      if (location == '/profile/work' && user.role == Role.student) return '/';
+      // the tile Approvals of somebody who answers only the leave of employees
+      if (location.startsWith('/office/approvals') && !user.answersRequests) {
+        return location == '/office/approvals' && user.answersLeave ? '/office/leave-approvals' : '/';
+      }
       if (location.startsWith('/requests') && user.role != Role.student) return '/';
       if (user.role == Role.staff && location != '/' && !_officePages.any(location.startsWith)) return '/';
       if (location.startsWith('/admin') && user.role != Role.admin) return '/';
@@ -131,7 +151,7 @@ String? redirectFor(AuthState auth, String location) {
 }
 
 /// All that a person of the office can open: no classes, students or marks.
-const _officePages = ['/office/', '/timetable', '/feature/', '/profile', '/notifications'];
+const _officePages = ['/office/', '/timetable', '/feature/', '/profile', '/notifications', '/my-leave'];
 
 /// Tiles that have real screens for every role.
 const tileRoutes = {
@@ -143,6 +163,9 @@ const tileRoutes = {
   'requests': '/office/requests',
   'new_students': '/office/new-students',
   'approvals': '/office/approvals',
+  'employees': '/office/employees',
+  'leave': '/office/leave',
+  'my_leave': '/my-leave',
   'attendances': '/attendance',
   'assignments': '/assignments',
   'grade': '/grades',
@@ -169,6 +192,9 @@ final _noBar = {
   '/profile/logins',
   '/profile/details',
   '/profile/edit',
+  '/profile/work',
+  '/office/employees/new',
+  '/office/employees/:id/edit',
   for (final role in [Role.student, Role.teacher]) ...['${peoplePath(role)}/new', '${peoplePath(role)}/:id/edit'],
   '/assignments/class/:id/new',
   '/assignments/:id/edit',
@@ -193,7 +219,18 @@ final _noBar = {
 };
 
 /// Light blue-grey pages with white cards.
-const _soft = {'/office/reports', '/office/class-control', '/timetable'};
+const _soft = {
+  '/office/reports',
+  '/office/class-control',
+  '/timetable',
+  '/my-leave',
+  '/office/employees',
+  '/office/employees/:id',
+  '/office/leave',
+  '/office/leave/:id',
+  '/office/leave-approvals',
+  '/office/leave-approvals/:id',
+};
 
 List<GoRoute> _withBars(List<GoRoute> routes) {
   assert(_noBar.every((path) => routes.any((r) => r.path == path)), 'a path in _noBar has no page');
@@ -252,6 +289,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/profile/logins', builder: (_, _) => const LoginsScreen()),
       GoRoute(path: '/profile/details', builder: (_, _) => const MyDetailsScreen()),
       GoRoute(path: '/profile/edit', builder: (_, _) => const EditProfileScreen()),
+      GoRoute(path: '/profile/work', builder: (_, _) => const MyWorkScreen()),
+      GoRoute(path: '/my-leave', builder: (_, _) => const MyLeaveScreen()),
       GoRoute(
         path: '/feature/:key',
         // tiles that are built open their real screens
@@ -444,6 +483,26 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/office/approvals/:id',
         builder: (_, s) => AdminRequestScreen(id: _id(s), approvals: true),
+      ),
+      GoRoute(path: '/office/employees', builder: (_, _) => const EmployeesScreen()),
+      GoRoute(path: '/office/employees/new', builder: (_, _) => const EmployeeFormScreen()),
+      GoRoute(
+        path: '/office/employees/:id',
+        builder: (_, s) => EmployeeScreen(id: _id(s)),
+      ),
+      GoRoute(
+        path: '/office/employees/:id/edit',
+        builder: (_, s) => EmployeeFormScreen(id: _id(s)),
+      ),
+      GoRoute(path: '/office/leave', builder: (_, _) => const HrLeaveScreen()),
+      GoRoute(
+        path: '/office/leave/:id',
+        builder: (_, s) => LeaveScreen(id: _id(s)),
+      ),
+      GoRoute(path: '/office/leave-approvals', builder: (_, _) => const LeaveApprovalsScreen()),
+      GoRoute(
+        path: '/office/leave-approvals/:id',
+        builder: (_, s) => LeaveScreen(id: _id(s), approvals: true),
       ),
       GoRoute(path: '/requests', builder: (_, _) => const MyRequestsScreen()),
       GoRoute(path: '/requests/new', builder: (_, _) => const AskLeaveScreen()),

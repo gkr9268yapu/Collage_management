@@ -40,6 +40,9 @@ from app.models import (
     ComponentMark,
     DiscussionReply,
     DocumentKind,
+    Department,
+    Employee,
+    EmployeeLeave,
     Enrollment,
     GradeComponent,
     GradeScale,
@@ -63,10 +66,10 @@ from app.models import (
 )
 
 # parents first: a revert adds rows in this order, and deletes them in the opposite order
-TRACKED = (Program, Subject, Section, AcademicSession, SessionHoliday, User, StudentProfile, StudentStatus, TeacherProfile, UserLevel,
+TRACKED = (Program, Subject, Section, AcademicSession, SessionHoliday, Department, User, StudentProfile, StudentStatus, TeacherProfile, Employee, UserLevel,
            ManagementRight, ProgramHead, ClassHour, ClassOffering, ClassTime, ClassAction, ClassChange, TeacherAssignment, Enrollment, GradeComponent, Assignment, AssignmentQuestion, Resource,
            AttendanceSheet, AttendanceRecord, ComponentMark, Submission, DiscussionReply,
-           StudentRequest, AbsenceCall, DocumentKind, Applicant, ApplicantNote, ApplicantDocument, StudentLogin, GradeScale, Setting)
+           StudentRequest, EmployeeLeave, AbsenceCall, DocumentKind, Applicant, ApplicantNote, ApplicantDocument, StudentLogin, GradeScale, Setting)
 BY_NAME = {m.__tablename__: m for m in TRACKED}
 # what the database deletes by itself together with the row (ON DELETE CASCADE)
 WITH_IT = {
@@ -75,18 +78,18 @@ WITH_IT = {
                     (ClassTime, "class_offering_id"), (ClassChange, "class_offering_id")),
     Assignment: ((AssignmentQuestion, "assignment_id"),),
     Applicant: ((ApplicantNote, "applicant_id"),),
-    User: ((StudentProfile, "user_id"), (TeacherProfile, "user_id"), (UserLevel, "user_id"),
+    User: ((StudentProfile, "user_id"), (TeacherProfile, "user_id"), (Employee, "user_id"), (UserLevel, "user_id"),
            (ManagementRight, "user_id"), (ProgramHead, "user_id")),
 }
 # never written: passwords and logins are secret
 SECRET = {"users": {"password_hash", "must_change_password", "temp_password_expires_at", "last_login_at", "email_confirmed_at",
                     "failed_logins", "locked_until"}}
-NOISE = {"created_at", "updated_at", "given_at", "client_marked_at", "client_uuid", "version", "reminded_at",
+NOISE = {"created_at", "updated_at", "given_at", "client_marked_at", "client_uuid", "version", "reminded_at", "admin_told_at",
          "joined_classes"}  # change by themselves;
 # kept only to bring a deleted row back
 # go together with a mark: saved and put back with it, but alone they are not a change
 QUIET = {"taken_by", "marked_by", "entered_by", "graded_by", "graded_at", "waived_by", "corrected_by", "returned_by", "deleted_by",
-         "answered_by", "answered_at", "checked_by", "checked_at", "called_by", "called_at", "placed_by", "accounts_by", "made_by", "ended_by"}
+         "answered_by", "answered_level", "answered_at", "checked_by", "checked_at", "called_by", "called_at", "placed_by", "accounts_by", "made_by", "ended_by"}
 PUBLISHED = {"grades_published_at", "grades_published_by"}
 _CHUNK = 500
 
@@ -172,6 +175,8 @@ def _watched(db: Session, obj) -> bool:
     # Students get their own work back on its page: an earlier version of an answer, a reply they removed, a request.
     # Of the others only removing a reply is written down, not each reply.
     if isinstance(obj, Submission | DiscussionReply | StudentRequest) and db.info["who"]["user"].role == "student":
+        return False
+    if isinstance(obj, EmployeeLeave) and obj.employee_id == db.info["who"]["user"].id:  # the own leave: on the page My leave
         return False
     return isinstance(obj, TRACKED) and not (isinstance(obj, DiscussionReply) and inspect(obj).pending)
 

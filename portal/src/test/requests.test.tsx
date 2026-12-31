@@ -148,7 +148,7 @@ describe('Checking and answering', () => {
     open('/approvals?open=12')
     const panel = within(await find('complementary', 'One request'))
     expect(await panel.findByText('Goes to BIT-M, with 12 days of attendance and 1 mark.')).toBeVisible()
-    expect(within(screen.getByRole('navigation', { name: 'Main menu' })).getAllByRole('link').map((x) => x.textContent)).toEqual(['Home', 'Approvals1', 'Change history', 'Settings'])
+    expect(within(screen.getByRole('navigation', { name: 'Main menu' })).getAllByRole('link').map((x) => x.textContent)).toEqual(['Home', 'Approvals1', 'Change history', 'My leave', 'Settings'])
     await userEvent.click(panel.getByRole('button', { name: 'Agree' }))
     await userEvent.click(within(await find('dialog', 'Agree to this request?')).getByRole('button', { name: 'Agree' }))
     await waitFor(() => expect(sent.find((s) => s.path.endsWith('/decision'))?.body).toEqual({ approve: true, answer: null }))

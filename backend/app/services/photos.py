@@ -19,7 +19,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.access import SEE, visible_offerings_stmt
-from app.core.levels import is_admin, may_see_records, needs_code
+from app.core.levels import is_admin, may_decide_leave, may_see_employees, may_see_records, needs_code
 from app.core.config import get_settings
 from app.models import ClassOffering, Enrollment, StoredFile, TeacherAssignment, User
 from app.services.files import note_use
@@ -127,7 +127,8 @@ def photo_path(db: Session, viewer: User, user_id: int) -> Path:
     if target is None or target.avatar_file_id is None:
         raise _error(status.HTTP_404_NOT_FOUND, "No photo")
     allowed = is_admin(viewer) or viewer.id == target.id or target.role == "admin" \
-        or (target.role == "student" and may_see_records(viewer)) or _share_a_class(db, viewer, target)
+        or (target.role == "student" and may_see_records(viewer)) \
+        or (target.role != "student" and (may_see_employees(viewer) or may_decide_leave(viewer))) or _share_a_class(db, viewer, target)
     if not allowed:
         raise _error(status.HTTP_403_FORBIDDEN, "You do not have access to this photo")
     f = db.get(StoredFile, target.avatar_file_id)

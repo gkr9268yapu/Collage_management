@@ -241,4 +241,5 @@ def test_who_may_open_it(client, db, w, t1, s1, boss, desk):
     for h in (t1, s1, boss, web(client, "M9")):
         assert client.get(f"{API}/absent", headers=h).status_code == 403
         assert call(client, h, w.student1).status_code == 403
-    assert client.post(f"{API}/auth/login", json={"login_id": "R1", "password": PASSWORD}).status_code == 403  # website only
+    # the app opens for the desk too, but only with the own pages (Stage 16)
+    assert client.post(f"{API}/auth/login", json={"login_id": "R1", "password": PASSWORD}).status_code == 200

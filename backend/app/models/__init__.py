@@ -29,6 +29,7 @@ from app.models.attendance import AttendanceAudit, AttendanceRecord, AttendanceS
 from app.models.base import Base
 from app.models.calls import AbsenceCall
 from app.models.changes import ChangeLog, ChangeRow
+from app.models.employees import Department, Employee, EmployeeLeave, EmployeeLeaveDay
 from app.models.levels import ManagementRight, ProgramHead, UserLevel
 from app.models.notifications import Notification, NotificationSettings
 from app.models.requests import StudentRequest, request_classes
@@ -37,6 +38,10 @@ from app.models.timetable import ClassAction, ClassChange, ClassHour, ClassTime
 from app.models.users import BackupCode, DeviceToken, LoginCode, LoginDevice, RefreshToken, StudentLogin, StudentProfile, StudentStatus, TeacherProfile, User
 
 __all__ = [
+    "Department",
+    "Employee",
+    "EmployeeLeave",
+    "EmployeeLeaveDay",
     "ClassAction",
     "ClassChange",
     "ClassHour",

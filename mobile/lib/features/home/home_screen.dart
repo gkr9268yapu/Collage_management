@@ -6,6 +6,8 @@ import '../../core/config.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../auth/auth_controller.dart';
+import '../employees/leave_common.dart' show leaveWaitingProvider;
+import '../employees/leave_screens.dart' show LeaveWaitingCard;
 import '../notifications/notification_providers.dart';
 import '../profile/person_avatar.dart';
 import 'approvals_card.dart';
@@ -42,6 +44,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     if (state == AppLifecycleState.resumed) {
       ref.invalidate(homeCardProvider);
       ref.invalidate(approvalsBoardProvider);
+      ref.invalidate(leaveWaitingProvider);
       ref.invalidate(unreadCountProvider);
     }
   }
@@ -75,9 +78,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
               onRefresh: () async {
                 ref.invalidate(homeCardProvider);
                 ref.invalidate(approvalsBoardProvider);
+                ref.invalidate(leaveWaitingProvider);
                 try {
                   if (role != Role.staff) await ref.read(homeCardProvider.future);
                   if (auth.user.answersRequests) await ref.read(approvalsBoardProvider.future);
+                  if (auth.user.answersLeave) await ref.read(leaveWaitingProvider.future);
                 } catch (_) {
                   // the card itself shows the problem, with "Try again"
                 }
@@ -89,6 +94,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                   if (!auth.offline && role != Role.staff) ...[UpcomingCard(role: role), const SizedBox(height: 18)],
                   if (!auth.offline && auth.user.answersRequests) ...[
                     const ApprovalsCard(),
+                    const SizedBox(height: 18),
+                  ],
+                  if (!auth.offline && auth.user.answersLeave) ...[
+                    const LeaveWaitingCard(),
                     const SizedBox(height: 18),
                   ],
                   if (squares.isNotEmpty)
@@ -109,15 +118,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                     if (i > 0 || squares.isNotEmpty) const SizedBox(height: 14),
                     _WideRow(tile: tile),
                   ],
-                  if (tiles.isEmpty)
-                    const Padding(
-                      key: Key('website_only'),
-                      padding: EdgeInsets.all(24),
-                      child: Text(
-                        'Please use the website. The phone app has no pages for your work.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
                 ],
               ),
             ),

@@ -1,0 +1,5 @@
+employee_no,kind,full_name,position,department,program_code,work_time,first_day,gender,phone
+T050,teacher,Gita Bhandari,Lecturer,,BIT,full time,2025-08-01,Female,9800000003
+,other,Ramesh Thapa,Accountant,,,full time,2024-02-01,Male,9800000004
+,other,Suman Lama,Guard,,,full time,2023-05-15,Male,9800000005
+,other,Bina Gurung,Cleaner,,,part time,2025-01-10,Female,9800000006

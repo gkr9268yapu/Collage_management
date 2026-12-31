@@ -77,6 +77,7 @@ class ClassChange(TimestampMixin, Base):
     end_time: Mapped[time | None] = mapped_column(Time)
     room: Mapped[str | None] = mapped_column(String(40))  # None = the usual room
     teacher_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # substitute
+    leave_id: Mapped[int | None] = mapped_column(ForeignKey("employee_leaves.id"))  # substitute: because of this leave
     ended_at: Mapped[datetime | None]
     ended_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     end_reason: Mapped[str | None] = mapped_column(String(300))

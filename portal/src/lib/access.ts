@@ -7,6 +7,15 @@ export const isTeacher = (me: MeOut) => me.role === 'teacher'
 export const givesAccess = (me: MeOut) => me.rights.includes('decide_access')
 /** The page Approvals: section changes and study breaks. The founder, or management with this tick. */
 export const answersRequests = (me: MeOut) => me.rights.includes('decide_section')
+/** Leave of employees on the page Approvals: the founder, or management with this tick. */
+export const answersLeave = (me: MeOut) => me.rights.includes('decide_leave')
+export const isHr = (me: Pick<MeOut, 'levels'>) => me.levels.includes('hr')
+/** The page Employees: HR works there, the founder and management with this tick look. The admin has the page Teachers. */
+export const seesEmployees = (me: Pick<MeOut, 'levels' | 'rights'>) => isHr(me) || me.rights.includes('see_employees')
+/** The page of one employee. The admin: only of teachers. */
+export const opensEmployees = (me: MeOut) => seesEmployees(me) || isAdmin(me)
+/** The own page My leave: everybody who works here. The founder does not ask for leave. */
+export const asksLeave = (me: Pick<MeOut, 'role' | 'levels'>) => me.role !== 'student' && !me.levels.includes('founder')
 /** The page Reports (only numbers): the founder, management with this tick, the admin and Level 1. */
 export const seesReports = (me: MeOut) => me.rights.includes('see_reports') || isAdmin(me) || me.levels.includes('numbers')
 /** Every student's record, only to look: Level 2, the founder, management with this tick, and the admin. */
@@ -24,11 +33,13 @@ export const seesNewStudents = levelOrFounder('admin')
 export const seesTimetable = (me: MeOut) => levelOrFounder('admin')(me) || !!me.head?.may.includes('see')
 /** The page Class control: the admin decides, the founder looks. */
 export const seesControl = levelOrFounder('admin')
+/** The page Leave: HR checks, the founder looks. */
+export const seesLeave = levelOrFounder('hr')
 /** The page Results: the numbers of all steps for Inquiry and Admission. */
 export const seesResults = (me: Pick<MeOut, 'levels'>) => ['inquiry', 'admission'].some((x) => me.levels.includes(x))
 /** The page Change history: each of these levels sees its own changes, the founder all. A teacher finds the
  * changes of a class on the page of that class. */
-export const seesChanges = (me: MeOut) => isAdmin(me) || givesAccess(me) || answersRequests(me)
+export const seesChanges = (me: MeOut) => isAdmin(me) || isHr(me) || givesAccess(me) || answersRequests(me) || answersLeave(me)
 /** A teacher who may open more classes than the ones they teach. */
 export const seesMore = (me: MeOut) => isTeacher(me) && (isAdmin(me) || !!me.head?.may.length)
 /** Added to a list's address: show also the classes of my other levels, not only the ones I teach. */
@@ -56,7 +67,7 @@ export function roleName(me: MeOut): string {
 }
 
 type Shape = Pick<MeOut, 'role' | 'levels' | 'rights'>
-export type Page = 'home' | 'students' | 'records' | 'teachers' | 'courses' | 'timetable' | 'control' | 'attendance' | 'work' | 'grades' | 'chats' | 'requests' | 'inquiries' | 'applications' | 'new' | 'logins' | 'results' | 'absent' | 'reports' | 'approvals' | 'access' | 'changes'
+export type Page = 'home' | 'students' | 'records' | 'teachers' | 'courses' | 'timetable' | 'control' | 'attendance' | 'work' | 'grades' | 'chats' | 'requests' | 'inquiries' | 'applications' | 'new' | 'logins' | 'results' | 'absent' | 'employees' | 'leave' | 'mine' | 'reports' | 'approvals' | 'access' | 'changes'
 /** The pages in the side menu. More come with the next stages; a page that isn't built is not promised here. */
 export function pagesOf({ role, levels, rights }: Shape): Page[] {
   const classes: Page[] = levels.includes('admin') ? ['students', 'teachers', 'courses', 'timetable', 'control', 'attendance', 'work', 'grades', 'chats', 'requests']
@@ -64,11 +75,12 @@ export function pagesOf({ role, levels, rights }: Shape): Page[] {
   // the founder without classes of their own only looks at them
   if (levels.includes('founder') && !levels.includes('admin')) classes.push(...(['timetable', 'control'] as const).filter((x) => !classes.includes(x)))
   const may = (right: string) => levels.includes('founder') || (levels.includes('management') && rights.includes(right))
-  const access = may('decide_access'), answers = may('decide_section')
+  const access = may('decide_access'), answers = may('decide_section') || may('decide_leave')
   const calls = levels.includes('admin') || levels.includes('reception')
   const reports = may('see_reports') || levels.includes('admin') || levels.includes('numbers')
   // the admin has a page Students of their own
   const records = !levels.includes('admin') && (may('see_students') || levels.includes('records'))
+  const staff: [Page, boolean][] = [['employees', isHr({ levels }) || may('see_employees')], ['leave', seesLeave({ levels })]]
   const steps: [Page, boolean][] = [['inquiries', seesInquiries({ levels })], ['applications', seesApplications({ levels })], ['new', seesNewStudents({ levels })], ['logins', seesLogins({ levels })], ['results', seesResults({ levels })]]
-  return ['home', ...classes, ...(records ? ['records' as Page] : []), ...steps.filter(([, on]) => on).map(([page]) => page), ...(calls ? ['absent' as Page] : []), ...(reports ? ['reports' as Page] : []), ...(answers ? ['approvals' as Page] : []), ...(access ? ['access' as Page] : []), ...(access || answers || levels.includes('admin') ? ['changes' as Page] : [])]
+  return ['home', ...classes, ...(records ? ['records' as Page] : []), ...steps.filter(([, on]) => on).map(([page]) => page), ...(calls ? ['absent' as Page] : []), ...staff.filter(([, on]) => on).map(([page]) => page), ...(reports ? ['reports' as Page] : []), ...(answers ? ['approvals' as Page] : []), ...(access ? ['access' as Page] : []), ...(access || answers || levels.includes('admin') || levels.includes('hr') ? ['changes' as Page] : []), ...(asksLeave({ role, levels }) ? ['mine' as Page] : [])]
 }

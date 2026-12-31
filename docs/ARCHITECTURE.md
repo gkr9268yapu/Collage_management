@@ -1207,6 +1207,40 @@ class_actions (one decision: what, why, who)  ->  class_changes (one class on on
 - **Tests:** `test_class_times.py`, `test_class_control.py`, `test_permission_table.py`, `portal/src/test/timetable.test.tsx`,
   `mobile/test/timetable_test.dart`.
 
+## 8zw. Employees and leave (Stage 16)
+
+Until now an employee was only a login with a name. Now the system knows who works here, who is away, and which classes then need
+another teacher.
+
+```
+users (name, login)  ->  employees (the details, last day)  ->  employee_leaves (one request)  ->  employee_leave_days (day, kind, 1 or 0.5)
+                                                                        |
+                                                     approved, and there are classes  ->  Class control
+```
+
+- **`employees`** (migration 0031) has one row per person, and no row means "nothing is written yet". Such a person counts as full time
+  and works on the class days of the college, so the teachers from before work on without any change.
+- **Who sees what** (`core/employee_fields.py`): the fields are in one list, with a mark for private ones. The national ID and the PAN go
+  only to HR, the founder and the person. The server leaves them out of the answer, the page does not only hide them.
+- **Left the college:** the last day and the reason. After that day the login closes by itself (`deps.py` and the reminder job).
+- **Counting** (`services/leave_days.py`): only working days, no holidays; half a day is 0.5; each leave year has its own paid days; days
+  that wait for an answer are kept free, so the same paid day is never used twice.
+- **Two steps** (`services/employee_leave.py`): waiting (HR) -> sent -> approved or refused. HR chooses the kind and does not refuse. The
+  leave of somebody in HR goes directly to `sent`, and so does every leave while there is no HR. Nobody answers the own leave, or one
+  that they checked.
+- **The days are saved with their kind** when the leave is sent. Stage 18 calculates the salary with these rows; no money is here.
+- **Classes:** an approved leave tells the admin which classes need a substitute. If it is still open one day before the class, the admin
+  and the people who approve get a reminder (`scripts/send_reminders.py`). A refused leave gives the classes back through the same
+  function as "Take back" in Class control. What a substitute has already taught stays.
+- **The admin** sees who is away and when, never the reason.
+- **The app opens for every employee**, but each page still asks for its own right. HR and the people who approve must unlock it with a
+  fingerprint or PIN, like the other levels that change things.
+- **Settings:** paid days, sick days (0 = part of the paid days), first day of the leave year, and the hour that divides a day in two.
+- **Way back:** the employee takes it back until the first day, HR takes back what was sent, who answered takes the answer back or
+  corrects the days. Details of an employee can be reverted in Change history.
+- **Tests:** `test_employees.py`, `test_leave.py`, `test_permission_table.py`, `portal/src/test/employees.test.tsx`,
+  `mobile/test/employees_test.dart`.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

@@ -117,6 +117,8 @@ class MeetingOut(OutModel):
     usual_end: time | None = None
     usual_room: str | None = None
     saved: bool = False  # attendance is taken
+    # only on the page Class control: the teacher is on leave, or the leave is not confirmed yet
+    leave: Literal["approved", "waiting"] | None = None
 
 
 class ClassWithoutTime(OutModel):

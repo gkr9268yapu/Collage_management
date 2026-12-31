@@ -21,7 +21,7 @@ describe('Change history', () => {
     open('/')
     expect(await find('link', 'Change history')).toHaveAttribute('href', '/changes')
   })
-  it.each([['a teacher', person('teacher')], ['HR', person('staff', { levels: ['hr'] })]])('%s has no such page', async (_, me) => {
+  it.each([['a teacher', person('teacher')], ['Level 1', person('staff', { levels: ['numbers'] })]])('%s has no such page', async (_, me) => {
     const sent = serve(base(me))
     open('/changes')
     await find('navigation', 'Main menu')

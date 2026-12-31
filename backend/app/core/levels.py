@@ -120,10 +120,28 @@ def may_see_class_control(user: User) -> bool:
     return is_admin(user) or is_founder(user)
 
 
-def may_use_app(user: User) -> bool:
-    """The phone app is for students, teachers, admins, and office people whose pages change or approve
-    something. Who only looks at things works on the website. (HR joins with its pages, in Stage 16.)"""
-    return user.role != "staff" or may_manage_access(user) or may_decide_section(user)
+def is_hr(user: User) -> bool:
+    return HR in user.levels
+
+
+def may_see_employees(user: User) -> bool:
+    """The page Employees: HR, the founder and management with this tick. The admin sees only the teachers there."""
+    return is_hr(user) or is_admin(user) or "see_employees" in rights_of(user)
+
+
+def only_teachers(user: User) -> bool:
+    """The admin without another right: no office people, no leave, no national ID and no PAN."""
+    return not (is_hr(user) or "see_employees" in rights_of(user))
+
+
+def may_see_private(user: User) -> bool:
+    """The national ID and PAN of employees. Everybody sees their own."""
+    return is_hr(user) or is_founder(user)
+
+
+def may_decide_leave(user: User) -> bool:
+    """Approves or refuses the leave of employees: the founder, or management with this tick (6.8)."""
+    return "decide_leave" in rights_of(user)
 
 
 def acting_level(user: User) -> str:

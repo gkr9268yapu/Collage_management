@@ -166,87 +166,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     );
   }
 
-  Widget _week(WeekAsk ask, VoidCallback? Function(Meeting m, DateTime date) open, {bool admin = false}) {
-    final s = Soft.of(context);
-    final auth = ref.watch(authControllerProvider);
-    final me = auth is LoggedIn ? auth.user.id : 0;
-    return SoftView(
-      provider: weekProvider(ask),
-      data: (w) {
-        final now = !w.today.isBefore(w.first) && !w.today.isAfter(w.last);
-        // the days with something on them, and today
-        final days = [
-          for (final d in w.days)
-            if (w.of(d.date).isNotEmpty || d.holiday != null || ymd(d.date) == ymd(w.today)) d,
-        ];
-        return RefreshIndicator(
-          onRefresh: () => ref.refresh(weekProvider(ask).future),
-          child: ListView(
-            key: const Key('week_list'),
-            padding: const EdgeInsets.fromLTRB(softGap, 4, softGap, softGap),
-            children: [
-              Arrows(
-                what: 'week',
-                text: weekText(w),
-                onStep: (n) => setState(() => _day = addDays(w.first, 7 * n)),
-                back: now ? null : 'This week',
-                onBack: () => setState(() => _day = w.today),
-              ),
-              if (w.classes.isEmpty && w.noTime.isEmpty) const EmptyNote('No classes in this week.'),
-              if (w.classes.isNotEmpty)
-                for (final d in days)
-                  Padding(
-                    padding: const EdgeInsets.only(top: softGap),
-                    child: SoftCard(
-                      key: Key('week_${ymd(d.date)}'),
-                      title: '${ymd(d.date) == ymd(w.today) ? 'Today, ' : ''}${shortDay(d.date)}',
-                      sub: d.holiday == null ? null : 'Holiday: ${d.holiday}',
-                      children: [
-                        for (final (i, m) in w.of(d.date).indexed) ...[
-                          if (i > 0) Divider(height: 1, color: s.line),
-                          MeetingRow(
-                            m,
-                            key: Key('meeting_${m.key}_${ymd(d.date)}'),
-                            date: d.date,
-                            onTap: open(m, d.date),
-                            showTeacher:
-                                ask.by != 'teacher_id' && !(ask.by == null && m.teachers.any((t) => t.id == me)),
-                          ),
-                        ],
-                        if (w.of(d.date).isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text('No classes.', style: s.small),
-                          ),
-                      ],
-                    ),
-                  ),
-              if (w.noTime.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: softGap),
-                  child: SoftCard(
-                    key: const Key('no_time'),
-                    title: 'No time yet',
-                    sub: admin ? null : 'The college office adds the time.',
-                    children: [
-                      for (final c in w.noTime)
-                        ListTile(
-                          key: Key('no_time_${c.offeringId}'),
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(c.subject),
-                          subtitle: Text([c.section, for (final t in c.teachers) t.fullName].join(', ')),
-                          trailing: admin ? const Icon(Icons.more_time) : null,
-                          onTap: admin ? () => context.push('/admin/classes/${c.offeringId}/times') : null,
-                        ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Widget _week(WeekAsk ask, VoidCallback? Function(Meeting m, DateTime date) open, {bool admin = false}) =>
+      WeekList(ask, open: open, admin: admin, onDay: (d) => setState(() => _day = d));
 
   /// The admin touched a class: this one day, or the time of the whole session.
   Future<void> _openClass(Meeting m) async {
@@ -295,5 +216,117 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
       ),
     );
     if (to != null && mounted) context.push(to);
+  }
+}
+
+/// The page of an employee: the week of this teacher, only to look.
+class WeekView extends StatefulWidget {
+  const WeekView({super.key, required this.by, required this.id});
+  final String by, id;
+
+  @override
+  State<WeekView> createState() => _WeekViewState();
+}
+
+class _WeekViewState extends State<WeekView> {
+  DateTime? _day;
+
+  @override
+  Widget build(BuildContext context) =>
+      WeekList((by: widget.by, id: widget.id, day: _day), open: (_, _) => null, onDay: (d) => setState(() => _day = d));
+}
+
+/// One week with its days, and arrows to the week before and after.
+class WeekList extends ConsumerWidget {
+  const WeekList(this.ask, {super.key, required this.open, required this.onDay, this.admin = false});
+  final WeekAsk ask;
+  final VoidCallback? Function(Meeting m, DateTime date) open;
+  final ValueChanged<DateTime> onDay; // another week
+  final bool admin;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = Soft.of(context);
+    final auth = ref.watch(authControllerProvider);
+    final me = auth is LoggedIn ? auth.user.id : 0;
+    return SoftView(
+      provider: weekProvider(ask),
+      data: (w) {
+        final now = !w.today.isBefore(w.first) && !w.today.isAfter(w.last);
+        // the days with something on them, and today
+        final days = [
+          for (final d in w.days)
+            if (w.of(d.date).isNotEmpty || d.holiday != null || ymd(d.date) == ymd(w.today)) d,
+        ];
+        return RefreshIndicator(
+          onRefresh: () => ref.refresh(weekProvider(ask).future),
+          child: ListView(
+            key: const Key('week_list'),
+            padding: const EdgeInsets.fromLTRB(softGap, 4, softGap, softGap),
+            children: [
+              Arrows(
+                what: 'week',
+                text: weekText(w),
+                onStep: (n) => onDay(addDays(w.first, 7 * n)),
+                back: now ? null : 'This week',
+                onBack: () => onDay(w.today),
+              ),
+              if (w.classes.isEmpty && w.noTime.isEmpty) const EmptyNote('No classes in this week.'),
+              if (w.classes.isNotEmpty)
+                for (final d in days)
+                  Padding(
+                    padding: const EdgeInsets.only(top: softGap),
+                    child: SoftCard(
+                      key: Key('week_${ymd(d.date)}'),
+                      title: '${ymd(d.date) == ymd(w.today) ? 'Today, ' : ''}${shortDay(d.date)}',
+                      sub: d.holiday == null ? null : 'Holiday: ${d.holiday}',
+                      children: [
+                        for (final (i, m) in w.of(d.date).indexed) ...[
+                          if (i > 0) Divider(height: 1, color: s.line),
+                          MeetingRow(
+                            m,
+                            key: Key('meeting_${m.key}_${ymd(d.date)}'),
+                            date: d.date,
+                            onTap: open(m, d.date),
+                            showTeacher:
+                                ask.by != 'teacher_id' &&
+                                !m.teachers.any(
+                                  (t) => '${t.id}' == (ask.by == null ? '$me' : ask.id) && ask.by != 'section_id',
+                                ),
+                          ),
+                        ],
+                        if (w.of(d.date).isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text('No classes.', style: s.small),
+                          ),
+                      ],
+                    ),
+                  ),
+              if (w.noTime.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: softGap),
+                  child: SoftCard(
+                    key: const Key('no_time'),
+                    title: 'No time yet',
+                    sub: admin ? null : 'The college office adds the time.',
+                    children: [
+                      for (final c in w.noTime)
+                        ListTile(
+                          key: Key('no_time_${c.offeringId}'),
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(c.subject),
+                          subtitle: Text([c.section, for (final t in c.teachers) t.fullName].join(', ')),
+                          trailing: admin ? const Icon(Icons.more_time) : null,
+                          onTap: admin ? () => context.push('/admin/classes/${c.offeringId}/times') : null,
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
   }
 }

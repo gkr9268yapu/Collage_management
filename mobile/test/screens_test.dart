@@ -72,7 +72,7 @@ void main() {
 
   group('home screen per role (same as docs/ui designs)', () {
     testWidgets(
-      'admin: 6 tiles in 3 columns, and the rows Teachers, Timetable, Class control, New students, Requests, Reports and Change history',
+      'admin: 6 tiles in 3 columns, and the rows Teachers, Timetable, Class control, New students, Requests, Reports, Change history and My leave',
       (tester) async {
         await pumpApp(tester, saved: sessionFor(Role.admin));
         tester.view.physicalSize = const Size(1080, 3400); // tall enough for all rows: a list builds only what is seen
@@ -91,6 +91,7 @@ void main() {
           'requests',
           'reports',
           'changes',
+          'my_leave',
         ]);
         expect(gridColumns(tester), 3);
       },

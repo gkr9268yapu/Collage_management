@@ -19,6 +19,11 @@ function linkOf(d: Record<string, string>): string {
   if (d.type === 'my_request') return '/requests'
   if (d.type === 'class_change') return `/timetable?day=${d.day}`
   if (d.type === 'new_login') return '/logins'
+  if (d.type === 'leave_check') return `/leave?open=${d.leave_id}`
+  if (d.type === 'leave_approval') return `/approvals?list=leave&open=${d.leave_id}`
+  if (d.type === 'my_leave') return '/my-leave'
+  if (d.type === 'leave_classes') return '/class-control'
+  if (d.type === 'teacher_left') return `/employees/${d.employee_id}`
   return d.assignment_id ? `/work/${d.assignment_id}` : '/'
 }
 const ICON: Record<string, IconName> = { messages: 'chat', work: 'doc', grades: 'chart', submitted: 'up', requests: 'mail', classes: 'week' }

@@ -39,9 +39,10 @@ class TimetableRepository {
   Future<WeekPage> mine(DateTime? day) => _call('GET', '/me/timetable', _one(WeekPage.fromJson), query: _day(day));
   Future<TimetableChoices> choices() => _call('GET', '/timetable/choices', _one(TimetableChoices.fromJson));
 
-  /// [by]: section_id, teacher_id or room.
-  Future<WeekPage> week(String by, String id, DateTime? day) =>
-      _call('GET', '/timetable/week', _one(WeekPage.fromJson), query: {by: id, ..._day(day)});
+  /// [by]: section_id, teacher_id or room; or employee, for the page of a teacher.
+  Future<WeekPage> week(String by, String id, DateTime? day) => by == 'employee'
+      ? _call('GET', '/employees/$id/timetable', _one(WeekPage.fromJson), query: _day(day))
+      : _call('GET', '/timetable/week', _one(WeekPage.fromJson), query: {by: id, ..._day(day)});
 
   // ---------- when a class meets ----------
   Future<ClassTimes> times(int offeringId) =>

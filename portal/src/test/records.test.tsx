@@ -32,7 +32,7 @@ describe('student records of Level 2', () => {
     expect(table.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent))).toEqual([
       ['ARAsha Rai', '1121', 'BIT-N', 'Studying', 'Koshi', '88%'], ['BSBina Shah', '1122', 'BIT', 'Dropped out', '–', '–']])
     expect(sent.filter((s) => s.path.startsWith('/records/students')).at(-1)?.path).toBe('/records/students?status=studying&limit=10&offset=0')
-    expect(within(screen.getAllByRole('navigation')[0]!).getAllByRole('link').map((x) => x.textContent)).toEqual(['Home', 'Students', 'Settings'])
+    expect(within(screen.getAllByRole('navigation')[0]!).getAllByRole('link').map((x) => x.textContent)).toEqual(['Home', 'Students', 'My leave', 'Settings'])
   })
   it('the filters ask the server', async () => {
     const sent = serve({ ...base(level2), ...PAGES })

@@ -425,10 +425,9 @@ def test_1_24_a_second_founder_has_no_power_over_the_first(client, db, founder, 
 
 
 # ---------- logins ----------
-def test_only_the_website_for_staff(client, db, world):
+def test_the_login_of_staff(client, db, world):
     make_user(db, "staff", "H1", levels=("hr",))
-    r = client.post(f"{API}/auth/login", json={"login_id": "H1", "password": PASSWORD})
-    assert r.status_code == 403 and "Please use the website" in r.json()["detail"]
+    assert client.post(f"{API}/auth/login", json={"login_id": "H1", "password": PASSWORD}).status_code == 200  # the app
     r = client.post(f"{API}/auth/login", json={"login_id": "H1", "password": "wrong"})
     assert r.status_code == 401  # a stranger learns nothing about the login
     assert me(client, web(client, "H1"))["levels"] == ["hr"]
@@ -447,47 +446,60 @@ def phone(client, login_id):
     return client.post(f"{API}/auth/login", json={"login_id": login_id, "password": PASSWORD})
 
 
-@pytest.mark.parametrize("levels, rights, allowed", [
-    (("founder",), (), True),
-    (("management",), ("decide_access",), True),
-    (("management", "hr"), ("decide_access", "see_salaries"), True),
-    # these only look, or their pages in the app are not built yet
-    (("management",), ("see_reports", "see_students", "see_employees", "see_salaries", "see_ratings"), False),
-    (("management",), ("decide_leave", "decide_salaries", "see_salaries"), False),
-    (("management",), ("decide_section",), True),
-    ((), (), False), (("numbers",), (), False), (("records",), (), False), (("reception",), (), False),
-    (("inquiry",), (), False), (("admission",), (), False), (("enrollment",), (), False), (("hr",), (), False),
+@pytest.mark.parametrize("levels, rights, access, changes", [
+    (("founder",), (), True, True),
+    (("management",), ("decide_access",), True, True),
+    (("management", "hr"), ("decide_access", "see_salaries"), True, True),
+    (("management",), ("decide_section",), False, True),
+    (("management",), ("decide_leave", "decide_salaries", "see_salaries"), False, True),
+    (("hr",), (), False, True),
+    # these change nothing in the app: only their own pages
+    (("management",), ("see_reports", "see_students", "see_employees", "see_salaries", "see_ratings"), False, False),
+    ((), (), False, False), (("numbers",), (), False, False), (("records",), (), False, False),
+    (("reception",), (), False, False), (("inquiry",), (), False, False), (("admission",), (), False, False),
+    (("enrollment",), (), False, False),
 ])
-def test_the_app_is_for_who_changes_or_approves(client, db, world, levels, rights, allowed):
+def test_the_app_opens_for_everybody_with_the_own_pages(client, db, world, levels, rights, access, changes):
+    """Stage 16: everybody who works here has My leave and My details in the app. The other pages follow the levels."""
     office(db, "O1", levels, rights)
     r = phone(client, "O1")
-    assert r.status_code == (200 if allowed else 403), r.text
-    assert web(client, "O1")  # the website is for everybody
-    if allowed:
-        body = r.json()
-        assert body["user"]["role"] == "staff" and body["user"]["levels"] == sorted(levels, key=list(LEVELS).index)
-        mine = {"Authorization": f"Bearer {body['access_token']}"}
-        assert client.get(f"{API}/access", headers=mine).status_code == (403 if rights == ("decide_section",) else 200)
-        assert client.get(f"{API}/changes", headers=mine).status_code == 200
-        assert client.get(f"{API}/admin/students", headers=mine).status_code == 403  # the admin's pages stay closed
-        assert client.get(f"{API}/me/notifications/unread", headers=mine).status_code == 200
-        assert client.post(f"{API}/auth/refresh", json={"refresh_token": body["refresh_token"]}).status_code == 200
+    assert r.status_code == 200, r.text
+    assert web(client, "O1")  # and the website
+    body = r.json()
+    assert body["user"]["role"] == "staff" and body["user"]["levels"] == sorted(levels, key=list(LEVELS).index)
+    mine = {"Authorization": f"Bearer {body['access_token']}"}
+
+    def opens(path):
+        return client.get(f"{API}{path}", headers=mine).status_code
+    assert opens("/me/employee") == opens("/me/leave") == opens("/me/notifications/unread") == 200
+    assert opens("/access") == (200 if access else 403)
+    assert opens("/changes") == (200 if changes else 403)
+    assert opens("/admin/students") == 403  # the admin's pages stay closed
+    assert client.post(f"{API}/auth/refresh", json={"refresh_token": body["refresh_token"]}).status_code == 200
 
 
-def test_the_phone_is_logged_out_when_the_tick_goes(client, db, world, boss):
+def test_the_pages_close_at_once_when_the_tick_goes(client, db, world, boss):
     person = office(db, "M1", ("management",), ("decide_access",))
     tokens = phone(client, "M1").json()
     mine = {"Authorization": f"Bearer {tokens['access_token']}"}
     assert give(client, boss, person, ["management"], ["see_reports"]).status_code == 200
     assert client.get(f"{API}/access", headers=mine).status_code == 403  # at once, before the token ends
-    assert client.post(f"{API}/auth/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code == 401
-    assert phone(client, "M1").status_code == 403
+    fresh = client.post(f"{API}/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
+    assert fresh.status_code == 200  # still logged in, for the own pages
+    mine = {"Authorization": f"Bearer {fresh.json()['access_token']}"}
+    assert client.get(f"{API}/access", headers=mine).status_code == client.get(f"{API}/changes", headers=mine).status_code == 403
 
 
-def test_a_phone_is_logged_out_when_the_admin_level_goes(client, db, world, boss):
-    phone = client.post(f"{API}/auth/login", json={"login_id": "admin1", "password": PASSWORD}).json()
+def test_the_admin_pages_close_at_once_when_the_admin_level_goes(client, db, world, boss):
+    tokens = client.post(f"{API}/auth/login", json={"login_id": "admin1", "password": PASSWORD}).json()
+    mine = {"Authorization": f"Bearer {tokens['access_token']}"}
+    assert client.get(f"{API}/admin/students", headers=mine).status_code == 200
     give(client, boss, world.admin, ["hr"])
-    assert client.post(f"{API}/auth/refresh", json={"refresh_token": phone["refresh_token"]}).status_code == 401
+    assert client.get(f"{API}/admin/students", headers=mine).status_code == 401  # a token of an admin
+    fresh = client.post(f"{API}/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
+    assert fresh.status_code == 200
+    mine = {"Authorization": f"Bearer {fresh.json()['access_token']}"}
+    assert client.get(f"{API}/admin/students", headers=mine).status_code == 403
 
 
 def test_a_teacher_with_another_level_keeps_the_app(client, db, world, boss):

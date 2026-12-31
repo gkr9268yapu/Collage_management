@@ -106,17 +106,22 @@ final deviceTokenProvider = Provider<DeviceTokenHolder>((ref) => DeviceTokenHold
 /// the server by itself how far it was read. Null = no notification leads here.
 (String page, int? id)? pageForBell(String path) {
   if (path == '/timetable') return ('timetable', null);
+  if (path == '/my-leave') return ('my_leave', null);
+  if (path == '/office/class-control') return ('class_control', null);
   final m = RegExp(
-    r'^/(assignments|grades/my|grades/class|resources/class|students|requests|office/requests|office/approvals)(?:/(\d+))?$',
+    r'^/(assignments|grades/my|grades/class|resources/class|students|requests|office/requests|office/approvals|office/leave|office/leave-approvals|office/employees)(?:/(\d+))?$',
   ).firstMatch(path);
   if (m == null) return null;
   final id = int.tryParse(m[2] ?? '');
   return switch (m[1]) {
     'requests' || 'office/requests' => ('requests', id),
     'office/approvals' => ('approvals', id),
+    'office/leave' => ('leave', id),
+    'office/leave-approvals' => ('leave_approvals', id),
     _ when id == null => null, // a list: the thing itself is not open yet
     'assignments' => ('work', id),
     'students' => ('student', id),
+    'office/employees' => ('employee', id),
     'resources/class' => ('resources', id),
     _ => ('grades', id),
   };
@@ -138,6 +143,11 @@ String? routeForPush(Map<String, dynamic> data, Role role) {
     'break_ends' when data['student_id'] != null => '/students/${data['student_id']}', // admins
     'my_request' => '/requests', // students: the college answered
     'class_change' => '/timetable?day=${data['day']}', // moved, cancelled, or another teacher
+    'leave_check' when data['leave_id'] != null => '/office/leave/${data['leave_id']}', // HR: somebody asks for leave
+    'leave_approval' when data['leave_id'] != null => '/office/leave-approvals/${data['leave_id']}',
+    'my_leave' => '/my-leave', // employees: the leave is answered
+    'leave_classes' => '/office/class-control', // admins: classes of a teacher on leave
+    'teacher_left' when data['employee_id'] != null => '/office/employees/${data['employee_id']}', // admins
     _ => null,
   };
 }

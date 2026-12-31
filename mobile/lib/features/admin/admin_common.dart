@@ -273,7 +273,11 @@ String _validText(List<NewAccount> accounts) {
 
 /// After an import: how many were added, and a button to save their passwords as an Excel file.
 Future<void> showImportedAccounts(BuildContext context, WidgetRef ref, Role role, List<NewAccount> accounts) {
-  final what = role == Role.student ? 'students' : 'teachers';
+  final (what, sheet) = switch (role) {
+    Role.student => ('students', 'Students'),
+    Role.teacher => ('teachers', 'Teachers'),
+    _ => ('employees', 'Employees'),
+  };
   var saved = false;
   return showDialog<void>(
     context: context,
@@ -296,11 +300,7 @@ Future<void> showImportedAccounts(BuildContext context, WidgetRef ref, Role role
             onPressed: () async {
               final ok = await ref
                   .read(fileAccessProvider)
-                  .saveBytes(
-                    'new_${what}_passwords.xlsx',
-                    passwordsExcel(accounts, sheetName: role == Role.student ? 'Students' : 'Teachers'),
-                    xlsxMimeType,
-                  );
+                  .saveBytes('new_${what}_passwords.xlsx', passwordsExcel(accounts, sheetName: sheet), xlsxMimeType);
               if (ok) setState(() => saved = true);
             },
           ),

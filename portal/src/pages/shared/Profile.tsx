@@ -2,10 +2,10 @@ import { useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { roleName } from '../../lib/access'
 import { api, formOf, type ApiError } from '../../lib/api'
-import { fullDate, STUDY } from '../../lib/format'
-import { useGet } from '../../lib/data'
+import { fullDate, STUDY, weekdayNames } from '../../lib/format'
+import { useGet, useSave } from '../../lib/data'
 import { useAuth, useMe } from '../../lib/session'
-import type { DetailGroup, MeOut } from '../../lib/types'
+import type { DetailGroup, MeOut, MyEmployeeOut } from '../../lib/types'
 import { useConfirm, useToast } from '../../ui/feedback'
 import { FormDialog, orNull } from '../../ui/form'
 import { Avatar, Back, Button, FileButton, Load, PageHead } from '../../ui/kit'
@@ -56,7 +56,8 @@ export function ProfilePage() {
     }
   }
   const s = me.student
-  const t = me.teacher
+  const work = useGet<MyEmployeeOut>(s ? null : '/me/employee')
+  const t = work.data ? null : me.teacher
   return (
     <>
       <PageHead title="My profile" />
@@ -84,7 +85,7 @@ export function ProfilePage() {
           <Facts rows={[['Phone', me.phone], ['Email', me.email]]} />
           {s && <p className="mute">Is your phone or email wrong? The college office changes it.</p>}
         </section>
-        {(s || t || me.job_title) && (
+        {(s || t || (me.job_title && !work.data)) && (
           <section className="block">
             <h2>College record</h2>
             {s && <Facts rows={[
@@ -102,6 +103,7 @@ export function ProfilePage() {
             <Load q={details}>{(all) => <DetailGroups groups={all.map((g) => ({ ...g, fields: g.fields.filter((f) => f.key !== 'phone' && f.key !== 'email') }))} />}</Load>
           </section>
         )}
+        {work.data && <MyWork d={work.data} />}
       </div>
       {edit && (
         <FormDialog title="Edit contact" onClose={() => setEdit(false)}
@@ -109,6 +111,32 @@ export function ProfilePage() {
           onSave={async (v) => { setUser(await api<MeOut>('/me/contact', { method: 'PUT', json: { phone: orNull(v.phone), ...(me.email_step ? {} : { email: orNull(v.email) }) } })); toast('Saved') }} />
       )}
       {newEmail && <ChangeEmail onClose={() => setNewEmail(false)} />}
+    </>
+  )
+}
+
+/** What the college knows about me. Address and emergency contact are mine to change, HR changes the rest. */
+function MyWork({ d }: { d: MyEmployeeOut }) {
+  const [edit, setEdit] = useState(false)
+  const shown = d.details.map((g) => ({ ...g, fields: g.fields.filter((f) => f.key !== 'phone' && f.key !== 'email') })).filter((g) => g.fields.length)
+  const mine = shown.flatMap((g) => g.fields).filter((f) => d.may_change.includes(f.key))
+  const save = useSave((details: Record<string, string | boolean | null>) => api('/me/employee', { method: 'PUT', json: { details } }), { again: ['/me/employee'], quiet: true, done: 'Saved' })
+  return (
+    <>
+      <section className="block">
+        <h2>My work</h2>
+        <Facts rows={[
+          ['Position', d.position], ['Department', d.department], ...(d.program ? [['Program', d.program] as [string, string]] : []), ['Time', d.part_time === null ? null : d.part_time ? 'Part time' : 'Full time'],
+          ['Working days', weekdayNames(d.weekdays)], ['First day', d.first_day && fullDate(d.first_day)], ...(d.last_day ? [['Last day', fullDate(d.last_day)] as [string, string]] : []),
+        ]} />
+      </section>
+      <section className="block">
+        <div className="block-head"><h2>My details</h2><div className="actions"><Button small icon="edit" onClick={() => setEdit(true)}>Edit address and emergency contact</Button></div></div>
+        <p className="mute">Only you, HR and the founder see your national ID and PAN. Is something wrong? HR corrects it.</p>
+        <DetailGroups groups={shown} />
+      </section>
+      {edit && <FormDialog title="Address and emergency contact" onClose={() => setEdit(false)} fields={mine.map((f) => ({ name: f.key, label: f.label, type: f.kind === 'phone' ? 'tel' : 'text', value: f.value, maxLength: f.max }))}
+        onSave={(v) => save.mutateAsync(Object.fromEntries(mine.filter((f) => v[f.key] !== (f.value ?? '')).map((f) => [f.key, orNull(v[f.key])])))} />}
     </>
   )
 }

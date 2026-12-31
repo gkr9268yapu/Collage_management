@@ -1,25 +1,19 @@
 /** Class control: the admin moves or cancels classes of a day, or lets another teacher take them. The founder looks.
  * Below: what still waits for a new day, and the record of every decision with its way back. */
-import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { isAdmin } from '../../lib/access'
-import { api, query, type ApiError } from '../../lib/api'
-import { keyOf, useGet, useSave } from '../../lib/data'
+import { api, query } from '../../lib/api'
+import { useAsk, useGet, useSave } from '../../lib/data'
 import { day as shortDay, hm, hours, isoDay, longDay, many, roomName, toDay, whenIn } from '../../lib/format'
 import { useMe } from '../../lib/session'
-import type { ControlDayOut, DecidedOut, DecisionOut, FreeDayOut, FreeTeacherOut, MeetingOut, PreviewOut, RecordOut, TimetableChoices, WaitingOut } from '../../lib/types'
+import type { ControlDayOut, DecidedOut, DecisionOut, FreeDayOut, FreeTeacherOut, LeaveClassesOut, MeetingOut, PreviewOut, RecordOut, TimetableChoices, WaitingOut } from '../../lib/types'
 import { Button, Check, Dialog, Empty, Filter, IconButton, Input, Load, Note, PageHead, Select, Tag, useSettled } from '../../ui/kit'
 import { keyOfClass, otherDay, sectionOf } from '../shared/Timetable'
 
-const AFTER = ['/class-control', '/timetable', '/me/timetable', '/me/home', '/announcements', '/offerings', '/changes', '/absent']
+const AFTER = ['/class-control', '/timetable', '/me/timetable', '/me/home', '/announcements', '/offerings', '/changes', '/absent', '/leave']
 type Kind = 'move' | 'substitute' | 'cancel' | 'usual'
 const KIND = { move: ['warn', 'Moved'], cancel: ['bad', 'Cancelled'], substitute: ['good', 'Another teacher'] } as const
-
-/** Asks the server something that needs a list of classes. Kept like a normal read, and asked again after a change. */
-function useAsk<T>(path: string, body: object | null) {
-  return useQuery<T, ApiError>({ queryKey: [...keyOf(path), JSON.stringify(body)], queryFn: ({ signal }) => api<T>(path, { json: body, signal }), enabled: body !== null, retry: false })
-}
 
 export default function ClassControlPage() {
   const admin = isAdmin(useMe())
@@ -30,10 +24,12 @@ export default function ClassControlPage() {
   const q = useGet<ControlDayOut>(`/class-control${query({ day: params.get('day') })}`, { keep: true })
   const hoursOf = useGet<TimetableChoices>('/timetable/choices').data?.hours ?? []
   const go = (day: string, pick: string[] = []) => { setPicked(new Set(pick)); setParams({ day }, { replace: true }) }
+  const openClasses = (day: string, pick: string[]) => { go(day, pick); setProgram(''); setShift(''); top.current?.scrollIntoView?.({ behavior: 'smooth' }) }
   const shifts = [...new Set(hoursOf.map((h) => h.shift))]
   return (
     <div ref={top}>
       <PageHead title="Class control" sub={admin ? 'Choose a day and classes, then what happens with them. Everybody of these classes is told.' : 'Every change of a class: what, why, who and when'} />
+      <OnLeave admin={admin} onChoose={openClasses} />
       <Load q={q} lines={8}>
         {(d) => {
           const programs = [...new Set(d.classes.map((m) => m.program))].sort()
@@ -68,8 +64,33 @@ export default function ClassControlPage() {
           )
         }}
       </Load>
-      <Record admin={admin} onWaiting={(w) => { go(w.day, w.classes.map(keyOfClass)); setProgram(''); setShift(''); top.current?.scrollIntoView?.({ behavior: 'smooth' }) }} />
+      <Record admin={admin} onWaiting={(w) => openClasses(w.day, w.classes.map(keyOfClass))} />
     </div>
+  )
+}
+
+/** Teachers on leave whose classes nobody takes yet (4.8), and leave that nobody has approved one day before the class (4.11). */
+function OnLeave({ admin, onChoose }: { admin: boolean; onChoose: (day: string, pick: string[]) => void }) {
+  const { data = [] } = useGet<LeaveClassesOut[]>('/class-control/leaves', { every: 60_000 })
+  if (!data.length) return null
+  return (
+    <section className="block on-leave">
+      <h2>Teachers on leave</h2>
+      <p className="mute">These classes have nobody who takes them yet.</p>
+      <table className="table"><tbody>
+        {data.flatMap((l) => [...new Set(l.classes.map((m) => m.day!))].map((date) => {
+          const some = l.classes.filter((m) => m.day === date)
+          return (
+            <tr key={`${l.leave_id} ${l.teacher.id} ${date}`}>
+              <td><b>{l.teacher.full_name}</b><small>{l.confirmed ? 'On leave' : 'Has asked for leave'}{l.part !== 'day' && `, ${l.part} half of the day`}</small></td>
+              <td><b>{longDay(date)}</b><small>{some.map((m) => `${m.subject.name}, ${sectionOf(m)}${m.start ? ` at ${hm(m.start)}` : ''}`).join('; ')}</small></td>
+              <td>{!l.confirmed && <Tag kind="warn">Leave not confirmed</Tag>}</td>
+              <td className="end">{admin && <Button small kind="main" onClick={() => onChoose(date, some.map(keyOfClass))}>Choose {some.length === 1 ? 'this class' : `these ${some.length}`}</Button>}</td>
+            </tr>
+          )
+        }))}
+      </tbody></table>
+    </section>
   )
 }
 
@@ -137,7 +158,7 @@ function OneCell({ m, day }: { m: MeetingOut; day: string }) {
       {m.saved && <span>Attendance taken</span>}
       {m.state === 'cancelled' ? <Tag kind="bad">Cancelled</Tag> : m.state === 'waits' ? <Tag kind="bad">Waits for a new day</Tag> : m.state === 'holiday' ? <Tag kind="grey">Holiday</Tag>
         : m.state === 'moved' && <Tag kind="warn">{!otherDay(m) ? 'Another time or room' : m.day === day ? `Moved from ${shortDay(m.for_day)}` : `Moved to ${shortDay(m.day!)}`}</Tag>}
-      {m.substitute && <Tag kind="good">{m.substitute.full_name} takes it</Tag>}
+      {m.substitute ? <Tag kind="good">{m.substitute.full_name} takes it</Tag> : m.leave && <Tag kind={m.leave === 'approved' ? 'bad' : 'warn'}>{m.leave === 'approved' ? 'Teacher on leave' : 'Leave not confirmed'}</Tag>}
     </>
   )
 }
@@ -146,7 +167,7 @@ function OneCell({ m, day }: { m: MeetingOut; day: string }) {
 const Warnings = ({ list }: { list: string[] }) => list.length === 0 ? null : <Note kind="warn"><b>Please check</b><ul className="problems">{list.map((w) => <li key={w}>{w}</li>)}</ul></Note>
 
 function Decide({ classes, onDone }: { classes: MeetingOut[]; onDone: () => void }) {
-  const [kind, setKind] = useState<Kind>('move')
+  const [kind, setKind] = useState<Kind>(classes.every((m) => m.leave && !m.substitute) ? 'substitute' : 'move') // a teacher on leave: somebody else takes it
   const [to, setTo] = useState<string | null>(null) // null: not touched, so the first free day; '': the day comes later
   const [other, setOther] = useState(false) // another time or room
   const [v, setV] = useState({ start: '', end: '', room: '', teacher: '', reason: '' })
@@ -204,7 +225,7 @@ function Decide({ classes, onDone }: { classes: MeetingOut[]; onDone: () => void
       {kind === 'substitute' && (
         <Select label="Teacher" required value={v.teacher} onChange={set('teacher')} hint={teachers.error?.message}>
           <option value="">Choose a teacher</option>
-          {(teachers.data ?? []).map((t) => <option key={t.teacher.id} value={t.teacher.id}>{t.teacher.full_name} ({t.teacher.login_id}){t.busy ? `, teaches ${t.busy}` : ', free'}</option>)}
+          {(teachers.data ?? []).map((t) => <option key={t.teacher.id} value={t.teacher.id}>{t.teacher.full_name} ({t.teacher.login_id}){t.busy ? (t.busy.startsWith('Asked for leave') ? ', asked for leave on this day' : `, teaches ${t.busy}`) : ', free'}</option>)}
         </Select>
       )}
       <Input label={check.data && !check.data.needs_reason ? 'Reason (not needed)' : 'Reason'} required={check.data?.needs_reason ?? true} minLength={3} maxLength={300} value={v.reason} onChange={set('reason')} hint="It stands in the message" />

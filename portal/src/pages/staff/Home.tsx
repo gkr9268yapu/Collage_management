@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { answersRequests, givesAccess, makesCalls, roleName, seesRecords, seesReports } from '../../lib/access'
+import { answersLeave, answersRequests, asksLeave, givesAccess, isHr, makesCalls, roleName, seesRecords, seesReports } from '../../lib/access'
 import { useGet } from '../../lib/data'
 import { ago, hours, isoDay, kindName, longDay, many, roomName, when } from '../../lib/format'
 import { useMe } from '../../lib/session'
@@ -8,6 +8,7 @@ import type { AssignmentOut, ChatOut, HomeOut, OfferingOut } from '../../lib/typ
 import { Bar, Empty, LinkButton, Load, PageHead, Tag } from '../../ui/kit'
 import { Icon, type IconName } from '../../ui/icons'
 import { RequestBoard } from '../admin/Board'
+import { LeaveWaiting } from '../hr/LeaveWaiting'
 import { useQueries } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { keyOf } from '../../lib/data'
@@ -23,6 +24,7 @@ export function HomePage() {
     <>
       <PageHead title={longDay(isoDay(new Date()))} sub={current ? (week ? `Week ${week} of ${current.weeks}, ${current.name}` : current.name) : 'No current session'} />
       {answersRequests(me) && <RequestBoard />}
+      {answersLeave(me) && <LeaveWaiting />}
       <Load q={home}>
         {(h) => (
           <div className="split home">
@@ -77,15 +79,19 @@ export function OfficeHomePage() {
     { may: works('inquiry'), title: 'Inquiries', text: 'Who asked about the college, and who to call again today.', icon: 'call' as const, to: '/inquiries' },
     { may: works('admission'), title: 'Applications', text: 'Collect and check the documents, then accept or refuse.', icon: 'doc' as const, to: '/applications' },
     { may: works('enrollment'), title: 'Logins', text: 'Make the student ID and the login for students who have a section.', icon: 'login' as const, to: '/logins' },
+    { may: isHr(me), title: 'Employees', text: 'Everybody who works at the college: details, classes and leave.', icon: 'users' as const, to: '/employees' },
+    { may: isHr(me), title: 'Leave', text: 'Check what the employees ask for, send it on, and see who is on leave now.', icon: 'mail' as const, to: '/leave' },
     { may: makesCalls(me), title: 'Absent today', text: 'Students who are absent without an approved leave. Call them, and write what you hear.', icon: 'phone' as const, to: '/absent' },
     { may: seesRecords(me), title: 'Students', text: 'The record of every student: details, attendance, marks, grades and history. Only to look.', icon: 'cap' as const, to: '/records' },
     { may: seesReports(me), title: 'Reports', text: 'How many students study here, how many came and left, and where they come from. Only numbers.', icon: 'pie' as const, to: '/reports' },
+    { may: asksLeave(me), title: 'My leave', text: 'Ask for leave, read the answer, and see how many paid days are left.', icon: 'sun' as const, to: '/my-leave' },
     { may: givesAccess(me), title: 'People and access', text: 'Add the people who work at the college, and choose what each of them may see and change.', icon: 'key' as const, to: '/access' },
   ].filter((d) => d.may)
   return (
     <>
       <PageHead title={longDay(isoDay(new Date()))} sub={`Welcome, ${me.full_name}`} />
       {answersRequests(me) && <RequestBoard />}
+      {answersLeave(me) && <LeaveWaiting />}
       {doors.length > 0 && (
         <div className="doors">
           {doors.map((d) => (
@@ -98,8 +104,7 @@ export function OfficeHomePage() {
         </div>
       )}
       {givesAccess(me) ? <p className="mute">The other pages for your work come with the next stages.</p>
-        : answersRequests(me) || doors.length ? null : me.levels.length ? <Empty>Your login works. The pages for {roleName(me)} come with the next stages.</Empty>
-          : <Empty>Your login works, but you have no access yet. Ask the founder to choose what you may do.</Empty>}
+        : !answersRequests(me) && !answersLeave(me) && doors.length < 2 && me.levels.length > 0 && <p className="mute">The other pages for {roleName(me)} come with the next stages.</p>}
     </>
   )
 }

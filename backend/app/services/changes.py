@@ -45,9 +45,9 @@ from app.models import (
     UserLevel,
 )
 from app.schemas.changes import ChangeDetail, ChangeField, ChangeItem, ChangeLink, ChangeOut
-from app.services import access, applicants, attendance, change_log, files, grades, office_requests, people, requests, sessions, student_status
+from app.services import access, applicants, attendance, change_log, employees, files, grades, office_requests, people, requests, sessions, student_status
 from app.services.change_log import BY_NAME, PUBLISHED, QUIET, TRACKED, WITH_IT, Row, key_of, read, typed
-from app.services.change_text import FIELDS, WHAT, Names, fields_of, when_text
+from app.services.change_text import FIELDS, PROFILES, WHAT, Names, fields_of, when_text
 from app.services.notify import forget_all_devices, on_marked
 
 LEVEL_NAMES = {**lv.LEVELS, "teacher": "Teacher", "student": "Student", "staff": "Without a level"}
@@ -66,7 +66,8 @@ def seen_levels(actor: User) -> set[str] | None:
     """None = everything. Everybody else sees only what their own level did (the user's decision of 2026-12-26)."""
     if lv.is_founder(actor):
         return None
-    return ({lv.MANAGEMENT} if lv.may_manage_access(actor) or lv.may_decide_section(actor) else set()) | ({lv.ADMIN} if lv.is_admin(actor) else set())
+    management = lv.may_manage_access(actor) or lv.may_decide_section(actor) or lv.may_decide_leave(actor)
+    return ({lv.MANAGEMENT} if management else set()) | ({lv.ADMIN} if lv.is_admin(actor) else set()) | ({lv.HR} if lv.is_hr(actor) else set())
 
 
 def _visible(actor: User):
@@ -77,7 +78,8 @@ def _visible(actor: User):
         return ChangeLog.id.is_not(None)
     office = ChangeLog.level.in_(levels)
     if lv.MANAGEMENT in levels and not lv.may_manage_access(actor):  # who only answers requests sees only the answers
-        office = or_(ChangeLog.level.in_(levels - {lv.MANAGEMENT}), (ChangeLog.level == lv.MANAGEMENT) & (ChangeLog.kind == "requests"))
+        answers = [k for k, may in (("requests", lv.may_decide_section), ("leave", lv.may_decide_leave)) if may(actor)]
+        office = or_(ChangeLog.level.in_(levels - {lv.MANAGEMENT}), (ChangeLog.level == lv.MANAGEMENT) & ChangeLog.kind.in_(answers))
     if lv.is_admin(actor):
         return or_(in_class.is_not(None), office)
     return or_(in_class.in_(classes.visible_offerings_stmt(actor, classes.CORRECT).with_only_columns(ClassOffering.id)),
@@ -110,7 +112,7 @@ def _why_not(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> st
         if r.table == "users":
             if target.id == actor.id:
                 return "You can’t turn off or delete your own login"
-            why = lv.why_not_handle(actor, target)
+            why = employees.why_not_leave(actor, target) if change.level == lv.HR and lv.is_hr(actor) else lv.why_not_handle(actor, target)
         else:
             why = access.why_not_change(actor, target)
             if why is None and r.table == "user_levels":
@@ -218,13 +220,16 @@ def _rows(db: Session, change: ChangeLog) -> list[Row]:
         select(ChangeRow).where(ChangeRow.change_id == change.id).order_by(ChangeRow.id))]
 
 
-def _items(names: Names, rows: list[Row]) -> list[ChangeItem]:
+PERSON = ("users", *PROFILES)
+
+
+def _items(names: Names, rows: list[Row], actor: User) -> list[ChangeItem]:
     """A person and their student or teacher details are two rows of the database, but one thing on the page."""
     out: dict[tuple, ChangeItem] = {}
     for r in rows:
-        person = r.table in ("users", "student_profiles", "teacher_profiles")
+        person = r.table in PERSON
         item = ChangeItem(what=WHAT[r.table], label=names.row(r), action=r.op,
-                          fields=[ChangeField(name=n, old=o, new=w) for n, o, w in fields_of(names, r)])
+                          fields=[ChangeField(name=n, old=o, new=w) for n, o, w in fields_of(names, r, lv.may_see_private(actor))])
         if person:
             item.what = {"student": "Student", "teacher": "Teacher"}.get((names.find("users", r.key) or {}).get("role"), "Person")
             for f in item.fields:
@@ -238,7 +243,7 @@ def _items(names: Names, rows: list[Row]) -> list[ChangeItem]:
 
 
 def _count(rows: list[Row]) -> int:
-    return len({("person" if r.table in ("users", "student_profiles", "teacher_profiles") else r.table, r.key) for r in rows})
+    return len({("person" if r.table in PERSON else r.table, r.key) for r in rows})
 
 
 def detail(db: Session, actor: User, change_id: int) -> ChangeDetail:
@@ -248,7 +253,7 @@ def detail(db: Session, actor: User, change_id: int) -> ChangeDetail:
     later = db.scalar(select(ChangeLog).where(ChangeLog.reverts_id == change.id))
     out = ChangeDetail(
         change=_out(change, later), reverts=_link(db.get(ChangeLog, change.reverts_id)) if change.reverts_id else None,
-        items=_items(names, rows), items_total=_count(rows), can_revert=False, why_not=None, warnings=[], also=[])
+        items=_items(names, rows, actor), items_total=_count(rows), can_revert=False, why_not=None, warnings=[], also=[])
     if later is not None:
         out.why_not = f"{later.actor_name} already reverted this, {when_text(later.made_at)}"
         return out
@@ -261,7 +266,7 @@ def detail(db: Session, actor: User, change_id: int) -> ChangeDetail:
         out.warnings += _apply(db, actor, change, rows)
         own = {(r.table, r.key) for r in rows}
         extra = [r for r in change_log.collect(db) if (r.table, r.key) not in own]
-        out.also = _items(Names(db, extra), extra)
+        out.also = _items(Names(db, extra), extra, actor)
         out.can_revert = True
     except Blocked as e:
         out.why_not = str(e)
@@ -393,6 +398,10 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
         raise Blocked(_LOGIN_PAGE if step.op == "changed" and "accounts_at" in step.new or "made_at" in step.all and step.all["made_at"] else _SECTION_PAGE)
     if any(r.table in ("class_actions", "class_changes") and r.op != "deleted" for r in rows):  # deleted: together with its class
         raise Blocked(_CONTROL_PAGE)
+    if any(r.table == "employee_leaves" for r in rows):
+        raise Blocked(_LEAVE_PAGE)
+    if any(r.table == "employees" and r.op == "changed" and "last_day" in r.new for r in rows):
+        raise Blocked(_EMPLOYEE_PAGE)
     work = _class_work(db, actor, change)
     names, warnings, did = Names(db, rows), [], 0
     had_founder = _founder_there(db)
@@ -474,6 +483,8 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
 
 _SECTION_PAGE = "This has its own way back: on the page New students, where the student can be put back in the list or placed again"
 _CONTROL_PAGE = "This has its own way back: on the page Class control, under Record of changes. The students and teachers are told there"
+_LEAVE_PAGE = "This has its own way back: on the pages Leave and Approvals. The employee is told there"
+_EMPLOYEE_PAGE = "This has its own way back: on the page Employees, where the person can be brought back or marked as left"
 _LOGIN_PAGE = "This has its own way back: on the pages of Enrollment, where the login can be closed or opened and the tick taken away"
 
 

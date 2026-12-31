@@ -1,7 +1,7 @@
 import { lazy } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { NotFound } from '../../App'
-import { answersRequests, givesAccess, isAdmin, isTeacher, makesCalls, seesApplications, seesChanges, seesControl, seesInquiries, seesLogins, seesNewStudents, seesRecords, seesReports, seesResults, seesTimetable } from '../../lib/access'
+import { answersLeave, answersRequests, asksLeave, givesAccess, isAdmin, isTeacher, makesCalls, opensEmployees, seesApplications, seesChanges, seesControl, seesEmployees, seesInquiries, seesLeave, seesLogins, seesNewStudents, seesRecords, seesReports, seesResults, seesTimetable } from '../../lib/access'
 import { useMe } from '../../lib/session'
 import { ChatPage } from '../shared/Chat'
 import { ResourcesPage } from '../shared/Resources'
@@ -19,6 +19,10 @@ const ApplicationsPage = lazy(() => import('../office/Applications'))
 const NewStudentsPage = lazy(() => import('../office/NewStudents'))
 const LoginsPage = lazy(() => import('../office/Logins'))
 const ResultsPage = lazy(() => import('../office/Results'))
+const EmployeesPage = lazy(() => import('../hr/Employees'))
+const EmployeePage = lazy(() => import('../hr/Employee'))
+const LeavePage = lazy(() => import('../hr/Leave'))
+const MyLeavePage = lazy(() => import('../shared/MyLeave'))
 const AbsentPage = lazy(() => import('../admin/Absent'))
 const AccessPage = lazy(() => import('../admin/Access'))
 const ApprovalsPage = lazy(() => import('../admin/Approvals'))
@@ -37,7 +41,8 @@ export default function StaffPages() {
   const me = useMe()
   const admin = isAdmin(me)
   const steps = <>{seesInquiries(me) && <Route path="inquiries" element={<InquiriesPage />} />}{seesApplications(me) && <Route path="applications" element={<ApplicationsPage />} />}{seesNewStudents(me) && <Route path="new-students" element={<NewStudentsPage />} />}{seesLogins(me) && <Route path="logins" element={<LoginsPage />} />}{seesResults(me) && <Route path="results" element={<ResultsPage />} />}</>
-  const access = <>{steps}{seesTimetable(me) && <Route path="timetable" element={<TimetablePage />} />}{seesControl(me) && <Route path="class-control" element={<ClassControlPage />} />}{seesRecords(me) && <Route path="records" element={<RecordsPage />} />}{makesCalls(me) && <Route path="absent" element={<AbsentPage />} />}{seesReports(me) && <Route path="reports" element={<ReportsPage />} />}{answersRequests(me) && <Route path="approvals" element={<ApprovalsPage />} />}{givesAccess(me) && <Route path="access" element={<AccessPage />} />}{seesChanges(me) && <Route path="changes" element={<ChangesPage />} />}</>
+  const staff = <>{seesEmployees(me) && <Route path="employees" element={<EmployeesPage />} />}{opensEmployees(me) && <Route path="employees/:id" element={<EmployeePage />} />}{seesLeave(me) && <Route path="leave" element={<LeavePage />} />}{asksLeave(me) && <Route path="my-leave" element={<MyLeavePage />} />}</>
+  const access = <>{steps}{staff}{seesTimetable(me) && <Route path="timetable" element={<TimetablePage />} />}{seesControl(me) && <Route path="class-control" element={<ClassControlPage />} />}{seesRecords(me) && <Route path="records" element={<RecordsPage />} />}{makesCalls(me) && <Route path="absent" element={<AbsentPage />} />}{seesReports(me) && <Route path="reports" element={<ReportsPage />} />}{(answersRequests(me) || answersLeave(me)) && <Route path="approvals" element={<ApprovalsPage />} />}{givesAccess(me) && <Route path="access" element={<AccessPage />} />}{seesChanges(me) && <Route path="changes" element={<ChangesPage />} />}</>
   // the office: no classes, so none of the class pages
   if (!admin && !isTeacher(me)) return <Routes><Route index element={<OfficeHomePage />} />{seesRecords(me) && <Route path="students/:id" element={<StudentPage />} />}{access}<Route path="*" element={<NotFound />} /></Routes>
   return (

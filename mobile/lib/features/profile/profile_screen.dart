@@ -114,6 +114,24 @@ class ProfileScreen extends ConsumerWidget {
               enabled: !auth.offline,
               onTap: () => context.push('/profile/details'),
             ),
+          if (user.role != Role.student)
+            ListTile(
+              key: const Key('my_work_link'),
+              leading: const Icon(Icons.badge_outlined),
+              title: const Text('My details'),
+              subtitle: const Text('Work, address, emergency contact and more'),
+              enabled: !auth.offline,
+              onTap: () => context.push('/profile/work'),
+            ),
+          if (user.asksLeave)
+            ListTile(
+              key: const Key('my_leave_link'),
+              leading: const Icon(Icons.beach_access_outlined),
+              title: const Text('My leave'),
+              subtitle: const Text('Ask for leave, and see your paid days'),
+              enabled: !auth.offline,
+              onTap: () => context.push('/my-leave'),
+            ),
           if (user.role == Role.student)
             ListTile(
               key: const Key('my_requests_link'),

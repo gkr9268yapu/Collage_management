@@ -183,6 +183,25 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] Take back: the class is as before, and everybody is told
 - [ ] The founder sees Timetable and Class control and has no buttons there
 
+## Employees and leave (website and app)
+- [ ] Founder, Access: give one person the level HR, and one person Management with the ticks "Leave" and "Employees"
+- [ ] HR, Employees: add a guard with a login ID; the first password is shown once, and the guard can log in to website and app
+- [ ] HR: open a teacher: details, classes and timetable. "Details missing" lists who is not complete
+- [ ] HR: Departments: add one, change its name; the employees follow
+- [ ] HR: import `docs/samples/employees.csv`: the check shows wrong rows before anything is saved
+- [ ] Admin: opens a teacher and sees no national ID and no PAN; other employees are not there
+- [ ] Teacher, My details: change the phone number; the position can't be changed
+- [ ] Teacher, My leave: ask from Friday to Monday; Saturday and Sunday are not counted. Half a day uses 0.5
+- [ ] HR, Leave: change the kind, write a note, send for approval. There is no button to refuse
+- [ ] More days than are left: the first are paid, the rest with deduction; with a reason all are paid
+- [ ] Management: Approvals, Leave of employees: approve one, refuse one with a reason. The employee gets a notification
+- [ ] The leave of the HR person goes directly to Approvals
+- [ ] Admin: a notification says which classes need a teacher; one click in Class control chooses them. A teacher on leave is not offered
+- [ ] Leave for tomorrow that nobody answered: Class control shows "Leave not confirmed"
+- [ ] Refuse a leave whose class has a substitute: the class goes back to the first teacher, and both are told
+- [ ] The employee takes an approved leave back before its first day: the paid days are free again
+- [ ] HR: Left the college, with yesterday as the last day: the login is closed. Bring the person back: the login works again
+
 ## Files inside the app
 - [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.

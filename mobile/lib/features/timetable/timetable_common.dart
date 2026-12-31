@@ -157,7 +157,7 @@ class MeetingRow extends StatelessWidget {
                     ].join(' · '),
                     style: s.small,
                   ),
-                  if (state != null || m.substitute != null)
+                  if (state != null || m.substitute != null || m.leave != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 5),
                       child: Wrap(
@@ -166,7 +166,12 @@ class MeetingRow extends StatelessWidget {
                         children: [
                           if (state != null) Tag(state, color: stateColor(context, m.state)),
                           if (m.substitute != null)
-                            Tag('${m.substitute!.fullName} takes it', color: substituteColor(context)),
+                            Tag('${m.substitute!.fullName} takes it', color: substituteColor(context))
+                          else if (m.leave != null)
+                            Tag(
+                              m.leave == 'approved' ? 'Teacher on leave' : 'Leave not confirmed',
+                              color: stateColor(context, m.leave == 'approved' ? 'cancelled' : 'moved'),
+                            ),
                         ],
                       ),
                     ),
