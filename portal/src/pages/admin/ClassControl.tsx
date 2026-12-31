@@ -71,8 +71,10 @@ export default function ClassControlPage() {
 
 /** Teachers on leave whose classes nobody takes yet (4.8), and leave that nobody has approved one day before the class (4.11). */
 function OnLeave({ admin, onChoose }: { admin: boolean; onChoose: (day: string, pick: string[]) => void }) {
-  const { data = [] } = useGet<LeaveClassesOut[]>('/class-control/leaves', { every: 60_000 })
-  if (!data.length) return null
+  const q = useGet<LeaveClassesOut[]>('/class-control/leaves', { every: 60_000 })
+  const data = q.data
+  if (data ? !data.length : !q.error) return null
+  if (!data) return <section className="block on-leave"><h2>Teachers on leave</h2><Load q={q}>{() => null}</Load></section>
   return (
     <section className="block on-leave">
       <h2>Teachers on leave</h2>
@@ -85,7 +87,7 @@ function OnLeave({ admin, onChoose }: { admin: boolean; onChoose: (day: string, 
               <td><b>{l.teacher.full_name}</b><small>{l.confirmed ? 'On leave' : 'Has asked for leave'}{l.part !== 'day' && `, ${l.part} half of the day`}</small></td>
               <td><b>{longDay(date)}</b><small>{some.map((m) => `${m.subject.name}, ${sectionOf(m)}${m.start ? ` at ${hm(m.start)}` : ''}`).join('; ')}</small></td>
               <td>{!l.confirmed && <Tag kind="warn">Leave not confirmed</Tag>}</td>
-              <td className="end">{admin && <Button small kind="main" onClick={() => onChoose(date, some.map(keyOfClass))}>Choose {some.length === 1 ? 'this class' : `these ${some.length}`}</Button>}</td>
+              <td className="end">{admin && <Button small onClick={() => onChoose(date, some.map(keyOfClass))}>Choose {some.length === 1 ? 'this class' : `these ${some.length}`}</Button>}</td>
             </tr>
           )
         }))}

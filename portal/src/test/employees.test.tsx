@@ -289,6 +289,19 @@ describe('the classes of a teacher on leave', () => {
     expect(screen.getAllByText('Leave not confirmed')).toHaveLength(2)
     expect(posts(sent, '/me/notifications/opened')).toContainEqual({ page: 'class_control', ids: null })
   })
+  it('says when the list did not load, and shows nothing when nobody is on leave', async () => {
+    let down = true
+    serve({
+      ...base(person('admin')), 'GET /class-control/leaves': () => (down ? fail(400, 'The server is busy') : []), 'GET /class-control': { day: '2026-12-30', today: '2026-12-30', holiday: null, classes: [] },
+      'GET /class-control/record': { waiting: [], decisions: [], more: false }, 'GET /timetable/choices': fail(404, 'x'),
+    })
+    open('/class-control')
+    expect(await find('heading', 'Teachers on leave')).toBeVisible()
+    expect(await screen.findByText('The server is busy')).toBeVisible()
+    down = false
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Teachers on leave' })).toBeNull())
+  })
 })
 
 describe('My profile of an employee', () => {
