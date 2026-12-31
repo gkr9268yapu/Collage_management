@@ -38,6 +38,26 @@
   <meta name="apple-mobile-web-app-title" content="mit_college">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
+  <!-- The strip behind the clock on an iPhone (app opened from the home screen) is painted by the iPhone in the
+       colour of this page, so the page gets the colour of the app's top bar: white, or dark grey in dark mode.
+       Here once before the app starts (the iPhone looks early), and again when the mode changes (page_color_web.dart).
+       Colours: MitHeader in home_screen.dart. -->
+  <meta name="theme-color" id="page-color" content="#ffffff">
+  <script>
+    function mitPageColor(dark) {
+      var color = dark ? '#2a2a2a' : '#ffffff', root = document.documentElement;
+      root.style.colorScheme = dark ? 'dark' : 'light';
+      root.style.backgroundColor = color;
+      if (document.body) document.body.style.backgroundColor = color;
+      document.getElementById('page-color').content = color;
+    }
+    try {
+      mitPageColor(localStorage.getItem('flutter.theme_mode') === '"dark"');
+    } catch (e) {
+      mitPageColor(false); // the browser allows no storage
+    }
+  </script>
+
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
@@ -45,6 +65,7 @@
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
+  <script>document.body.style.backgroundColor = document.documentElement.style.backgroundColor;</script>
   <script src='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.min.mjs' type='module'></script>
   <script type='module'>
   var { pdfjsLib } = globalThis;

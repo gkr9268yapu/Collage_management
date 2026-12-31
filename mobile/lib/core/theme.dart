@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
+import 'page_color.dart';
 
 /// Colors taken from the home-screen designs in docs/ui.
 class MitColors {
@@ -83,10 +84,15 @@ class ThemeModeController extends Notifier<ThemeMode> {
   static const _key = 'theme_mode';
 
   @override
-  ThemeMode build() => ref.read(sharedPreferencesProvider).getString(_key) == 'dark' ? ThemeMode.dark : ThemeMode.light;
+  ThemeMode build() {
+    final dark = ref.read(sharedPreferencesProvider).getString(_key) == 'dark';
+    showPageColor(dark: dark);
+    return dark ? ThemeMode.dark : ThemeMode.light;
+  }
 
   void toggle() {
     state = state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    showPageColor(dark: state == ThemeMode.dark);
     ref.read(sharedPreferencesProvider).setString(_key, state == ThemeMode.dark ? 'dark' : 'light');
   }
 }
