@@ -959,3 +959,13 @@ button.control-cell:hover { border-color: var(--link); }
   .dialog .seg.text { display: flex; }
   .dialog .seg.text button { flex: 1; min-width: 0; height: auto; min-height: 42px; padding: 6px 8px; line-height: 1.25; }
 }
+
+/* ---------- Home of teachers and the admin ---------- */
+@media (max-width: 1240px) { main .split.home { row-gap: 0; } } /* the cards bring their own gap */
+@media (max-width: 760px) { /* the time goes below the name, so the button has room on the right */
+  .block > .table.home-rows, .home-rows tbody { display: block; }
+  .home-rows tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
+  .home-rows tr:last-child { border-bottom: 0; }
+  .table.home-rows td { grid-column: 1; padding: 0; border: 0; }
+  .table.home-rows td.end { grid-column: 2; grid-row: 1 / span 2; }
+}

@@ -5,7 +5,7 @@ import { ago, hours, isoDay, kindName, longDay, many, roomName, when } from '../
 import { useMe } from '../../lib/session'
 import { useSessions, weekOf } from '../../lib/sessions'
 import type { AssignmentOut, ChatOut, HomeOut, OfferingOut } from '../../lib/types'
-import { Bar, Empty, LinkButton, Load, PageHead, Tag } from '../../ui/kit'
+import { Bar, Button, Empty, LinkButton, Load, PageHead, Tag } from '../../ui/kit'
 import { Icon, type IconName } from '../../ui/icons'
 import { RequestBoard } from '../admin/Board'
 import { LeaveWaiting } from '../hr/LeaveWaiting'
@@ -33,14 +33,14 @@ export function HomePage() {
                 <div className="block-head"><h2>{admin ? 'Attendance today' : 'Today’s classes'}</h2>{h.classes_total > 0 && <span className="mute">{h.classes_taken} of {h.classes_total} taken</span>}</div>
                 {h.classes_total > 0 && <Bar percent={(h.classes_taken / h.classes_total) * 100} color="var(--ok)" />}
                 {h.classes_total === 0 ? <Empty>No classes today.</Empty> : h.classes_today.length === 0 ? <p>Every class has taken attendance today.</p> : (
-                  <table className="table">
+                  <table className="table home-rows">
                     <tbody>
                       {h.classes_today.map((c) => (
                         <tr key={`${c.offering_id} ${c.for_day}`}>
                           <td>{c.substitute ? <b>{c.subject_name}</b> : <Link to={`/classes/${c.offering_id}`}><b>{c.subject_name}</b></Link>}<small>{c.subject_code}{c.section_name && `, section ${c.section_name}`}{c.substitute ? '. You take this class today' : c.teacher && `. ${c.teacher} takes it today`}</small></td>
                           <td className="nowrap">{c.start && <b>{hours(c)}</b>}<small>{[roomName(c.room), c.moved && 'Moved to today'].filter(Boolean).join(', ')}</small></td>
                           <td className="wide-only">{c.taken ? <Tag kind="good">Taken</Tag> : <Tag kind="warn">Not taken yet</Tag>}</td>
-                          <td className="end"><LinkButton small kind={c.taken || admin ? 'plain' : 'main'} to={c.substitute ? `/cover/${c.offering_id}?for=${c.for_day}` : `/classes/${c.offering_id}/attendance${c.moved ? `?for=${c.for_day}` : ''}`}>{c.taken ? 'Open' : 'Take attendance'}</LinkButton></td>
+                          <td className="end"><LinkButton small kind={!admin && c === h.classes_today.find((x) => !x.taken) ? 'main' : 'plain'} to={c.substitute ? `/cover/${c.offering_id}?for=${c.for_day}` : `/classes/${c.offering_id}/attendance${c.moved ? `?for=${c.for_day}` : ''}`}>{c.taken ? 'Open' : 'Take attendance'}</LinkButton></td>
                         </tr>
                       ))}
                     </tbody>
@@ -115,13 +115,16 @@ function ToMark() {
   const lists = useQueries({
     queries: (classes.data ?? []).map((o) => ({ queryKey: keyOf(`/offerings/${o.id}/assignments`), queryFn: () => api<AssignmentOut[]>(`/offerings/${o.id}/assignments`) })),
   })
-  if (!classes.data || lists.some((l) => l.isLoading)) return null
-  const rows = lists.flatMap((l, i) => (l.data ?? []).map((a) => ({ a, o: classes.data[i]!, n: a.counts!.submitted - a.counts!.graded }))).filter((r) => r.n > 0)
+  const broken = [classes, ...lists].filter((l) => l.error && !l.data)
+  const ready = !!classes.data && lists.every((l) => l.data)
+  const rows = !ready ? [] : lists.flatMap((l, i) => (l.data ?? []).map((a) => ({ a, o: classes.data[i]!, n: a.counts!.submitted - a.counts!.graded }))).filter((r) => r.n > 0)
   return (
     <section className="block">
       <h2>Waiting for marks</h2>
-      {rows.length === 0 ? <p className="mute">Nothing to mark right now.</p> : (
-        <table className="table">
+      {broken.length > 0 ? <Empty action={<Button onClick={() => broken.forEach((l) => void l.refetch())}>Try again</Button>}>{broken[0]!.error!.message}</Empty>
+        : !ready ? <div className="loading" role="status" aria-label="Loading"><i /><i /></div>
+        : rows.length === 0 ? <p className="mute">Nothing to mark right now.</p> : (
+        <table className="table home-rows">
           <tbody>
             {rows.map(({ a, o, n }) => (
               <tr key={a.id}><td><Link to={`/work/${a.id}`}><b>{a.title}</b></Link><small>{kindName(a.kind)}, week {a.week_no}, {o.subject.name}, section {o.section.name}</small></td><td>{many(n, 'answer')}</td><td className="end"><LinkButton small to={`/work/${a.id}`}>Mark</LinkButton></td></tr>
@@ -134,14 +137,14 @@ function ToMark() {
 }
 
 function NewMessages() {
-  const { data } = useGet<ChatOut[]>('/announcements')
-  const rows = data?.filter((c) => c.last_message).sort((a, b) => b.last_message!.at.localeCompare(a.last_message!.at)).slice(0, 6) ?? []
+  const q = useGet<ChatOut[]>('/announcements')
+  const newest = (list: ChatOut[]) => list.filter((c) => c.last_message).sort((a, b) => b.last_message!.at.localeCompare(a.last_message!.at)).slice(0, 6)
   return (
     <section className="block">
       <h2>Announcements</h2>
-      {rows.length === 0 ? <p className="mute">No messages yet.</p> : (
+      <Load q={q} lines={3}>{(list) => newest(list).length === 0 ? <p className="mute">No messages yet.</p> : (
         <ul className="lines">
-          {rows.map((c) => (
+          {newest(list).map((c) => (
             <li key={c.offering.id}>
               <Link className="line" to={`/classes/${c.offering.id}/chat`}>
                 <div className="spread"><b>{c.offering.subject.name}, {c.offering.section.name}</b>{c.unread > 0 ? <b className="count">{c.unread}</b> : <small>{ago(c.last_message!.at)}</small>}</div>
@@ -150,7 +153,7 @@ function NewMessages() {
             </li>
           ))}
         </ul>
-      )}
+      )}</Load>
     </section>
   )
 }
