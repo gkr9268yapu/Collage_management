@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,7 +23,11 @@ class MitApp extends ConsumerWidget {
       darkTheme: buildTheme(Brightness.dark),
       localizationsDelegates: FlutterQuillLocalizations.localizationsDelegates, // the answer editor needs them
       themeMode: ref.watch(themeModeProvider),
-      builder: (_, child) => LockGate(child: child!),
+      // the clock and battery: dark on a light page, white on a dark one (the photo of the login page asks for white)
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: Theme.of(context).brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: LockGate(child: child!),
+      ),
       routerConfig: ref.watch(routerProvider),
     );
   }

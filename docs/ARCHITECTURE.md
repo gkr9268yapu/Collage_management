@@ -604,7 +604,8 @@ App flow: teachers and admin pick a subject → its sections → the chat; stude
 ## 8n. Decisions made while building (Stage 10a: new home screen)
 Design: the user's mockups (student home with DQs and Assignments pages). Previews: `docs/ui/10a/`.
 - **Header:** ☰ menu, the college logo (`header_logo` in college.json, any shape; build_college copies it to
-  `mobile/assets/college/header_logo.png` and sets `HAS_HEADER_LOGO`; none = the short name as text),
+  `mobile/assets/college/header_logo.png` and sets `HAS_HEADER_LOGO`; none = the short name as text; the login
+  page's campus photo, light logo, full name and motto come the same way from `portal` in college.json),
   🌙/☀ light-dark switch, avatar → Profile.
 - **Blue "Upcoming activities" card** from `GET /me/home` (one endpoint, each role gets its own data; every list
   starts from `access.visible_offerings_stmt`, current sessions only):

@@ -22,6 +22,19 @@ Color cardBlue(Color collegeColor) {
   return hsl.withSaturation(hsl.saturation < 0.7 ? 0.7 : hsl.saturation).withLightness(0.48).toColor();
 }
 
+/// The college colour, stronger, for the login page: its button, icons and the top without a photo.
+/// Dark enough for white text on it, whatever colour the college has.
+Color vividColor(Color collegeColor) {
+  final hsl = HSLColor.fromColor(collegeColor);
+  var color = hsl
+      .withSaturation((hsl.saturation * 1.45).clamp(0, 1).toDouble())
+      .withLightness((hsl.lightness + 0.06).clamp(0, 0.4).toDouble());
+  while (1.05 / (color.toColor().computeLuminance() + 0.05) < 4.5) {
+    color = color.withLightness((color.lightness - 0.02).clamp(0, 1).toDouble());
+  }
+  return color.toColor();
+}
+
 /// In a browser (the web test version) screens change without the app's own slide and swipe-back:
 /// the browser already has them (Safari's edge swipe = Back), and both together went back twice.
 class _BrowserPageTransitions extends PageTransitionsBuilder {

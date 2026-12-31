@@ -159,7 +159,8 @@ def test_app_is_prepared_for_a_college(tmp_path):
     assert done[3] == "icon made from logo.png"
     assert json.loads((mobile / "college" / "defines.json").read_text("utf-8")) == {
         "API_BASE_URL": "https://api.sunrise.edu.np", "COLLEGE_NAME": "Sūrya College",
-        "COLLEGE_SHORT_NAME": "SRC", "COLLEGE_COLOR": "#AA3300", "HAS_HEADER_LOGO": "false"}
+        "COLLEGE_SHORT_NAME": "SRC", "COLLEGE_COLOR": "#AA3300", "HAS_HEADER_LOGO": "false",
+        "COLLEGE_FULL_NAME": "Sūrya College", "COLLEGE_MOTTO": "", "HAS_LOGIN_PHOTO": "false", "HAS_LOGIN_LOGO": "false"}
     props = (mobile / "android" / "college.properties").read_text("ascii")
     assert "appId=np.edu.sunrise.app\n" in props and "appName=S\\u016brya College\n" in props
     assert f"keyProperties={(tmp_path / 'keys' / tmp_path.name / 'key.properties').as_posix()}\n" in props
@@ -203,6 +204,39 @@ def test_header_logo_goes_into_the_app_and_is_removed_for_a_college_without_one(
     data["college"]["header_logo"] = "missing.png"
     with pytest.raises(ConfigError, match="college.header_logo: missing.png not found"):
         load_config(write(tmp_path, data))
+
+
+def test_login_page_gets_the_photo_name_and_motto_and_loses_them_for_another_college(tmp_path):
+    from PIL import Image
+
+    from scripts.college_app import BuildError, prepare
+    data = with_change("college.name", "Sunrise College")
+    data["portal"] = {"full_name": "Sunrise Institute", "motto": "Learn · Grow", "photo": "campus.jpg", "logo_light": "light.png"}
+    camera = Image.Exif()
+    camera[0x010F] = "Camera maker"
+    Image.new("RGB", (4000, 3000), "green").save(tmp_path / "campus.jpg", exif=camera)
+    Image.new("RGBA", (2000, 700), (255, 255, 255, 90)).save(tmp_path / "light.png")
+    config, folder = load_config(write(tmp_path, data))
+    mobile = fake_mobile(tmp_path)
+    photo, logo = (mobile / "assets" / "college" / name for name in ("login_photo.jpg", "login_logo.png"))
+    defines = lambda: json.loads((mobile / "college" / "defines.json").read_text("utf-8"))  # noqa: E731
+
+    assert prepare(config, folder, mobile, release=False)[-1] == "login page: photo campus.jpg"
+    with Image.open(photo) as image:
+        assert image.size == (1300, 975) and not image.getexif()  # smaller, and nothing about the camera or the place
+    with Image.open(logo) as image:
+        assert image.height == 300 and image.getpixel((5, 5))[3] == 90  # still see-through
+    assert (defines()["COLLEGE_FULL_NAME"], defines()["COLLEGE_MOTTO"]) == ("Sunrise Institute", "Learn · Grow")
+    assert defines()["HAS_LOGIN_PHOTO"] == defines()["HAS_LOGIN_LOGO"] == "true"
+
+    config, folder = load_config(write(tmp_path, GOOD))
+    assert "the college colour" in prepare(config, folder, mobile, release=False)[-1]
+    assert not photo.exists() and not logo.exists() and defines()["HAS_LOGIN_PHOTO"] == "false"
+
+    (tmp_path / "campus.jpg").write_bytes(b"not a picture")
+    config, folder = load_config(write(tmp_path, data))
+    with pytest.raises(BuildError, match="campus.jpg is not a readable picture"):
+        prepare(config, folder, mobile, release=False)
 
 
 def test_release_needs_https_and_a_big_logo(tmp_path):

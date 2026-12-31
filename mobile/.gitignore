@@ -52,5 +52,7 @@ app.*.map.json
 /college/
 /android/app/google-services.json
 
-# Made by build_college.ps1 from the college's header_logo
+# Made by build_college.ps1 from the college's header_logo, and photo and logo_light (login page)
 /assets/college/header_logo.png
+/assets/college/login_photo.jpg
+/assets/college/login_logo.png

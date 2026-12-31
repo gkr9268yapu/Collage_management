@@ -44,6 +44,16 @@ const String apiPrefix = '/api/v1';
 const bool hasHeaderLogo = bool.fromEnvironment('HAS_HEADER_LOGO');
 const String headerLogoAsset = 'assets/college/header_logo.png';
 
+/// The login page: the college's full name, its motto, the campus photo and the logo for dark backgrounds, from
+/// "portal" in college.json (the website's login page uses the same). Without a photo the top is a plain colour,
+/// without a logo it shows the short name.
+const String collegeFullName = String.fromEnvironment('COLLEGE_FULL_NAME', defaultValue: collegeName);
+const String collegeMotto = String.fromEnvironment('COLLEGE_MOTTO');
+const bool hasLoginPhoto = bool.fromEnvironment('HAS_LOGIN_PHOTO');
+const bool hasLoginLogo = bool.fromEnvironment('HAS_LOGIN_LOGO');
+const String loginPhotoAsset = 'assets/college/login_photo.jpg';
+const String loginLogoAsset = 'assets/college/login_logo.png';
+
 /// The line at the bottom of the home screen's "Upcoming activities" card.
 const String appTagline = 'Manage, Track and Grow';
 

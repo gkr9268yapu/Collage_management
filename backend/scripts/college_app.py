@@ -9,6 +9,8 @@ Writes, from the college's college.json:
                                      (no logo: the standard icon is put back); also mobile/web/favicon.png, icons/
   mobile/assets/college/header_logo.png      the logo at the top of the home screen (header_logo;
                                      none = the short name as text)
+  mobile/assets/college/login_photo.jpg, login_logo.png      the top of the login page (portal.photo and
+                                     portal.logo_light; none = the college colour, the short name as text)
   mobile/android/app/google-services.json   the college's Firebase file, for push notifications
                                      (colleges/<code>/google-services.json; none = no notifications)
 
@@ -134,6 +136,33 @@ def copy_header_logo(source: Path | None, target: Path) -> tuple[str, bool]:
     return f"header logo {source.name}", True
 
 
+LOGIN_PHOTO_WIDTH = 1300  # sharp on a phone, and small in the app
+
+
+def copy_login_pictures(photo: Path | None, logo: Path | None, assets: Path) -> tuple[bool, bool]:
+    """The campus photo and the light logo of the login page, smaller (or removes another college's)."""
+    from PIL import Image, ImageOps
+    assets.mkdir(parents=True, exist_ok=True)
+    for source, name in ((photo, "login_photo.jpg"), (logo, "login_logo.png")):
+        target = assets / name
+        if source is None:
+            target.unlink(missing_ok=True)
+            continue
+        try:
+            with Image.open(source) as image:
+                if source is photo:
+                    image = ImageOps.exif_transpose(image).convert("RGB")  # as the camera held it, without its data
+                    image.thumbnail((LOGIN_PHOTO_WIDTH, LOGIN_PHOTO_WIDTH), Image.Resampling.LANCZOS)
+                    image.save(target, quality=82, optimize=True, progressive=True)
+                else:
+                    image = image.convert("RGBA")
+                    image.thumbnail((image.width, HEADER_LOGO_HEIGHT), Image.Resampling.LANCZOS)
+                    image.save(target, optimize=True)
+        except OSError:
+            raise BuildError(f"{source.name} is not a readable picture") from None
+    return photo is not None, logo is not None
+
+
 def copy_firebase_file(source: Path, target: Path, app_id: str) -> str:
     if not source.exists():
         target.unlink(missing_ok=True)  # don't build with another college's Firebase file
@@ -173,8 +202,14 @@ def prepare(config: CollegeConfig, folder: Path, mobile: Path, release: bool) ->
         signing = f"keyProperties={key.resolve().as_posix()}\n"
     header, has_header = copy_header_logo(folder / c.header_logo if c.header_logo else None,
                                           mobile / "assets" / "college" / "header_logo.png")
+    p = config.portal
+    has_photo, has_logo = copy_login_pictures(folder / p.photo if p.photo else None,
+                                              folder / p.logo_light if p.logo_light else None,
+                                              mobile / "assets" / "college")
     defines = {"API_BASE_URL": address, "COLLEGE_NAME": c.name, "COLLEGE_SHORT_NAME": c.short_name,
-               "COLLEGE_COLOR": c.color, "HAS_HEADER_LOGO": "true" if has_header else "false"}
+               "COLLEGE_COLOR": c.color, "HAS_HEADER_LOGO": "true" if has_header else "false",
+               "COLLEGE_FULL_NAME": p.full_name or c.name, "COLLEGE_MOTTO": p.motto or "",
+               "HAS_LOGIN_PHOTO": "true" if has_photo else "false", "HAS_LOGIN_LOGO": "true" if has_logo else "false"}
     (mobile / "college").mkdir(exist_ok=True)
     (mobile / "college" / "defines.json").write_text(json.dumps(defines, indent=2, ensure_ascii=False), "utf-8")
     (mobile / "android" / "college.properties").write_text(
@@ -189,6 +224,7 @@ def prepare(config: CollegeConfig, folder: Path, mobile: Path, release: bool) ->
             header, push]
     if release:
         done.append(f"signed with the college's key ({signing_file(folder).parent})")
+    done.append("login page: " + (f"photo {p.photo}" if has_photo else "the college colour (no photo in college.json)"))
     return done
 
 
