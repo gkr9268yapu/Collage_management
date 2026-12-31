@@ -161,7 +161,7 @@ function Scale({ saved }: { saved: ScaleOut[] }) {
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
       <div className="scroll">
-        <table className="table inputs">
+        <table className="table inputs letter-scale">
           <thead><tr><th>Letter</th><th>From %</th><th>Points</th><th>Meaning</th><th /></tr></thead>
           <tbody>
             {rows.map((r, i) => (

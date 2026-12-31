@@ -969,3 +969,20 @@ button.control-cell:hover { border-color: var(--link); }
   .table.home-rows td { grid-column: 1; padding: 0; border: 0; }
   .table.home-rows td.end { grid-column: 2; grid-row: 1 / span 2; }
 }
+
+/* ---------- College settings on a phone: two lines for each row, so nothing is cut and nothing scrolls sideways ---------- */
+@media (max-width: 760px) {
+  .table.inputs:is(.letter-scale, .class-hours) { display: block; min-width: 0; }
+  .table.inputs:is(.letter-scale, .class-hours) :is(thead, tbody) { display: block; }
+  .table.inputs:is(.letter-scale, .class-hours) tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; align-items: center; gap: 6px 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .table.inputs.letter-scale tr { grid-template-columns: repeat(3, minmax(0, 1fr)) 40px; }
+  .table.inputs:is(.letter-scale, .class-hours) :is(th, td) { padding: 0; border: 0; text-align: left; }
+  .table.inputs:is(.letter-scale, .class-hours) thead tr { padding-top: 0; row-gap: 0; }
+  .table.inputs:is(.letter-scale, .class-hours) input { width: 100%; }
+  .letter-scale :is(th, td):nth-child(4) { grid-area: 2 / 1 / auto / -1; } /* Meaning */
+  .letter-scale :is(th, td):nth-child(5) { grid-area: 1 / 4; }
+  .class-hours :is(th, td):nth-child(2) { grid-area: 2 / 1; } /* Start, End */
+  .class-hours :is(th, td):nth-child(3) { grid-area: 2 / 2; }
+  .class-hours :is(th, td):nth-child(4) { grid-area: 1 / 2; } /* Used by */
+  .class-hours :is(th, td):nth-child(5) { grid-area: 1 / 3; }
+}
