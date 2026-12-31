@@ -186,24 +186,26 @@ interface Wrap {
   hint?: ReactNode
   error?: string | null
 }
-function Field({ label, hint, error, children }: Wrap & { children: (id: string) => ReactNode }) {
-  const id = useId()
+/** What every box gets: its id, and the hint or the problem below it, so a screen reader reads that too. */
+type Box = { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true }
+function Field({ label, hint, error, children }: Wrap & { children: (box: Box) => ReactNode }) {
+  const id = useId(), below = `${id}-below`
   return (
     <div className={error ? 'field wrong' : 'field'}>
       <label htmlFor={id}>{label}</label>
-      {children(id)}
-      {error ? <small className="error" role="alert">{error}</small> : hint && <small>{hint}</small>}
+      {children({ id, 'aria-describedby': error || hint ? below : undefined, 'aria-invalid': error ? true : undefined })}
+      {error ? <small id={below} className="error" role="alert">{error}</small> : hint && <small id={below}>{hint}</small>}
     </div>
   )
 }
 export const Input = ({ label, hint, error, ...rest }: Wrap & InputHTMLAttributes<HTMLInputElement>) => (
-  <Field label={label} hint={hint} error={error}>{(id) => <input id={id} {...rest} aria-invalid={!!error || undefined} />}</Field>
+  <Field label={label} hint={hint} error={error}>{(box) => <input {...box} {...rest} />}</Field>
 )
 export const Area = ({ label, hint, error, ...rest }: Wrap & TextareaHTMLAttributes<HTMLTextAreaElement>) => (
-  <Field label={label} hint={hint} error={error}>{(id) => <textarea id={id} rows={4} {...rest} />}</Field>
+  <Field label={label} hint={hint} error={error}>{(box) => <textarea {...box} rows={4} {...rest} />}</Field>
 )
 export const Select = ({ label, hint, error, children, ...rest }: Wrap & SelectHTMLAttributes<HTMLSelectElement>) => (
-  <Field label={label} hint={hint} error={error}>{(id) => <select id={id} {...rest}>{children}</select>}</Field>
+  <Field label={label} hint={hint} error={error}>{(box) => <select {...box} {...rest}>{children}</select>}</Field>
 )
 export const Check = ({ label, ...rest }: { label: ReactNode } & InputHTMLAttributes<HTMLInputElement>) => (
   <label className="check">

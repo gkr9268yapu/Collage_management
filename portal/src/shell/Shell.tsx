@@ -52,6 +52,7 @@ export function Shell() {
   const { pathname, search } = useLocation()
   const [menu, setMenu] = useState(false)
   const main = useRef<HTMLElement>(null)
+  const side = useRef<HTMLElement>(null)
   const works = me.role === 'student' || isTeacher(me) || isAdmin(me) // has classes
   const { data: chats } = useGet<ChatOut[]>(works ? '/announcements' : null, { every: 60_000 })
   const unread = chats?.reduce((n, c) => n + c.unread, 0) ?? 0
@@ -72,6 +73,16 @@ export function Shell() {
     setMenu(false)
     window.scrollTo(0, 0)
   }, [pathname])
+
+  // the menu of a phone: the keyboard goes into it, and Escape closes it and goes back to the button
+  useEffect(() => {
+    if (!menu) return
+    const button = document.activeElement as HTMLElement | null
+    side.current?.querySelector('a')?.focus()
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(false); button?.focus() } }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [menu])
 
   const links = (student ? STUDENT : pagesOf(me).map((x) => menuItem(x, isAdmin(me), seesRecords(me)))).map((m) => {
     const on = m.on ? m.on.test(pathname) : pathname.startsWith(m.to)
@@ -102,7 +113,7 @@ export function Shell() {
         </nav>
       ) : (
         <>
-          <nav className={menu ? 'side open' : 'side'} aria-label="Main menu">
+          <nav ref={side} className={menu ? 'side open' : 'side'} aria-label="Main menu">
             <div className="side-links">{links}</div>
             <div className="side-links end">{settings}</div>
           </nav>
@@ -110,7 +121,7 @@ export function Shell() {
         </>
       )}
       <div className="top">
-        {!student && <IconButton icon="menu" label="Menu" className="menu-btn" onClick={() => setMenu(true)} />}
+        {!student && <IconButton icon="menu" label="Menu" className="menu-btn" aria-expanded={menu} onClick={() => setMenu(true)} />}
         <Link to="/" className="brand">
           <Logo />
           <span>Portal</span>
