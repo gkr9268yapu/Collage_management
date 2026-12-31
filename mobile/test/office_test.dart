@@ -643,6 +643,19 @@ void main() {
       expect(tester.widget<FilledButton>(find.byKey(const Key('save_access'))).onPressed, isNull); // saved
     });
 
+    for (final (level, rights, text) in [
+      ('management', ['see_salaries'], 'On the website. This app has only the own pages: details and leave.'),
+      ('hr', <String>[], 'In this app and on the website.'),
+    ]) {
+      testWidgets('it says where the person works: $level', (tester) async {
+        people[1] = row(5, 'Mina Office', levels: [level], rights: rights);
+        await open(tester, id: 5);
+        final where = find.byKey(const Key('works_where'));
+        await tester.scrollUntilVisible(where, 300, scrollable: find.byType(Scrollable).last);
+        expect(tester.widget<Text>(where).data, text);
+      });
+    }
+
     testWidgets('a head of program needs a program, and ticks bring "see"', (tester) async {
       server.on('PUT', '/access/people/7/levels', (_) => (200, people[3]));
       await open(tester);

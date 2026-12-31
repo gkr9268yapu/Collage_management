@@ -28,8 +28,6 @@ const ABOUT: Record<Level, string> = {
   enrollment: 'Makes the student ID and the login. Does not choose the section', reception: 'Calls students who are absent without leave. No marks',
   hr: 'Employees, leave, times and salary',
 }
-/** These levels can be given already, but their own pages come with the next stages. */
-const LATER = new Set<string>(['hr'])
 const SEE: [Right, string][] = [['see_reports', 'Reports and charts'], ['see_students', 'Student records'], ['see_employees', 'Employees'], ['see_salaries', 'Salaries'], ['see_ratings', 'Teacher ratings, also who wrote them']]
 const DECIDE: [Right, string][] = [['decide_leave', 'Leave, after HR checked it'], ['decide_section', 'Section change and study break'], ['decide_salaries', 'Salaries'], ['decide_access', 'Access and new logins']]
 const TICKS: [Tick, string][] = [['see', 'See all classes and students'], ['correct', 'Correct marks and attendance'], ['teachers', 'Choose the teachers of classes'], ['move', 'Move classes and choose substitutes']]
@@ -140,7 +138,7 @@ function Answers({ a }: { a: AccessOut }) {
         {option('management', a.can_choose_answers ? 'Only management. You just look at records and charts' : 'Only management')}
       </div>
       <dl className="facts">{DECIDE.map(([r, label]) => <div key={r}><dt>{label}</dt><dd>{names(r) || <span className="mute">Nobody in management</span>}</dd></div>)}</dl>
-      <p className="mute">Section changes and study breaks are answered on the page Approvals. The others come with a later stage.</p>
+      <p className="mute">Leave, section changes and study breaks are answered on the page Approvals. Salaries come with a later stage.</p>
     </section>
   )
 }
@@ -204,7 +202,6 @@ function OnePerson({ a, p, onDirty, onAccount, onBack }: PersonProps) {
       label={<>{label}{blocked[key] && <small>{blocked[key]}</small>}</>} />
   )
   const pages = pagesOf({ role: p.role, levels: [...levels], rights: [...rights] })
-  const waits = [...levels].filter((x) => LATER.has(x))
   return (
     <>
       <section className="block">
@@ -248,7 +245,6 @@ function OnePerson({ a, p, onDirty, onAccount, onBack }: PersonProps) {
             )}
             <h3>The menu this person sees</h3>
             <ul className="menu-preview">{pages.map((x) => <li key={x}>{menuLabel(x, levels.has('admin'))}</li>)}</ul>
-            {waits.length > 0 && <p className="mute small-top">The pages for {waits.map((x) => SHORT[x]).join(', ')} come with the next stages.</p>}
           </div>
         </div>
         {!locked && (

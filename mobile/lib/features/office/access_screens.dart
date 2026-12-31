@@ -27,8 +27,6 @@ const _about = {
   'hr': 'Employees, leave, times and salary',
 };
 
-/// These levels can be given already, but their own pages come with the next stages.
-const _later = {'records', 'inquiry', 'admission', 'enrollment', 'hr'};
 const _see = {
   'see_reports': 'Reports and charts',
   'see_students': 'Student records',
@@ -289,7 +287,7 @@ class _AnswersState extends ConsumerState<_Answers> {
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: Text(
-            'Section changes and study breaks are on the page Approvals. The others come with a later stage.',
+            'Leave, section changes and study breaks are answered on the page Approvals. Salaries come with a later stage.',
           ),
         ),
       ],
@@ -534,15 +532,13 @@ class _OnePersonState extends ConsumerState<_OnePerson> {
       return _check(r.key, r.value, _rights.contains(r.key), free ? (v) => _setRight(r.key, v) : null, why: why);
     }
 
-    final waits = [
-      for (final x in _levels)
-        if (_later.contains(x)) levelNames[x]!,
-    ];
     final inApp =
         p.isTeacher ||
         _levels.contains('admin') ||
         _levels.contains('founder') ||
-        (_levels.contains('management') && (_rights.contains('decide_access') || _rights.contains('decide_section')));
+        _levels.contains('hr') ||
+        (_levels.contains('management') &&
+            const {'decide_access', 'decide_section', 'decide_leave', 'see_employees'}.any(_rights.contains));
 
     return PopScope(
       canPop: !_dirty,
@@ -668,10 +664,9 @@ class _OnePersonState extends ConsumerState<_OnePerson> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(
-                [
-                  inApp ? 'In this app and on the website.' : 'Only on the website.',
-                  if (waits.isNotEmpty) 'The pages for ${waits.join(', ')} come with the next stages.',
-                ].join(' '),
+                inApp
+                    ? 'In this app and on the website.'
+                    : 'On the website. This app has only the own pages: details and leave.',
                 key: const Key('works_where'),
               ),
             ),
