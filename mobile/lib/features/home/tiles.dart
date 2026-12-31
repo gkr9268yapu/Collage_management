@@ -156,6 +156,33 @@ const myLeaveTile = HomeTile(
   about: 'Ask for leave, and see the days that are left.',
   wide: true,
 );
+const _scanAbout = 'Read the code on the screen at the door when you arrive and when you leave.';
+const _scan = HomeTile('scan', 'Scan', Icons.qr_code_scanner_rounded, stage: '17', about: _scanAbout); // built: /scan
+const _scanRow = HomeTile('scan', 'Scan', Icons.qr_code_scanner_rounded, stage: '17', about: _scanAbout, wide: true);
+const myTimesTile = HomeTile(
+  'my_times',
+  'My times',
+  Icons.schedule_rounded,
+  stage: '17', // built: /my-times
+  about: 'When you arrived and left, and “I forgot to scan”.',
+  wide: true,
+);
+const _today = HomeTile(
+  'today',
+  'Today',
+  Icons.how_to_reg_rounded,
+  stage: '17', // built: /office/today
+  about: 'Who is here, who is late, and who is on leave.',
+  wide: true,
+);
+const _missing = HomeTile(
+  'missing',
+  'Missing records',
+  Icons.pending_actions_rounded,
+  stage: '17', // built: /office/missing
+  about: 'Forgotten scans, and classes without attendance.',
+  wide: true,
+);
 const _reports = HomeTile(
   'reports',
   'Reports',
@@ -176,17 +203,20 @@ const _changes = HomeTile(
 /// Everything on this person's home screen: the features of the role, then the office pages of their levels.
 List<HomeTile> tilesOf(AppUser user) => [
   ...tilesFor(user.role),
+  // every day, twice: for teachers it fills the empty place in the grid, for the others it is the first row
+  if (user.scans) user.role == Role.teacher ? _scan : _scanRow,
   if (user.seesTimetable) _timetable,
   if (user.seesControl) _control,
   if (user.isAdmin) ...[_newStudents, requestsTile],
   if (user.answersRequests || user.answersLeave) _approvals,
   if (user.seesEmployees) _employees,
+  if (user.seesTimes) ...[_today, _missing],
   if (user.seesLeave) _leave,
   if (user.seesReports) _reports,
   if (user.givesAccess) _access,
   if (user.seesChanges) _changes,
   // the home screen of the teachers keeps its design: theirs is in the menu and in the profile
-  if (user.asksLeave && user.role != Role.teacher) myLeaveTile,
+  if (user.asksLeave && user.role != Role.teacher) ...[myTimesTile, myLeaveTile],
 ];
 
 /// Features per role, in the order of the home-screen design (Stage 10a). Wide rows come last.

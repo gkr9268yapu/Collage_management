@@ -202,6 +202,25 @@ Logins used below: admin, teacher **T001** (teaches IT101 section N), a student 
 - [ ] The employee takes an approved leave back before its first day: the paid days are free again
 - [ ] HR: Left the college, with yesterday as the last day: the login is closed. Bring the person back: the login works again
 
+## Arrival times (website and app)
+The scan needs the installed app on a phone with a camera. Everything else can be tried on the website.
+- [ ] HR, QR screen: add "Main door", open the link on a tablet or another computer: the code changes every 2 seconds
+- [ ] Open the same link a second time: "used already". A new link stops the old tablet
+- [ ] App, Scan: "Good morning, arrived 9:52". A second scan in the evening: "Left 17:04"
+- [ ] A photo of the code, sent to somebody: refused after some seconds
+- [ ] Mobile data instead of the college Wi-Fi: "not on the network of the college"
+- [ ] Two people with one phone on the same day: the second one is refused
+- [ ] Another phone than usual: the scan counts, and HR sees "Other phone"
+- [ ] 10 minutes after the start is on time, 11 minutes is late. A part-time teacher is never late
+- [ ] HR, Today: here, late, not here yet, on leave, left. The search finds a person
+- [ ] Employee, My times: "I forgot to scan" with a time and a reason; take it back; send it again
+- [ ] HR, Missing records: confirm one, refuse one with a reason, write another time. The employee gets a notification
+- [ ] HR writes a time alone: the employee sees who wrote it and why. "Take back" shows the scans again
+- [ ] HR can't correct the own times; the founder can. Management with only the tick "Employees" sees no buttons
+- [ ] HR gives one person other work hours; old days stay as they were
+- [ ] A class without attendance for more than 7 days: HR confirms that it was taught, then the admin adds the attendance
+- [ ] 10 minutes after the start of the first class without a scan: the teacher gets a reminder (the reminder job must run)
+
 ## Files inside the app
 - [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.

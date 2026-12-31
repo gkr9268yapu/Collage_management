@@ -16,7 +16,7 @@ from app.services import files
 
 router = APIRouter(tags=["privacy"])
 
-LAST_UPDATED = "30 December 2026"  # change when the text below changes
+LAST_UPDATED = "1 January 2027"  # change when the text below changes
 
 _PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -47,6 +47,10 @@ student, these details become your record. Only the admission office and the fou
 <li><b>If you work at the college:</b> the details that HR or you wrote (date of birth, gender, address, emergency contact,
 position, working days, national ID and PAN) and your leave with its reason. Only HR, the founder and you see the national
 ID and the PAN. The reason of a leave is seen by HR and by the people who approve it.</li>
+<li><b>If you work at the college, when you arrive and leave:</b> the time of each scan of the QR code at the door, the kind of
+phone (for example "App on Android") and a number that stands for this phone, so that one phone does not scan for two people.
+You, HR, the founder and those of the management who are allowed to see your times, and any correction with its reason. The
+server compares the network of your phone with the network of the college. It does not save where you are.</li>
 <li><b>Your study records:</b> attendance, assignment and discussion answers and the files you hand
 in, marks, feedback and grades.</li>
 <li><b>Announcements:</b> chat messages, files and photos sent in your classes, and poll votes.</li>
@@ -58,6 +62,9 @@ place. A device that is logged out and not known any more is deleted from the li
 <li><b>Security logs:</b> the time and network address of requests and failed logins, to protect
 accounts.</li>
 </ul>
+<p>The app uses the <b>camera</b> only on the page Scan of employees, to read the QR code at the door. No picture is saved
+or sent. The code is read on the phone by a part of Google (ML Kit), which can send Google technical data about how this
+part works, not the picture.</p>
 <p>The app does <b>not</b> use your location, contacts, camera roll (except files you pick to send),
 advertising, or tracking and analytics tools.</p>
 

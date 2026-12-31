@@ -14,7 +14,7 @@ KINDS = {"access": "Access", "people": "People", "programs": "Programs, subjects
          "sessions": "Sessions and holidays", "classes": "Classes and their teachers",
          "enrollments": "Students in classes", "grades": "Mark parts and letter grades", "settings": "Settings",
          "attendance": "Attendance", "marks": "Marks", "work": "Assignments and DQs", "resources": "Resources",
-         "requests": "Requests of students", "leave": "Leave of employees", "calls": "Calls of Reception", "timetable": "Timetable and class control", "applicants": "Inquiries and applications"}
+         "requests": "Requests of students", "leave": "Leave of employees", "times": "Arrival times", "calls": "Calls of Reception", "timetable": "Timetable and class control", "applicants": "Inquiries and applications"}
 TICKS = {"see_reports": "See reports and charts", "see_students": "See student records", "see_employees": "See employees",
          "see_salaries": "See salaries", "see_ratings": "See teacher ratings", "decide_leave": "Decide leave",
          "decide_section": "Decide section changes and study breaks", "decide_salaries": "Decide salaries",
@@ -31,11 +31,14 @@ SETTINGS = {  # the same words as on the page Settings
     "paid_leave_days": "Paid leave days a year", "sick_leave_days": "Paid sick days a year, counted apart (0 = part of the paid days)",
     "leave_year_month": "The leave year begins in month", "leave_year_day": "The leave year begins on day",
     "half_day_hour": "The second half of a day begins at (hour)",
+    "work_start": "The work of employees begins", "work_end": "The work of employees ends", "late_minutes": "Minutes late that are still on time",
+    "scan_reminder_minutes": "Minutes until a teacher is reminded to scan", "college_networks": "More networks of the college",
 }
 WHAT = {
     "programs": "Program", "subjects": "Subject", "sections": "Section", "academic_sessions": "Session",
     "session_holidays": "Holiday", "users": "Person", "student_profiles": "Student", "teacher_profiles": "Teacher",
     "student_statuses": "Status of a student", "employees": "Employee", "departments": "Department", "employee_leaves": "Leave of an employee",
+    "qr_screens": "QR screen", "staff_days": "Times of a day", "classes_taught": "Class without attendance",
     "user_levels": "Access level", "management_rights": "Tick of management", "program_heads": "Head of program",
     "class_offerings": "Class", "teacher_assignments": "Teacher of a class", "enrollments": "Student in a class",
     "grade_components": "Mark part", "grade_scale": "Letter grade", "settings": "Setting",
@@ -78,6 +81,7 @@ FIELDS = {
     "left_reason": "Why the person left", "pan": EMPLOYEE_LABELS["pan"], "contact_name": EMPLOYEE_LABELS["contact_name"],
     "contact_relationship": EMPLOYEE_LABELS["contact_relationship"], "contact_phone": EMPLOYEE_LABELS["contact_phone"],
     "asked_kind": "Asked for", "part": "Part of the day", "extra_reason": "Why more paid days", "note": "Note of HR",
+    "arrived_at": "Arrived", "left_at": "Left", "absent": "Was not here", "work_start": "Work begins", "work_end": "Work ends",
     **LONG_LABELS,  # the details of a student
 }
 FIELDS_OF = {("employees", "address"): "Address", ("employees", "first_day"): "First day at the college",  # other words in this table
@@ -86,7 +90,8 @@ HIDDEN = {("submissions", "status"), ("submissions", "student_id"), ("component_
           ("component_marks", "class_offering_id"), ("attendance_records", "student_id"),
           ("assignments", "class_offering_id"), ("resources", "class_offering_id"), ("applicant_notes", "applicant_id"),
           ("applicant_documents", "applicant_id"), ("applicant_documents", "kind_id"), ("users", "sort_order"),
-          ("class_times", "class_offering_id"), ("class_changes", "class_offering_id"), ("class_changes", "day")}  # the label says it already
+          ("class_times", "class_offering_id"), ("class_changes", "class_offering_id"), ("class_changes", "day"),
+          ("staff_days", "day"), ("staff_days", "work_start"), ("staff_days", "work_end"), ("classes_taught", "class_offering_id")}  # the label says it already
 ENROLLED = {"active": "In the class", "dropped": "Dropped out", "passed_out": "Not finished", "on_break": "Study break", "moved": "Went to another section"}
 REQUEST = {"leave": "leave", "section_change": "section change", "study_break": "study break", "come_back": "request to come back"}
 TAKES_EFFECT = {"next_session": "From the next session on", "now": "Now"}
@@ -226,6 +231,9 @@ class Names:
         if r.table == "employee_leaves":
             days = [day_text(date.fromisoformat(v[c])) for c in ("first_day", "last_day")]
             return f"{self.name('users', v['employee_id'])}, {' to '.join(dict.fromkeys(days))}"
+        if r.table in ("staff_days", "classes_taught"):  # the key says it: whose, and which day
+            who, day = r.key.split(",")
+            return f"{self.name('users' if r.table == 'staff_days' else 'class_offerings', who)}, {day_text(date.fromisoformat(day))}"
         if r.table == "absence_calls":
             return f"{self.name('users', v['student_id'])}, absent on {day_text(date.fromisoformat(v['absent_on']))}"
         if r.table == "student_logins":
@@ -277,7 +285,9 @@ class Names:
             return {"part": LEAVE_PART, "status": LEAVE_STATUS}.get(column, LEAVE_KIND)[value]
         if column == "kind" and value in CONTROL:
             return CONTROL[value]
-        if column in ("start_time", "end_time"):
+        if column in ("arrived_at", "left_at"):
+            return value[11:16]
+        if column in ("start_time", "end_time", "work_start", "work_end"):
             return value[:5]
         if column == "kind":
             return "DQ" if value == "discussion" else "Assignment"
@@ -429,6 +439,14 @@ def title_of(names: Names, rows: list[Row], class_id: int | None) -> tuple[str, 
         if r.op == "changed" and new == "sent" and r.old["status"] in ("approved", "refused"):
             done = "Took back the answer to"
         return "leave", f"{done} the leave of {names.row(r)}"
+    if "staff_days" in by:
+        r = by["staff_days"][0]
+        return "times", f"{'Corrected' if r.all.get('reason') or r.op == 'added' else 'Took back the correction of'} the times of {names.row(r)}"
+    if "classes_taught" in by:
+        r = by["classes_taught"][0]
+        return "times", f"{'Took back that this class was taught' if r.op == 'deleted' else 'Confirmed that this class was taught'}: {names.row(r)}"
+    if "qr_screens" in by:
+        return "times", counted("qr_screens", "QR screen", "QR screens")
     if "departments" in by and "users" not in by and "employees" not in by:
         return "settings", "Changed the list of departments"
     if "document_kinds" in by:

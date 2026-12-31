@@ -16,6 +16,10 @@ export const seesEmployees = (me: Pick<MeOut, 'levels' | 'rights'>) => isHr(me) 
 export const opensEmployees = (me: MeOut) => seesEmployees(me) || isAdmin(me)
 /** The own page My leave: everybody who works here. The founder does not ask for leave. */
 export const asksLeave = (me: Pick<MeOut, 'role' | 'levels'>) => me.role !== 'student' && !me.levels.includes('founder')
+/** The pages Today and Missing records: HR, the founder, management with one of these ticks. Not the admin. */
+export const seesTimes = (me: Pick<MeOut, 'levels' | 'rights'>) => isHr(me) || me.rights.includes('see_employees') || me.rights.includes('decide_leave')
+/** The page QR screen: HR works there, the founder looks. */
+export const seesScreens = (me: Pick<MeOut, 'levels'>) => isHr(me) || me.levels.includes('founder')
 /** The page Reports (only numbers): the founder, management with this tick, the admin and Level 1. */
 export const seesReports = (me: MeOut) => me.rights.includes('see_reports') || isAdmin(me) || me.levels.includes('numbers')
 /** Every student's record, only to look: Level 2, the founder, management with this tick, and the admin. */
@@ -67,7 +71,7 @@ export function roleName(me: MeOut): string {
 }
 
 type Shape = Pick<MeOut, 'role' | 'levels' | 'rights'>
-export type Page = 'home' | 'students' | 'records' | 'teachers' | 'courses' | 'timetable' | 'control' | 'attendance' | 'work' | 'grades' | 'chats' | 'requests' | 'inquiries' | 'applications' | 'new' | 'logins' | 'results' | 'absent' | 'employees' | 'leave' | 'mine' | 'reports' | 'approvals' | 'access' | 'changes'
+export type Page = 'home' | 'students' | 'records' | 'teachers' | 'courses' | 'timetable' | 'control' | 'attendance' | 'work' | 'grades' | 'chats' | 'requests' | 'inquiries' | 'applications' | 'new' | 'logins' | 'results' | 'absent' | 'employees' | 'today' | 'missing' | 'screens' | 'leave' | 'mine' | 'times' | 'reports' | 'approvals' | 'access' | 'changes'
 /** The pages in the side menu. More come with the next stages; a page that isn't built is not promised here. */
 export function pagesOf({ role, levels, rights }: Shape): Page[] {
   const classes: Page[] = levels.includes('admin') ? ['students', 'teachers', 'courses', 'timetable', 'control', 'attendance', 'work', 'grades', 'chats', 'requests']
@@ -80,7 +84,8 @@ export function pagesOf({ role, levels, rights }: Shape): Page[] {
   const reports = may('see_reports') || levels.includes('admin') || levels.includes('numbers')
   // the admin has a page Students of their own
   const records = !levels.includes('admin') && (may('see_students') || levels.includes('records'))
-  const staff: [Page, boolean][] = [['employees', isHr({ levels }) || may('see_employees')], ['leave', seesLeave({ levels })]]
+  const times = isHr({ levels }) || may('see_employees') || may('decide_leave')
+  const staff: [Page, boolean][] = [['employees', isHr({ levels }) || may('see_employees')], ['today', times], ['missing', times], ['leave', seesLeave({ levels })], ['screens', seesScreens({ levels })]]
   const steps: [Page, boolean][] = [['inquiries', seesInquiries({ levels })], ['applications', seesApplications({ levels })], ['new', seesNewStudents({ levels })], ['logins', seesLogins({ levels })], ['results', seesResults({ levels })]]
-  return ['home', ...classes, ...(records ? ['records' as Page] : []), ...steps.filter(([, on]) => on).map(([page]) => page), ...(calls ? ['absent' as Page] : []), ...staff.filter(([, on]) => on).map(([page]) => page), ...(reports ? ['reports' as Page] : []), ...(answers ? ['approvals' as Page] : []), ...(access ? ['access' as Page] : []), ...(access || answers || levels.includes('admin') || levels.includes('hr') ? ['changes' as Page] : []), ...(asksLeave({ role, levels }) ? ['mine' as Page] : [])]
+  return ['home', ...classes, ...(records ? ['records' as Page] : []), ...steps.filter(([, on]) => on).map(([page]) => page), ...(calls ? ['absent' as Page] : []), ...staff.filter(([, on]) => on).map(([page]) => page), ...(reports ? ['reports' as Page] : []), ...(answers ? ['approvals' as Page] : []), ...(access ? ['access' as Page] : []), ...(access || answers || levels.includes('admin') || levels.includes('hr') ? ['changes' as Page] : []), ...(asksLeave({ role, levels }) ? ['times' as Page, 'mine' as Page] : [])]
 }

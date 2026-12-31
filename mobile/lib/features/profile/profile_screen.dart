@@ -123,6 +123,15 @@ class ProfileScreen extends ConsumerWidget {
               enabled: !auth.offline,
               onTap: () => context.push('/profile/work'),
             ),
+          if (user.scans)
+            ListTile(
+              key: const Key('my_times_link'),
+              leading: const Icon(Icons.schedule_outlined),
+              title: const Text('My times'),
+              subtitle: const Text('When you arrived and left'),
+              enabled: !auth.offline,
+              onTap: () => context.push('/my-times'),
+            ),
           if (user.asksLeave)
             ListTile(
               key: const Key('my_leave_link'),

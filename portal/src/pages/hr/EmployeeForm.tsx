@@ -18,6 +18,8 @@ const partOf = (v: string | boolean | undefined) => (v === 'part' ? true : v ===
 const partValue = (p: boolean | null | undefined) => (p === true ? 'part' : p === false ? 'full' : '')
 const daysOf = (v: string | boolean | undefined) => (v ? String(v).split(',').map(Number) : null)
 
+const timeOf = (v: Values, k: string) => (v.part_time !== 'part' && v[k] ? `${v[k]}:00` : null)
+
 function Boxes({ employee: e, c, onClose, onAdded }: Props & { c: EmployeeChoices }) {
   const own = useMe().id === e?.id // nobody decides about the own work
   const groups = e?.details ?? c.details
@@ -33,12 +35,14 @@ function Boxes({ employee: e, c, onClose, onAdded }: Props & { c: EmployeeChoice
     { name: 'part_time', label: 'Full or part time', type: 'select', value: partValue(e?.part_time), half: true, disabled: own, options: [['', 'Not written yet (counts as full time)'], ['full', 'Full time'], ['part', 'Part time']], hint: own ? 'Another person in HR writes this' : undefined },
     { name: 'first_day', label: 'First day at the college', type: 'date', value: e?.first_day, half: true, disabled: own },
     { name: 'paid_days', label: 'Paid leave days a year', type: 'number', min: 0, max: 366, step: 0.5, value: e?.paid_days, half: true, disabled: own, show: (v) => v.part_time !== 'part', hint: `Empty: ${num(c.college_paid_days)}, as for everybody` },
+    { name: 'work_start', label: 'Work begins', type: 'time', value: e?.work_start?.slice(0, 5), half: true, disabled: own, show: (v) => v.part_time !== 'part', hint: `Empty: ${c.usual_start.slice(0, 5)}, as for everybody` },
+    { name: 'work_end', label: 'Work ends', type: 'time', value: e?.work_end?.slice(0, 5), half: true, disabled: own, show: (v) => v.part_time !== 'part', hint: `Empty: ${c.usual_end.slice(0, 5)}` },
     { name: 'weekdays', label: 'Working days', type: 'weekdays', value: e?.weekdays?.join(',') ?? '', show: () => !own, hint: `None chosen: the class days of the college (${weekdayNames(c.usual_weekdays)}). Leave is counted only on working days` },
   ]
   const save = useSave((v: Values): Promise<NewEmployeeOut | EmployeeFull> => {
     const now: Record<string, unknown> = {
       full_name: v.full_name, position: orNull(v.position), department_id: numOrNull(v.department_id), part_time: partOf(v.part_time), first_day: orNull(v.first_day),
-      paid_days: v.part_time === 'part' ? null : numOrNull(v.paid_days), weekdays: daysOf(v.weekdays), ...(teacher(v) && { program_id: numOrNull(v.program_id) }),
+      paid_days: v.part_time === 'part' ? null : numOrNull(v.paid_days), weekdays: daysOf(v.weekdays), work_start: timeOf(v, 'work_start'), work_end: timeOf(v, 'work_end'), ...(teacher(v) && { program_id: numOrNull(v.program_id) }),
     }
     const details = Object.fromEntries(all.filter((f) => (v[f.key] ?? '') !== (f.value ?? '')).map((f) => [f.key, orNull(v[f.key])]))
     if (!e) return api<NewEmployeeOut>('/employees', { json: { kind: v.kind, ...now, details } })

@@ -13,11 +13,11 @@ const details = (pan: string | null = null): DetailGroup[] => [{ key: 'contact',
 const GITA: EmployeeOut = { id: 40, login_id: 'E-1001', full_name: 'Gita Lama', photo_id: null, kind: 'other', position: 'Guard', department: 'Security', program: null, part_time: false, phone: null, email: null, state: 'working', last_day: null, is_active: true, waits_for_login: false, missing: ['Gender', 'PAN'] }
 const TARA: EmployeeOut = { ...GITA, id: 41, login_id: 'T-1001', full_name: 'Tara Sen', kind: 'teacher', position: 'Lecturer', department: null, program: 'BIT' }
 const full = (e: EmployeeOut, more: Partial<EmployeeFull> = {}): EmployeeFull => ({
-  ...e, details: details('334455'), department_id: null, program_id: null, weekdays: null, usual_weekdays: [1, 2, 3, 4, 5], first_day: '2026-02-01', paid_days: null, college_paid_days: 12, left_reason: null,
+  ...e, details: details('334455'), department_id: null, program_id: null, weekdays: null, usual_weekdays: [1, 2, 3, 4, 5], work_start: null, work_end: null, usual_start: '10:00:00', usual_end: '17:00:00', first_day: '2026-02-01', paid_days: null, college_paid_days: 12, left_reason: null,
   classes: e.kind === 'teacher' ? [CLASS] : [], tabs: e.kind === 'teacher' ? ['overview', 'timetable', 'leave'] : ['overview', 'leave'], may_change: true, why_not_leave: null, may_give_password: false, ...more,
 })
 const list = (employees: EmployeeOut[], more: Partial<EmployeesOut> = {}): EmployeesOut => ({ employees, total: employees.length, teachers: 1, others: 1, missing: 1, ...more })
-const CHOICES: EmployeeChoices = { departments: [{ id: 3, name: 'Security', people: 1 }], programs: [{ id: 1, code: 'BIT', name: 'BIT' }], usual_weekdays: [1, 2, 3, 4, 5], details: details(), college_paid_days: 12 }
+const CHOICES: EmployeeChoices = { departments: [{ id: 3, name: 'Security', people: 1 }], programs: [{ id: 1, code: 'BIT', name: 'BIT' }], usual_weekdays: [1, 2, 3, 4, 5], usual_start: '10:00:00', usual_end: '17:00:00', details: details(), college_paid_days: 12 }
 const HR = person('staff', { id: 30, levels: ['hr'] })
 const FOUNDER = person('staff', { id: 31, levels: ['founder'], rights: ['see_employees', 'decide_leave', 'decide_section'] })
 
@@ -43,7 +43,7 @@ describe('Employees', () => {
     const sent = serve({ ...routes, 'GET /employees': (s: { path: string }) => list(s.path.includes('kind=other') ? [GITA] : [TARA]) })
     open('/employees')
     expect(await find('link', 'Tara Sen')).toHaveAttribute('href', '/employees/41')
-    expect(menu()).toEqual(['Home', 'Employees', 'Leave', 'Change history', 'My leave', 'Settings'])
+    expect(menu()).toEqual(['Home', 'Employees', 'Today', 'Missing records', 'Leave', 'QR screen', 'Change history', 'My times', 'My leave', 'Settings'])
     await userEvent.click(screen.getByRole('tab', { name: /Other employees/ }))
     expect(await find('link', 'Gita Lama')).toBeVisible()
     await userEvent.selectOptions(screen.getByLabelText('Department'), 'Security')
@@ -65,7 +65,7 @@ describe('Employees', () => {
     await userEvent.click(box.getByRole('button', { name: 'Sun' })); await userEvent.click(box.getByRole('button', { name: 'Mon' }))
     await userEvent.click(box.getByRole('button', { name: 'Add' }))
     expect(await screen.findByText('abc-123')).toBeVisible()
-    expect(posts(sent, '/employees')).toEqual([{ kind: 'other', full_name: 'Gita Lama', position: null, department_id: 3, part_time: false, first_day: null, paid_days: null, weekdays: [1, 7], details: { address: null } }].map((b) => ({ ...b, details: expect.anything() })))
+    expect(posts(sent, '/employees')).toEqual([{ kind: 'other', full_name: 'Gita Lama', position: null, department_id: 3, part_time: false, first_day: null, paid_days: null, weekdays: [1, 7], work_start: null, work_end: null, details: { address: null } }].map((b) => ({ ...b, details: expect.anything() })))
   })
   it('sends only what changes', async () => {
     const sent = serve({ ...routes, 'GET /employees/41': full(TARA), 'PATCH /employees/41': full(TARA) })
@@ -247,7 +247,7 @@ describe('answering leave', () => {
     await userEvent.click(await find('button', 'Refuse'))
     expect(screen.queryByRole('radio', { name: 'Requests of students' })).toBeNull()
     expect(within(await find('dialog', 'Refuse this leave?')).getByLabelText('Why?')).toBeRequired()
-    expect(menu()).toEqual(['Home', 'Approvals1', 'Change history', 'My leave', 'Settings'])
+    expect(menu()).toEqual(['Home', 'Today', 'Missing records', 'Approvals1', 'Change history', 'My times', 'My leave', 'Settings'])
   })
   it('says why somebody can’t answer', async () => {
     serve({ ...routes, 'GET /leave-approvals/5': one({ ...SENT, why_not_answer: 'You checked this leave yourself, so somebody else answers it' }) })
@@ -305,7 +305,7 @@ describe('the classes of a teacher on leave', () => {
 })
 
 describe('My profile of an employee', () => {
-  const work: MyEmployeeOut = { details: details('334455'), may_change: ['phone', 'address', 'contact_name'], position: 'Lecturer', department: null, program: 'BIT', part_time: false, weekdays: [1, 2, 3, 4, 5], first_day: '2026-02-01', last_day: null }
+  const work: MyEmployeeOut = { details: details('334455'), may_change: ['phone', 'address', 'contact_name'], position: 'Lecturer', department: null, program: 'BIT', part_time: false, weekdays: [1, 2, 3, 4, 5], work_start: '10:00:00', work_end: '17:00:00', first_day: '2026-02-01', last_day: null }
   it('reads everything, and changes only address and emergency contact', async () => {
     const sent = serve({ ...base(person('teacher', { id: 41 })), 'GET /me/employee': work, 'PUT /me/employee': work })
     open('/profile')

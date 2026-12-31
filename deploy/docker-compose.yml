@@ -56,7 +56,7 @@ services:
       - ./secrets:/secrets:ro                # put firebase-key.json here (SECRET; see docs/DEPLOYMENT.md)
 
   reminders:
-    # every 15 minutes: "not submitted, due within 24 hours" push reminders
+    # every 5 minutes: reminders (work due within 24 hours, no scan yet), and cleaning up
     build: *server
     restart: unless-stopped
     depends_on:

@@ -121,7 +121,7 @@ The "not submitted" banner on the student's home screen works either way.
 
 What is sent: chat messages (to the class's students and teachers, not the sender), new assignments
 and DQs, "grades published" (never the marks), and reminders 24 h before the due date and 24 h before
-the end date for work not handed in yet. The `reminders` service checks every 15 minutes.
+the end date for work not handed in yet. The `reminders` service checks every 5 minutes.
 
 ## 5c. The email account (login codes)
 The founder, management, admin and HR need a code by email when they log in on a new phone or browser. The
@@ -147,6 +147,17 @@ about 500 emails a day.
 "Clear the email step". For the founder there is a command on the server (it asks for the login ID):
 `docker compose exec api python -m scripts.clear_email_step` (on your PC, in `backend`:
 `.\.venv\Scripts\python.exe -m scripts.clear_email_step`).
+
+## 5d. The QR screen at the door (arrival times)
+1. HR opens the website, **QR screen**, adds a screen (for example "Main door") and gets a link.
+2. Open the link on the tablet or computer at the door, on the Wi-Fi of the college. It works once, and only on this device.
+   Switch off the sleep mode of the tablet and keep it on the charger.
+3. The employees scan with the installed app. Their phones must be on the Wi-Fi of the college too. If the phones use another network
+   than the tablet, write that network on the page QR screen.
+4. The reminders need the `reminders` service (it is in `docker-compose.yml`).
+
+**With Cloudflare in front of the server** the server sees the addresses of Cloudflare and not those of the phones. Then the check of the
+network does not work. Before you switch its proxy on, Caddy must be told to trust Cloudflare (`trusted_proxies`).
 
 ## 6. Every day / every month
 | What | How |

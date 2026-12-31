@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { roleName } from '../../lib/access'
 import { api, formOf, type ApiError } from '../../lib/api'
-import { fullDate, STUDY, weekdayNames } from '../../lib/format'
+import { fullDate, hm, STUDY, weekdayNames } from '../../lib/format'
 import { useGet, useSave } from '../../lib/data'
 import { useAuth, useMe } from '../../lib/session'
 import type { DetailGroup, MeOut, MyEmployeeOut } from '../../lib/types'
@@ -127,7 +127,7 @@ function MyWork({ d }: { d: MyEmployeeOut }) {
         <h2>My work</h2>
         <Facts rows={[
           ['Position', d.position], ['Department', d.department], ...(d.program ? [['Program', d.program] as [string, string]] : []), ['Time', d.part_time === null ? null : d.part_time ? 'Part time' : 'Full time'],
-          ['Working days', weekdayNames(d.weekdays)], ['First day', d.first_day && fullDate(d.first_day)], ...(d.last_day ? [['Last day', fullDate(d.last_day)] as [string, string]] : []),
+          ['Working days', weekdayNames(d.weekdays)], ...(d.part_time ? [] : [['Work hours', `${hm(d.work_start)} to ${hm(d.work_end)}`] as [string, string]]), ['First day', d.first_day && fullDate(d.first_day)], ...(d.last_day ? [['Last day', fullDate(d.last_day)] as [string, string]] : []),
         ]} />
       </section>
       <section className="block">

@@ -52,6 +52,7 @@ dependencies:
   web: ^1.1.2
   quill_native_bridge: ^11.2.0
   local_auth: ^3.0.4
+  mobile_scanner: ^7.5.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

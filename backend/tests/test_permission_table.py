@@ -20,6 +20,8 @@ Who:  public = no login · any = any logged-in user · admin · staff = admin or
       management with this right, and the admin (only teachers: tests/test_employees.py) · departments = HR and the admin ·
       hr = HR changes employees and checks leave · leave = the page Leave: HR, and the founder looks ·
       leave_answers = the founder, or management with the right to decide leave ·
+      times = arrival times: HR, the founder, management with one of these rights (tests/test_staff_times.py) ·
+      screens = the page QR screen: HR, and the founder looks ·
       changes = the admin, the founder, HR, management with one of these rights, and a teacher (only the work in their
       own classes)
 Scope (what the ids in the path belong to, for the "other person" test):
@@ -50,6 +52,8 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("GET", "/health"): ("public", None),
     ("GET", "/privacy"): ("public", None),
     ("GET", "/college"): ("public", None),
+    ("POST", "/door/open"): ("public", None),  # needs the link of HR, and the next one the key of the tablet (test_staff_times.py)
+    ("GET", "/door/code"): ("public", None),
     ("POST", "/auth/login"): ("public", None),
     ("POST", "/auth/refresh"): ("public", None),
     ("POST", "/auth/logout"): ("public", None),  # needs the refresh token itself
@@ -242,6 +246,16 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
         ("GET", "/leave-approvals"), ("GET", "/leave-approvals/{leave_id}"), ("POST", "/leave-approvals/{leave_id}/decision"),
         ("POST", "/leave-approvals/{leave_id}/undo"), ("POST", "/leave-approvals/{leave_id}/days")]},
     ("GET", "/class-control/leaves"): ("control", None),
+    # ---- arrival times (tests/test_staff_times.py) ----
+    **{k: ("employee", None) for k in [
+        ("POST", "/me/scan"), ("GET", "/me/times"), ("POST", "/me/times/requests"), ("POST", "/me/times/requests/{request_id}/take-back")]},
+    **{k: ("times", None) for k in [
+        ("GET", "/times/today"), ("GET", "/times/missing"), ("GET", "/employees/{user_id}/times"), ("PUT", "/employees/{user_id}/times/{day}"),
+        ("POST", "/employees/{user_id}/times/{day}/undo"), ("DELETE", "/employees/{user_id}/phone"), ("POST", "/time-requests/{request_id}/answer"),
+        ("POST", "/time-requests/{request_id}/reopen"), ("POST", "/classes-taught"), ("POST", "/classes-taught/undo")]},
+    ("GET", "/qr-screens"): ("screens", None),
+    **{k: ("hr", None) for k in [
+        ("POST", "/qr-screens"), ("PUT", "/qr-screens/networks"), ("PATCH", "/qr-screens/{screen_id}"), ("POST", "/qr-screens/{screen_id}/link")]},
     # ---- change history (each level sees and reverts its own changes: test_changes.py, test_class_changes.py) ----
     ("GET", "/changes"): ("changes", None),
     ("GET", "/changes/{change_id}"): ("changes", None),
@@ -302,6 +316,8 @@ ALLOWED_ROLES = {
     "hr": set(),
     "leave": set(),
     "leave_answers": set(),
+    "times": set(),
+    "screens": set(),
     "approvals": set(),
     "calls": {"admin"},
     "inquiry": set(),
@@ -315,7 +331,7 @@ ALLOWED_ROLES = {
 }
 ALL_IDS = ["offering_id", "assignment_id", "submission_id", "reply_id", "file_id", "student_id", "session_id",
            "user_id", "program_id", "section_id", "subject_id", "teacher_id", "message_id", "poll_id",
-           "resource_id", "change_id", "request_id", "applicant_id", "note_id", "document_id", "action_id", "leave_id"]
+           "resource_id", "change_id", "request_id", "applicant_id", "note_id", "document_id", "action_id", "leave_id", "screen_id", "day"]
 LOGINS = {"admin": ("admin1", "admin"), "teacher": ("T001", "teacher"), "student": ("S001", "student")}
 
 
@@ -499,6 +515,7 @@ def test_every_address_with_every_level(client, db, world, records, level):
         opens = {"access": ("founder", "access"), "changes": ("founder", "access", "management", "hr"),
                  "employee": OFFICE, "employees": ("founder", "access", "management", "hr"), "departments": ("hr",), "hr": ("hr",),
                  "leave": ("founder", "hr"), "leave_answers": ("founder", "access", "management"),
+                 "times": ("founder", "access", "management", "hr"), "screens": ("founder", "hr"),
                  "approvals": ("founder", "access", "management"), "calls": ("reception",), "reports": ("founder", "access", "management", "numbers"),
                  "records": ("founder", "access", "management", "records"), "applicants": ("founder", "inquiry", "admission"), "new": ("founder",), "timetable": ("founder",), "control": ("founder",),
                  **{x: (x, "founder") if method == "GET" else (x,) for x in ("inquiry", "admission", "enrollment")}}.get(who, ())

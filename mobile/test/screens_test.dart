@@ -72,7 +72,7 @@ void main() {
 
   group('home screen per role (same as docs/ui designs)', () {
     testWidgets(
-      'admin: 6 tiles in 3 columns, and the rows Teachers, Timetable, Class control, New students, Requests, Reports, Change history and My leave',
+      'admin: 6 tiles in 3 columns, and the rows Teachers, Scan, Timetable, Class control, New students, Requests, Reports, Change history, My times and My leave',
       (tester) async {
         await pumpApp(tester, saved: sessionFor(Role.admin));
         tester.view.physicalSize = const Size(1080, 3400); // tall enough for all rows: a list builds only what is seen
@@ -85,21 +85,25 @@ void main() {
           'announcement',
           'students',
           'teachers',
+          'scan',
           'timetable',
           'control',
           'new_students',
           'requests',
           'reports',
           'changes',
+          'my_times',
           'my_leave',
         ]);
         expect(gridColumns(tester), 3);
       },
     );
 
-    testWidgets('teacher: 5 tiles in 3 columns and the row Timetable, no Teachers row', (tester) async {
+    testWidgets('teacher: 6 tiles in 3 columns (Scan is the last) and the row Timetable, no Teachers row', (
+      tester,
+    ) async {
       await pumpApp(tester, saved: sessionFor(Role.teacher));
-      expect(tileKeys(tester), ['attendances', 'assignments', 'grade', 'course', 'announcement', 'timetable']);
+      expect(tileKeys(tester), ['attendances', 'assignments', 'grade', 'course', 'announcement', 'scan', 'timetable']);
       expect(gridColumns(tester), 3);
     });
 
@@ -228,7 +232,7 @@ void main() {
       await enter(tester, 'new_password', 'my-own-pass');
       await enter(tester, 'repeat_password', 'my-own-pass');
       await tap(tester, 'save_password');
-      expect(tileKeys(tester), hasLength(6)); // teacher home
+      expect(tileKeys(tester), hasLength(7)); // teacher home
     });
   });
 }

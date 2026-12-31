@@ -19,7 +19,15 @@ def test_defaults(client, admin_headers):
     assert s["study_break_max_days"] == "0"  # no limit
     assert (s["paid_leave_days"], s["sick_leave_days"], s["half_day_hour"]) == ("12", "0", "13")  # leave of employees
     assert (s["leave_year_month"], s["leave_year_day"]) == ("1", "1")
-    assert len(s) == 20
+    assert (s["work_start"], s["work_end"], s["late_minutes"], s["scan_reminder_minutes"]) == ("10:00", "17:00", "10", "10")
+    assert len(s) == 24
+
+
+def test_the_work_hours_are_times(client, admin_headers):
+    s = _as_dict(client.put(API, json={"work_start": "09:30", "late_minutes": 5}, headers=admin_headers))
+    assert (s["work_start"], s["late_minutes"]) == ("09:30", "5")
+    for value in ("9", "25:00", 9, "09:30:15", "17:00"):  # 17:00 is also the end
+        assert client.put(API, json={"work_start": value}, headers=admin_headers).status_code == 422, value
 
 
 def test_update_valid_values(client, admin_headers):

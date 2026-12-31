@@ -15,7 +15,7 @@ router = APIRouter(tags=["admin: settings"])
 
 
 def _out(rows) -> list[SettingOut]:
-    return [SettingOut(key=k, value=s.setting_value, description=s.description) for k, s in rows.items() if k in svc.RULES]
+    return [SettingOut(key=k, value=s.setting_value, description=s.description) for k, s in rows.items() if k in svc.SHOWN]
 
 
 @router.get("/settings", response_model=list[SettingOut])

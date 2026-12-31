@@ -23,6 +23,9 @@ function linkOf(d: Record<string, string>): string {
   if (d.type === 'leave_approval') return `/approvals?list=leave&open=${d.leave_id}`
   if (d.type === 'my_leave') return '/my-leave'
   if (d.type === 'leave_classes') return '/class-control'
+  if (d.type === 'scan_reminder' || d.type === 'my_times') return `/my-times${d.day ? `?month=${d.day.slice(0, 7)}-01` : ''}`
+  if (d.type === 'time_request' || d.type === 'scan_missing') return '/missing'
+  if (d.type === 'class_taught') return `/classes/${d.offering_id}/attendance?date=${d.day}`
   if (d.type === 'teacher_left') return `/employees/${d.employee_id}`
   return d.assignment_id ? `/work/${d.assignment_id}` : '/'
 }

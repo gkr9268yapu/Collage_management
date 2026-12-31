@@ -4,20 +4,21 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { isHr, seesEmployees } from '../../lib/access'
 import { api, query } from '../../lib/api'
 import { useGet, useOpened, useSave } from '../../lib/data'
-import { fullDate, isoDay, many, num, sectionName, weekdayNames } from '../../lib/format'
+import { fullDate, hm, isoDay, many, num, sectionName, weekdayNames } from '../../lib/format'
 import { useMe } from '../../lib/session'
-import type { EmployeeFull, EmployeeLeaveOut, LeavingOut, TemporaryPasswordOut, WeekOut } from '../../lib/types'
+import type { EmployeeFull, EmployeeLeaveOut, EmployeeTimesOut, LeavingOut, StaffDayOut, TemporaryPasswordOut, WeekOut } from '../../lib/types'
 import { useConfirm } from '../../ui/feedback'
 import { Icon } from '../../ui/icons'
 import { Area, Avatar, Back, Button, Dialog, Empty, Input, Load, Note, TabButtons } from '../../ui/kit'
 import { PasswordDialog, type Account } from '../admin/common'
 import { AskLeave, Balance, datesOf, daysText, kindText, LeaveStatus } from '../shared/leave'
 import { DetailGroups, Facts } from '../shared/Profile'
+import { AnswerButtons, CorrectDialog, MonthOfTimes, TIMES } from '../shared/times'
 import { WeekArrows, WeekGrid, sectionOf } from '../shared/Timetable'
 import { EmployeeForm } from './EmployeeForm'
 import { StateTag, workTime } from './Employees'
 
-const TAB = { overview: 'Overview', timetable: 'Timetable', leave: 'Leave' }
+const TAB = { overview: 'Overview', timetable: 'Timetable', times: 'Times', leave: 'Leave' }
 
 export default function EmployeePage() {
   const { id } = useParams()
@@ -54,7 +55,7 @@ function Employee({ id }: { id: number }) {
               </header>
               {e.state !== 'working' && <Note kind="warn">{e.state === 'left' ? `Left the college. The last day was ${fullDate(e.last_day!)}, and the login is closed.` : `Leaves the college. The last day is ${fullDate(e.last_day!)}, and then the login closes.`}{e.left_reason && ` Reason: ${e.left_reason}`}</Note>}
               <TabButtons value={tab} onChange={(v) => setParams(v === 'overview' ? {} : { tab: v }, { replace: true, state })} items={e.tabs.map((t) => [t, TAB[t]])} />
-              {tab === 'overview' ? <Overview e={e} /> : tab === 'timetable' ? <Week id={id} /> : <LeaveTab e={e} />}
+              {tab === 'overview' ? <Overview e={e} /> : tab === 'timetable' ? <Week id={id} /> : tab === 'times' ? <Times e={e} /> : <LeaveTab e={e} />}
             </>
           )
         }}
@@ -75,7 +76,7 @@ function Overview({ e }: { e: EmployeeFull }) {
           <h2>Work</h2>
           <Facts rows={[
             ['Position', e.position], ['Department', e.department], ...(e.kind === 'teacher' ? [['Program', e.program] as [string, string | null]] : []), ['Time', workTime(e.part_time)],
-            ['Working days', weekdayNames(e.weekdays ?? e.usual_weekdays)], ['First day', e.first_day && fullDate(e.first_day)], ...(seesPaid && !e.part_time ? [['Paid leave days', num(e.paid_days ?? e.college_paid_days)] as [string, string]] : []),
+            ['Working days', weekdayNames(e.weekdays ?? e.usual_weekdays)], ...(e.part_time ? [] : [['Work hours', `${hm(e.work_start ?? e.usual_start)} to ${hm(e.work_end ?? e.usual_end)}`] as [string, string]]), ['First day', e.first_day && fullDate(e.first_day)], ...(seesPaid && !e.part_time ? [['Paid leave days', num(e.paid_days ?? e.college_paid_days)] as [string, string]] : []),
           ]} />
           {e.kind === 'teacher' && (
             <>
@@ -100,6 +101,35 @@ function Week({ id }: { id: number }) {
           <WeekArrows w={w} onDay={(d) => setParams({ tab: 'timetable', day: d }, { replace: true, state })} />
           {w.classes.length === 0 && w.no_time.length === 0 ? <Empty>No classes in this week.</Empty> : <WeekGrid w={w} who="teacher" card={(_, inside, { onDay: _day, ...look }) => <div {...look}>{inside}</div>} />}
           {w.no_time.length > 0 && <Note>The time of {w.no_time.map((c) => `${c.subject.name}, ${sectionOf(c)}`).join('; ')} is not in the timetable yet.</Note>}
+        </>
+      )}
+    </Load>
+  )
+}
+
+/** Arrival times, one month at a time. HR corrects them; for people of HR the founder or management (Stage 17). */
+function Times({ e }: { e: EmployeeFull }) {
+  const [params, setParams] = useSearchParams()
+  const { state } = useLocation()
+  const confirm = useConfirm()
+  const [writing, setWriting] = useState<StaffDayOut | null>(null)
+  const q = useGet<EmployeeTimesOut>(`/employees/${e.id}/times${query({ month: params.get('month') })}`, { keep: true })
+  const undo = useSave((d: string) => api(`/employees/${e.id}/times/${d}/undo`, { method: 'POST' }), { again: TIMES, done: 'Taken back' })
+  const reopen = useSave((id: number) => api(`/time-requests/${id}/reopen`, { method: 'POST' }), { again: TIMES, done: 'It waits for an answer again' })
+  const forget = useSave(() => api(`/employees/${e.id}/phone`, { method: 'DELETE' }), { again: TIMES, done: 'The next scan is remembered as the usual phone' })
+  const askForget = async () => { if (await confirm({ title: 'Does this person have a new phone?', text: `The phone of the next scan is then the usual phone of ${e.full_name}.`, yes: 'Yes, a new phone' })) forget.mutate() }
+  return (
+    <Load q={q} lines={8}>
+      {(m) => (
+        <>
+          <MonthOfTimes m={m} onMonth={(d) => setParams({ tab: 'times', month: d }, { replace: true, state })}
+            tools={m.phone && <span className="usual-phone"><span className="mute">Usual phone: {m.phone.name}, since {fullDate(m.phone.since)}</span>{!m.why_not_correct && <Button small busy={forget.isPending} onClick={() => void askForget()}>New phone</Button>}</span>}>
+            {(d) => d.may_correct && (d.request?.status === 'waiting' ? <AnswerButtons who={e} r={d.request} onOther={() => setWriting(d)} /> : (
+              <div className="actions">{d.request?.status === 'refused' && <Button small busy={reopen.isPending} onClick={() => reopen.mutate(d.request!.id)}>Answer again</Button>}{d.typed_by && <Button small busy={undo.isPending && undo.variables === d.day} onClick={() => undo.mutate(d.day)}>Take back</Button>}<Button small onClick={() => setWriting(d)}>{d.arrived ? 'Correct' : 'Write the time'}</Button></div>
+            ))}
+          </MonthOfTimes>
+          {m.why_not_correct && <p className="mute">{m.why_not_correct}.</p>}
+          {writing && <CorrectDialog who={e} day={writing.day} arrived={writing.arrived} left={writing.left} request={writing.request} over={writing.day < isoDay(new Date())} onClose={() => setWriting(null)} />}
         </>
       )}
     </Load>

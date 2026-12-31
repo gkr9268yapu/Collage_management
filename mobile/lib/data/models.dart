@@ -200,6 +200,12 @@ class AppUser {
   /// The own page My leave: everybody who works here. The founder does not ask for leave.
   bool get asksLeave => role != Role.student && !isFounder;
 
+  /// Scans the QR code at the door, and has the own page My times (Stage 17). The founder does not scan.
+  bool get scans => asksLeave;
+
+  /// The pages Today and Missing records: HR, the founder, and management with one of these two ticks.
+  bool get seesTimes => seesEmployees || answersLeave;
+
   /// The page Reports in the app: the founder, the admin, and management with this tick who also have another office
   /// page here. Who only looks at numbers uses the website.
   bool get seesReports => isFounder || isAdmin || (seesChanges && rights.contains('see_reports'));

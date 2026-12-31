@@ -232,6 +232,12 @@ export interface AskForIn {
   first_day?: string | null
   back_on?: string | null
 }
+export interface AskTimeIn {
+  day: string
+  arrived: string
+  left?: string | null
+  reason: string
+}
 export interface AskedGenders {
   women: number
   men: number
@@ -347,7 +353,7 @@ export interface ChangeOut {
   made_at: string
   actor_name: string
   level: string
-  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests' | 'leave' | 'calls' | 'applicants' | 'timetable'
+  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests' | 'leave' | 'times' | 'calls' | 'applicants' | 'timetable'
   offering_id: number | null
   title: string
   reason: string | null
@@ -381,6 +387,10 @@ export interface ClassHoursIn {
   hours: ClassHourIn[]
 }
 export interface ClassKey {
+  offering_id: number
+  for_day: string
+}
+export interface ClassKeyIn {
   offering_id: number
   for_day: string
 }
@@ -458,6 +468,12 @@ export interface ControlDayOut {
   today: string
   holiday: string | null
   classes: MeetingOut[]
+}
+export interface CorrectIn {
+  absent?: boolean
+  arrived?: string | null
+  left?: string | null
+  reason: string
 }
 export interface Correction {
   by: string
@@ -624,6 +640,20 @@ export interface DocumentKindOut {
 export interface DocumentKindsIn {
   kinds: DocumentKindIn[]
 }
+export interface DoorCodeOut {
+  name: string
+  college: string
+  code: string
+  now: string
+  next_in: number
+}
+export interface DoorKeyOut {
+  key: string
+  name: string
+}
+export interface DoorOpenIn {
+  link: string
+}
 export interface DueSoonOut {
   assignment_id: number
   offering_id: number
@@ -637,6 +667,8 @@ export interface EmployeeChoices {
   departments: DepartmentOut[]
   programs: ProgramBrief[]
   usual_weekdays: number[]
+  usual_start: string
+  usual_end: string
   details: DetailGroup[]
   college_paid_days: number
 }
@@ -662,12 +694,16 @@ export interface EmployeeFull {
   program_id: number | null
   weekdays: number[] | null
   usual_weekdays: number[]
+  work_start: string | null
+  work_end: string | null
+  usual_start: string
+  usual_end: string
   first_day: string | null
   paid_days: number | null
   college_paid_days: number
   left_reason: string | null
   classes: OfferingOut[]
-  tabs: ('overview' | 'timetable' | 'leave')[]
+  tabs: ('overview' | 'timetable' | 'times' | 'leave')[]
   may_change: boolean
   why_not_leave: string | null
   may_give_password: boolean
@@ -680,6 +716,8 @@ export interface EmployeeIn {
   program_id?: number | null
   part_time?: boolean | null
   weekdays?: number[] | null
+  work_start?: string | null
+  work_end?: string | null
   first_day?: string | null
   paid_days?: number | null
   details?: Record<string, string | null>
@@ -707,6 +745,18 @@ export interface EmployeeOut {
   waits_for_login: boolean
   missing: string[]
 }
+export interface EmployeeTimesOut {
+  month: string
+  days: StaffDayOut[]
+  total: TimesSum
+  starts: string
+  ends: string
+  part_time: boolean
+  allowed: number
+  since: string | null
+  phone: UsualPhone | null
+  why_not_correct: string | null
+}
 export interface EmployeeUpdate {
   full_name?: string | null
   position?: string | null
@@ -714,6 +764,8 @@ export interface EmployeeUpdate {
   program_id?: number | null
   part_time?: boolean | null
   weekdays?: number[] | null
+  work_start?: string | null
+  work_end?: string | null
   first_day?: string | null
   paid_days?: number | null
   details?: Record<string, string | null>
@@ -724,6 +776,21 @@ export interface EmployeesOut {
   teachers: number
   others: number
   missing: number
+}
+export interface EmptyClass {
+  offering_id: number
+  for_day: string
+  day: string
+  start: string | null
+  end: string | null
+  subject: string
+  section: string
+  teachers: UserBrief[]
+  until: string
+  taught: Taught | null
+  may_confirm: boolean
+  may_undo: boolean
+  why_not: string | null
 }
 export interface EnrollIdsIn {
   student_ids: number[]
@@ -1280,6 +1347,33 @@ export interface MissedClass {
   section: string
   leave: 'none' | 'waiting' | 'refused'
 }
+export interface MissingClass {
+  offering_id: number
+  for_day: string
+  day: string
+  start: string | null
+  end: string | null
+  subject: string
+  section: string
+}
+export interface MissingDay {
+  employee: UserBrief
+  kind: 'teacher' | 'other'
+  day: string
+  starts: string | null
+  classes: MissingClass[]
+  may_correct: boolean
+  why_not: string | null
+}
+export interface MissingOut {
+  month: string
+  since: string | null
+  asked: WaitingTime[]
+  no_scan: MissingDay[]
+  taken: MissingDay[]
+  classes: EmptyClass[]
+  before: number
+}
 export interface MovedMark {
   what: string
   old: number
@@ -1321,6 +1415,8 @@ export interface MyEmployeeOut {
   program: string | null
   part_time: boolean | null
   weekdays: number[]
+  work_start: string
+  work_end: string
   first_day: string | null
   last_day: string | null
 }
@@ -1354,6 +1450,21 @@ export interface MyTeacherOut {
   subject_code: string
   subject_name: string
   section_name: string | null
+}
+export interface MyTimesOut {
+  month: string
+  days: StaffDayOut[]
+  total: TimesSum
+  starts: string
+  ends: string
+  part_time: boolean
+  allowed: number
+  since: string | null
+  today: StaffDayOut | null
+  why_not_scan: string | null
+}
+export interface NetworksIn {
+  networks: string[]
 }
 export interface NewEmailCodesIn {
   ticket: string
@@ -1450,7 +1561,7 @@ export interface OfferingOut {
   attendance_max_marks: number | null
 }
 export interface OpenedIn {
-  page: 'work' | 'grades' | 'resources' | 'requests' | 'approvals' | 'student' | 'logins' | 'timetable' | 'leave' | 'leave_approvals' | 'my_leave' | 'class_control' | 'employee'
+  page: 'work' | 'grades' | 'resources' | 'requests' | 'approvals' | 'student' | 'logins' | 'timetable' | 'leave' | 'leave_approvals' | 'my_leave' | 'class_control' | 'employee' | 'my_times' | 'missing' | 'attendance'
   ids?: number[] | null
 }
 export interface OtherClass {
@@ -1790,6 +1901,17 @@ export interface ScaleRow {
   points: number | string
   description: string | null
 }
+export interface ScanIn {
+  code: string
+}
+export interface ScanOut {
+  kind: 'arrived' | 'left' | 'again'
+  at: string
+  day: string
+  arrived: string
+  late: number | null
+  other_phone: boolean
+}
 export interface ScoreOut {
   days: number
   present: number
@@ -1800,6 +1922,31 @@ export interface ScoreOut {
   points: number
   percent: number
   marks: number | null
+}
+export interface ScreenIn {
+  name: string
+}
+export interface ScreenLinkOut {
+  screen: ScreenOut
+  link: string
+}
+export interface ScreenOut {
+  id: number
+  name: string
+  is_active: boolean
+  state: 'off' | 'link' | 'on' | 'silent'
+  opened_at: string | null
+  last_seen_at: string | null
+  network: string | null
+}
+export interface ScreenUpdate {
+  name?: string | null
+  is_active?: boolean | null
+}
+export interface ScreensOut {
+  screens: ScreenOut[]
+  networks: string[]
+  may_change: boolean
 }
 export interface SearchHit {
   kind: string
@@ -1928,6 +2075,26 @@ export interface SettingOut {
 export interface SoFar {
   total: number | null
   max_total: number
+}
+export interface StaffDayOut {
+  day: string
+  state: 'here' | 'open' | 'missing' | 'absent' | 'leave' | 'holiday' | 'free'
+  arrived: string | null
+  left: string | null
+  starts: string | null
+  ends: string | null
+  late: number | null
+  leave: 'day' | 'first' | 'second' | null
+  holiday: string | null
+  classes: number
+  typed_by: string | null
+  typed_at: string | null
+  reason: string | null
+  scans: string[]
+  other_phone: boolean
+  request: TimeRequestOut | null
+  may_ask: boolean
+  may_correct: boolean
 }
 export interface StatusCheck {
   id: number
@@ -2245,6 +2412,18 @@ export interface TakeBackIn {
   reason?: string | null
   anyway?: boolean
 }
+export interface Taught {
+  teacher: UserBrief
+  reason: string
+  by: string
+  at: string
+}
+export interface TaughtIn {
+  offering_id: number
+  for_day: string
+  teacher_id?: number | null
+  reason: string
+}
 export interface TeacherAssignIn {
   teacher_id: number
 }
@@ -2287,6 +2466,10 @@ export interface TemporaryPasswordOut {
   temporary_password: string
   temporary_password_expires_at: string
 }
+export interface TimeAnswerIn {
+  accept: boolean
+  answer?: string | null
+}
 export interface TimeIn {
   hour_id?: number | null
   start?: string | null
@@ -2298,6 +2481,24 @@ export interface TimeOut {
   start: string
   end: string
   room: string | null
+}
+export interface TimeRequestOut {
+  id: number
+  day: string
+  arrived: string
+  left: string | null
+  reason: string
+  status: 'waiting' | 'done' | 'refused' | 'taken_back'
+  asked_at: string
+  answer: string | null
+}
+export interface TimesSum {
+  here: number
+  late: number
+  late_minutes: number
+  missing: number
+  absent: number
+  leave: number
 }
 export interface TimetableChoices {
   sections: TimetableSection[]
@@ -2334,6 +2535,28 @@ export interface TodayClassOut {
   teacher: string | null
   substitute: boolean
 }
+export interface TodayOut {
+  day: string
+  now: string
+  people: TodayPerson[]
+  since: string | null
+}
+export interface TodayPerson {
+  employee: UserBrief
+  kind: 'teacher' | 'other'
+  position: string | null
+  department_id: number | null
+  department: string | null
+  part_time: boolean
+  state: 'here' | 'left' | 'late' | 'not_yet' | 'leave' | 'free'
+  arrived: string | null
+  left: string | null
+  starts: string | null
+  late: number | null
+  leave: 'day' | 'first' | 'second' | null
+  other_phone: boolean
+  may_correct: boolean
+}
 export interface TokenOut {
   access_token: string
   refresh_token: string
@@ -2361,6 +2584,10 @@ export interface UserBrief {
   login_id: string
   full_name: string
   photo_id: number | null
+}
+export interface UsualPhone {
+  name: string
+  since: string
 }
 export interface VersionOut {
   id: number
@@ -2394,6 +2621,13 @@ export interface WaitingProgram {
   code: string
   name: string
   waiting: number
+}
+export interface WaitingTime {
+  employee: UserBrief
+  request: TimeRequestOut
+  scans: string[]
+  may_correct: boolean
+  why_not: string | null
 }
 export interface WaitingUser {
   id: number

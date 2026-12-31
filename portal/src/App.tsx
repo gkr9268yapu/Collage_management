@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './lib/session'
 import { SessionsProvider } from './lib/sessions'
 import { FirstPasswordPage, LoginPage } from './pages/Login'
@@ -14,10 +14,13 @@ import { Button, Empty, LinkButton } from './ui/kit'
 // each role's pages are a file of their own: a student never downloads the admin's pages
 const StudentPages = lazy(() => import('./pages/student'))
 const StaffPages = lazy(() => import('./pages/staff'))
+const DoorPage = lazy(() => import('./pages/door/Door').then((m) => ({ default: m.DoorPage })))
 
 /** The menus and pages follow the role, but the server checks every request again by itself. */
 export function App() {
   const { user, ready, problem, newCodes } = useAuth()
+  // the tablet at the door has no login (Stage 17)
+  if (useLocation().pathname === '/door') return <Suspense fallback={null}><DoorPage /></Suspense>
   if (!ready) return <div className="starting"><span className="spin" /></div>
   if (problem && !user)
     return <div className="starting"><Empty action={<Button kind="main" onClick={() => location.reload()}>Try again</Button>}>{problem}</Empty></div>

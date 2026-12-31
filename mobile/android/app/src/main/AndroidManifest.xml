@@ -3,6 +3,9 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Office people open the app with their fingerprint, face or PIN. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <!-- Employees read the QR code at the door (Stage 17). A phone without a camera can still use the app. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="@string/app_name"
         android:name="${applicationName}"

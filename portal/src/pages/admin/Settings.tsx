@@ -7,7 +7,7 @@ import { useUnsaved } from '../../lib/unsaved'
 import { Button, IconButton, Input, Load, PageHead } from '../../ui/kit'
 import { Departments } from '../hr/Departments'
 
-type Rule = [key: string, label: string, hint: string, min: number, max: number, whole?: boolean]
+type Rule = [key: string, label: string, hint: string, min: number | 'time', max: number, whole?: boolean]
 const RULES: [string, Rule[]][] = [
   ['Attendance', [
     ['lp_weight', 'One late day (LP) counts as', '1: the same as present. 0.5: half a day', 0, 1],
@@ -36,10 +36,18 @@ const RULES: [string, Rule[]][] = [
     ['leave_year_day', 'And on day', 'For example the first day of Baisakh', 1, 31, true],
     ['half_day_hour', 'The second half of a day starts at', 'As an hour: 13 is 1 pm', 6, 20, true],
   ]],
+  ['Arrival of employees', [
+    ['work_start', 'The work begins', 'HR can write other hours for one person', 'time', 0],
+    ['work_end', 'The work ends', '', 'time', 0],
+    ['late_minutes', 'Minutes late that are still on time', 'A change counts from the next day that somebody scans', 0, 120, true],
+    ['scan_reminder_minutes', 'Minutes until a reminder to scan', 'After the start of the first class, or of the work', 0, 120, true],
+  ]],
   ['Deleted files', [
     ['keep_deleted_days', 'Days a deleted file is kept', 'Until then it can be brought back. After that it is gone for good', 30, 3650, true],
   ]],
 ]
+
+const TIMES = new Set(RULES.flatMap(([, rules]) => rules.filter((r) => r[3] === 'time').map((r) => r[0])))
 
 export default function CollegeRules({ tabs }: { tabs: ReactNode }) {
   const q = useGet<SettingOut[]>('/admin/settings')
@@ -128,8 +136,8 @@ function Rules({ saved }: { saved: Record<string, string> }) {
   const [v, setV] = useState(saved)
   const changed = Object.keys(v).filter((k) => v[k] !== saved[k])
   useUnsaved(changed.length > 0)
-  const save = useSave(() => api('/admin/settings', { method: 'PUT', json: Object.fromEntries(changed.map((k) => [k, Number(v[k])])) }), {
-    again: ['/admin/settings', '/assignment-rules', '/offerings', '/me/leave', '/leave', '/employees'], done: 'Settings saved',
+  const save = useSave(() => api('/admin/settings', { method: 'PUT', json: Object.fromEntries(changed.map((k) => [k, TIMES.has(k) ? v[k] : Number(v[k])])) }), {
+    again: ['/admin/settings', '/assignment-rules', '/offerings', '/me/leave', '/leave', '/employees', '/me/times', '/times'], done: 'Settings saved',
   })
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
@@ -138,7 +146,7 @@ function Rules({ saved }: { saved: Record<string, string> }) {
           <h2>{title}</h2>
           <div className="form-grid">
             {rules.map(([key, label, hint, min, max, whole]) => (
-              <div key={key} className="half"><Input label={label} hint={hint} type="number" required min={min} max={max} step={whole ? 1 : 'any'} value={v[key] ?? ''} onChange={(e) => setV({ ...v, [key]: e.target.value })} /></div>
+              <div key={key} className="half"><Input label={label} hint={hint} {...(min === 'time' ? { type: 'time' } : { type: 'number', min, max, step: whole ? 1 : 'any' })} required value={v[key] ?? ''} onChange={(e) => setV({ ...v, [key]: e.target.value })} /></div>
             ))}
           </div>
         </section>

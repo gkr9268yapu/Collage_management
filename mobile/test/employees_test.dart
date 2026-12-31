@@ -118,12 +118,16 @@ Map<String, dynamic> full(Map<String, dynamic> who, [Map<String, dynamic> more =
   'program_id': 1,
   'weekdays': null,
   'usual_weekdays': [7, 1, 2, 3, 4, 5],
+  'work_start': null,
+  'work_end': null,
+  'usual_start': '10:00:00',
+  'usual_end': '17:00:00',
   'first_day': '2025-01-05',
   'paid_days': null,
   'college_paid_days': 12.0,
   'left_reason': null,
   'classes': <Object>[],
-  'tabs': ['overview', 'timetable', 'leave'],
+  'tabs': ['overview', 'timetable', 'times', 'leave'],
   'may_change': true,
   'why_not_leave': null,
   'may_give_password': true,
@@ -144,6 +148,8 @@ const employeeChoices = {
     {'id': 1, 'code': 'BIT', 'name': 'Bachelor of IT'},
   ],
   'usual_weekdays': [7, 1, 2, 3, 4, 5],
+  'usual_start': '10:00:00',
+  'usual_end': '17:00:00',
   'details': details,
   'college_paid_days': 12.0,
 };
@@ -503,6 +509,7 @@ void main() {
 
       await tap(tester, byKey('edit_employee'));
       await tester.enterText(byKey('f_position'), 'Senior lecturer');
+      await tester.pumpAndSettle(); // the page moves to the box that is typed in
       await tap(tester, byKey('save_employee'));
       expect(sent(server, 'PATCH', '/employees/12'), {'position': 'Senior lecturer', 'details': <String, Object?>{}});
 

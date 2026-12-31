@@ -80,6 +80,9 @@ PAGES = {
     "my_leave": (("my_leave",), "leave_id"),
     "class_control": (("leave_classes",), ""),
     "employee": (("teacher_left",), "employee_id"),
+    "my_times": (("scan_reminder", "my_times"), ""),
+    "missing": (("time_request", "scan_missing"), ""),
+    "attendance": (("class_taught",), "offering_id"),
 }
 
 

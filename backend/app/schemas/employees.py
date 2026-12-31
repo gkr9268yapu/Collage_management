@@ -1,5 +1,5 @@
 """Everybody who works at the college (Stage 16). The rules: app/services/employees.py."""
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, Field
@@ -68,12 +68,16 @@ class EmployeeFull(EmployeeOut):
     program_id: int | None
     weekdays: list[int] | None  # None = the class days of the college
     usual_weekdays: list[int]
+    work_start: time | None  # both or none; None = the hours of the college
+    work_end: time | None
+    usual_start: time
+    usual_end: time
     first_day: date | None
     paid_days: float | None  # None = the number of the college. Not for the admin
     college_paid_days: float
     left_reason: str | None
     classes: list[OfferingOut]  # of a teacher: in the running session, or in the next one
-    tabs: list[Literal["overview", "timetable", "leave"]]  # what the person who asks may open
+    tabs: list[Literal["overview", "timetable", "times", "leave"]]  # what the person who asks may open
     may_change: bool
     why_not_leave: str | None  # why this person can't be marked as left. None = possible
     may_give_password: bool
@@ -83,11 +87,22 @@ class EmployeeChoices(OutModel):
     departments: list[DepartmentOut]
     programs: list[ProgramBrief]
     usual_weekdays: list[int]
+    usual_start: time
+    usual_end: time
     details: list[DetailGroup]  # empty, for the form of a new person
     college_paid_days: float
 
 
 Weekdays = Annotated[list[Weekday] | None, AfterValidator(_some_days)]
+
+
+def _minutes(t: time | None) -> time | None:
+    if t is not None and (t.tzinfo or t.second or t.microsecond):
+        raise ValueError("a time like 10:00")
+    return t
+
+
+Clock = Annotated[time | None, AfterValidator(_minutes)]
 
 
 class EmployeeIn(InModel):
@@ -98,6 +113,8 @@ class EmployeeIn(InModel):
     program_id: int | None = None  # only of a teacher
     part_time: bool | None = None
     weekdays: Weekdays = None
+    work_start: Clock = None  # both or none
+    work_end: Clock = None
     first_day: date | None = None
     paid_days: PaidDays | None = None
     details: dict[str, str | None] = DETAILS
@@ -112,6 +129,8 @@ class EmployeeUpdate(InModel):
     program_id: int | None = None
     part_time: bool | None = None
     weekdays: Weekdays = None
+    work_start: Clock = None  # both together
+    work_end: Clock = None
     first_day: date | None = None
     paid_days: PaidDays | None = None
     details: dict[str, str | None] = DETAILS
@@ -144,6 +163,8 @@ class MyEmployeeOut(OutModel):
     program: str | None
     part_time: bool | None
     weekdays: list[int]
+    work_start: time
+    work_end: time
     first_day: date | None
     last_day: date | None
 

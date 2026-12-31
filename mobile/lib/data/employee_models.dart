@@ -3,7 +3,7 @@
 library;
 
 import 'admin_models.dart' show Offering;
-import 'attendance_models.dart' show dayMonth, niceDate, shortDay, timeText;
+import 'attendance_models.dart' show dayMonth, hm, niceDate, shortDay, timeText;
 import 'grade_models.dart' show num2;
 import 'models.dart' show Brief, parseUtc;
 import 'student_details.dart';
@@ -94,6 +94,10 @@ class EmployeeFull extends Employee {
       programId = j['program_id'] as int?,
       weekdays = (j['weekdays'] as List?)?.cast<int>(),
       usualWeekdays = (j['usual_weekdays'] as List).cast<int>(),
+      workStart = j['work_start'] == null ? null : hm(j['work_start']),
+      workEnd = j['work_end'] == null ? null : hm(j['work_end']),
+      usualStart = hm(j['usual_start']),
+      usualEnd = hm(j['usual_end']),
       firstDay = _date(j['first_day']),
       paidDays = (j['paid_days'] as num?)?.toDouble(),
       collegePaidDays = _num(j['college_paid_days']),
@@ -109,12 +113,14 @@ class EmployeeFull extends Employee {
   final int? programId;
   final List<int>? weekdays; // null = the class days of the college
   final List<int> usualWeekdays;
+  final String? workStart, workEnd; // "07:00"; null = the hours of the college
+  final String usualStart, usualEnd;
   final DateTime? firstDay;
   final double? paidDays; // null = as for everybody
   final double collegePaidDays;
   final String? leftReason;
   final List<Offering> classes;
-  final List<String> tabs; // overview, timetable, leave: what I may open
+  final List<String> tabs; // overview, timetable, times, leave: what I may open
   final bool mayChange;
   final String? whyNotLeave;
   final bool mayGivePassword;
@@ -135,11 +141,14 @@ class EmployeeChoices {
     : departments = _list(j['departments'], Department.fromJson),
       programs = _list(j['programs'], Brief.fromJson),
       usualWeekdays = (j['usual_weekdays'] as List).cast<int>(),
+      usualStart = hm(j['usual_start']),
+      usualEnd = hm(j['usual_end']),
       details = detailGroups(j['details']),
       collegePaidDays = _num(j['college_paid_days']);
   final List<Department> departments;
   final List<Brief> programs;
   final List<int> usualWeekdays;
+  final String usualStart, usualEnd; // the work hours of the college
   final List<DetailGroup> details; // empty boxes
   final double collegePaidDays;
 }
@@ -154,6 +163,7 @@ class MyWork {
       program = j['program'] as String?,
       partTime = j['part_time'] as bool?,
       weekdays = (j['weekdays'] as List).cast<int>(),
+      hours = timeText(j['work_start'], j['work_end']),
       firstDay = _date(j['first_day']),
       lastDay = _date(j['last_day']);
   final List<DetailGroup> details;
@@ -163,6 +173,7 @@ class MyWork {
   final String? program;
   final bool? partTime;
   final List<int> weekdays;
+  final String hours; // "10:00 to 17:00"
   final DateTime? firstDay;
   final DateTime? lastDay;
 

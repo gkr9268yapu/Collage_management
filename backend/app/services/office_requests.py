@@ -255,7 +255,7 @@ def _start(db: Session, actor: User, r: StudentRequest) -> None:
     r.done_at = utcnow().replace(microsecond=0)
 
 
-# ---------- every 15 minutes (scripts/send_reminders.py) ----------
+# ---------- every 5 minutes (scripts/send_reminders.py) ----------
 def daily(db: Session) -> int:
     """Study breaks that begin today, and breaks that end soon. Returns how many breaks began."""
     today, n = attendance.today(), 0

@@ -580,7 +580,7 @@ App flow: teachers and admin pick a subject → its sections → the chat; stude
   at most 80 characters. Sending runs after the reply (FastAPI BackgroundTasks), so a slow Firebase never
   slows the app.
 - **Reminders** (`app/services/reminders.py`, `scripts/send_reminders.py`, Docker service `reminders`,
-  every 15 minutes): work not handed in, 24 h before the due date and again 24 h before the end date
+  every 5 minutes): work not handed in, 24 h before the due date and again 24 h before the end date
   (late window). `reminders_sent` makes sure each student gets each one only once.
 - **"Not submitted" banner**: `GET /me/due-soon` (students) feeds a banner on the home screen, checked
   each time the app comes to the front. It works even without Firebase.
@@ -632,7 +632,7 @@ Design: the user's mockups (student home with DQs and Assignments pages). Previe
 ## 8o. Decisions made while building (Stage 10b: the bell and notification settings)
 - **Every notification is saved** (table `notifications`, migration 0014) for the bell list, also when the
   person has no phone registered, turned that pop-up off, or Firebase is not set up. Kept **30 days**
-  (deleted when someone opens the bell, and by `scripts/send_reminders` every 15 minutes).
+  (deleted when someone opens the bell, and by `scripts/send_reminders` every 5 minutes).
 - **Who gets what in the bell:** the same people as the push table in `services/notify.py`, plus
   - teachers: "<student> submitted <title>" when a student hands in the **first** time (changing the answer
     doesn't ring again), **bell only, never a pop-up**, so a class of 60 doesn't flood the phone;
@@ -1004,7 +1004,7 @@ React + TypeScript, built with Vite).
   - The page shows all of this for every class before anybody agrees. The old class keeps its records (enrollment `moved`), the new class
     gets copies.
 - **Study break:** first day, day to come back, reason. On the first day the status becomes `on_break`: running classes end as "Study break"
-  without a grade, and the login can only read and ask to come back. A later first day is started by `scripts/send_reminders.py` (every 15
+  without a grade, and the login can only read and ask to come back. A later first day is started by `scripts/send_reminders.py` (every 5
   minutes), so that job must run. The longest time is the setting `study_break_max_days` (0 = no limit).
 - **Coming back:** the student asks and the admin answers with a section, or the admin uses "Bring back". The admins are reminded 7 days before
   the day. Nobody comes back automatically.
@@ -1241,6 +1241,55 @@ users (name, login)  ->  employees (the details, last day)  ->  employee_leaves 
   corrects the days. Details of an employee can be reverted in Change history.
 - **Tests:** `test_employees.py`, `test_leave.py`, `test_permission_table.py`, `portal/src/test/employees.test.tsx`,
   `mobile/test/employees_test.dart`.
+
+## 8zx. Arrival times by QR code (Stage 17)
+
+A screen at the door shows a QR code that changes every 2 seconds. Employees scan it with the app when they arrive and leave.
+
+```
+QR screen (tablet, browser)  --every 2 s-->  GET /door/code  ->  "MITC:screen:time:signature"
+                                                                        |
+app, page Scan  --POST /me/scan-->  4 checks  ->  staff_scans (every scan)  ->  staff_days (one row a day: arrival, leaving, hours)
+```
+
+- **The four checks** (`services/door.py`): the code is fresh (about 6 seconds), the phone is on the same network as the screen, the
+  person is logged in, and this phone has not scanned for somebody else today. The app shows why a scan was refused.
+- **The code is not saved anywhere.** It is made from the secret of the server and the time (HMAC), so nobody can make one, and the
+  server can check it without a table.
+- **The link of a screen works once.** The tablet that opens it gets its own key. A copied link shows nothing at another place. The
+  database has only hashes of the link and the key.
+- **The network** is compared with the one of the screen, so nobody has to know the address of the college. More networks can be added
+  on the page QR screen. The address is not saved with the scan. There is no GPS.
+- **First scan = arrival, last scan = leaving.** Two scans within 2 minutes are one. A night guard scans on two dates, and it is one
+  work day.
+- **Late** (`services/staff_times.py`): from the start of the work, with some minutes allowed. The hours are written in `staff_days` when
+  the day begins, so another setting later does not make an old day late. Never late: free days, holidays, leave, part-time people.
+- **Corrections** (`services/time_corrections.py`): `staff_scans` is never changed. A correction is written in `staff_days` with the name
+  and the reason, and "Take back" builds the day again from the scans.
+- **Who corrects:** HR for everybody except HR. For people in HR (and while nobody works in HR) the founder, or management with the
+  tick "Leave". Management with only the tick "Employees" can look.
+- **A class without attendance:** the teacher can add it for `past_edit_days`. Then HR confirms that it was taught
+  (`classes_taught`), and the admin adds the attendance of the students.
+- **Two people at the same time:** before writing, `lock()` ends the old transaction and locks the row of the person. Without the new
+  transaction MySQL would still show the old state (REPEATABLE READ), and a scan could be missed.
+- **Reminders** (`scripts/send_reminders.py`, now every 5 minutes): the person who teaches, 10 minutes after the first class began;
+  other employees 10 minutes after the start of their work; HR, when attendance was taken without a scan.
+- **The camera** is only in the installed app (`mobile_scanner`, the reader is inside the APK). In the browser version the library
+  would load a program from another website, so the page Scan says there that the app is needed.
+- **The website** draws the code with `qrcode-generator` (no other program is loaded).
+- **Way back:** every correction, answer and confirmation can be taken back; a screen can be switched on again.
+- **Tables** (migration 0032): `qr_screens`, `staff_scans`, `staff_phones`, `time_requests`, `staff_days`, `classes_taught`, and the work
+  hours in `employees`. No money is here; Stage 18 calculates with `staff_days`.
+
+| Who | Endpoints |
+|---|---|
+| The tablet (own key) | `POST /door/open`, `GET /door/code` |
+| Every employee, not the founder | `POST /me/scan`, `GET /me/times`, `POST /me/times/requests`, `POST /me/times/requests/{id}/take-back` |
+| HR, founder, management with a tick | `GET /times/today`, `GET /times/missing`, `GET /employees/{id}/times` |
+| Who may correct this person | `PUT /employees/{id}/times/{day}`, `POST .../undo`, `DELETE /employees/{id}/phone`, `POST /time-requests/{id}/answer`, `.../reopen`, `POST /classes-taught`, `.../undo` |
+| HR (the founder looks) | `/qr-screens`, `/qr-screens/{id}`, `/qr-screens/{id}/link`, `/qr-screens/networks` |
+
+- **Tests:** `test_staff_times.py`, `test_permission_table.py`, `portal/src/test/times.test.tsx`, `mobile/test/times_test.dart`.
 
 ## 9. Checking the schema
 

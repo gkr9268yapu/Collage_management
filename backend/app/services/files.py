@@ -1,6 +1,6 @@
 """Deleted files (Stage 11c). A removed document, photo or file of an answer is not deleted at once: a revert can
 still bring it back. It is only marked as unused. After `keep_deleted_days` days (a setting, 365) it goes for good.
-scripts/send_reminders.py does that every 15 minutes.
+scripts/send_reminders.py does that every 5 minutes.
 """
 import logging
 from collections.abc import Iterable

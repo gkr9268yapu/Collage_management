@@ -1,4 +1,6 @@
 """Global settings stored in the `settings` table (LP weight, 68 marks, ...)."""
+from datetime import time
+
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -27,7 +29,11 @@ RULES: dict[str, tuple[type, float, float]] = {
     "leave_year_month": (int, 1, 12),
     "leave_year_day": (int, 1, 31),
     "half_day_hour": (int, 6, 20),
+    "late_minutes": (int, 0, 120),
+    "scan_reminder_minutes": (int, 0, 120),
 }
+TIMES = ("work_start", "work_end")  # a time like 10:00
+SHOWN = (*RULES, *TIMES)
 
 
 def all_settings(db: Session) -> dict[str, Setting]:
@@ -50,7 +56,27 @@ def get_float(db: Session, key: str, default: float) -> float:
         return default
 
 
+def get_time(db: Session, key: str, default: time) -> time:
+    row = db.get(Setting, key)
+    try:
+        return time.fromisoformat(row.setting_value) if row else default
+    except ValueError:
+        return default
+
+
+def _time(key: str, value) -> str:
+    try:
+        t = time.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        t = None
+    if t is None or t.tzinfo or t.second or t.microsecond:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{key} must be a time like 10:00")
+    return f"{t:%H:%M}"
+
+
 def _parse(key: str, value) -> str:
+    if key in TIMES:
+        return _time(key, value)
     if key not in RULES:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown setting: {key}")
     kind, lo, hi = RULES[key]
@@ -82,6 +108,8 @@ def update_settings(db: Session, changes: dict) -> dict[str, Setting]:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "dq_per_week_min cannot be more than dq_per_week_max"
         )
+    if merged.get("work_start", "10:00") == merged.get("work_end", "17:00"):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The work can’t begin and end at the same time")
     for key, value in parsed.items():
         if key in current:
             current[key].setting_value = value

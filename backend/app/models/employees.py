@@ -2,11 +2,11 @@
 employee_leave.py. The name, phone, email and position stay where they were (users, teacher_profiles)."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, Date, FetchedValue, ForeignKey, Numeric, String
+from sqlalchemy import BigInteger, Date, FetchedValue, ForeignKey, Numeric, String, Time
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
@@ -41,6 +41,8 @@ class Employee(TimestampMixin, Base):
     pan: Mapped[str | None] = mapped_column(String(20))
     part_time: Mapped[bool | None]  # None = not written yet, counts as full time
     weekdays: Mapped[str | None] = mapped_column(String(20))  # "1,2,3"; None = the class days of the college
+    work_start: Mapped[time | None] = mapped_column(Time)  # both or none; None = the hours of the college (Stage 17)
+    work_end: Mapped[time | None] = mapped_column(Time)  # before work_start: works through the night
     first_day: Mapped[date | None] = mapped_column(Date)
     paid_days: Mapped[Decimal | None] = mapped_column(Numeric(4, 1))  # None = the number of the college
     last_day: Mapped[date | None] = mapped_column(Date)  # left the college: the login closes after this day

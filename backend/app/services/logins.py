@@ -501,7 +501,7 @@ def remove_device(db: Session, user: User, device_id: int, current: int | None) 
 
 
 def forget_old(db: Session) -> None:
-    """Every 15 minutes (scripts/send_reminders.py): devices without a login that are not known any more, and codes
+    """Every 5 minutes (scripts/send_reminders.py): devices without a login that are not known any more, and codes
     from yesterday."""
     # one hour, so a login that is being made at this moment is never touched
     db.execute(delete(LoginDevice).where(

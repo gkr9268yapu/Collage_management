@@ -38,6 +38,16 @@ FakeServer server() => FakeServer()
   ..on('GET', '/me/notifications/unread', (_) => (200, {'unread': 0}))
   ..on('GET', '/users/2/photo', (_) => (200, onePixel));
 
+/// The menu of a teacher is longer than the phone, so it is scrolled first.
+Future<void> editProfile(WidgetTester tester) async {
+  await tap(tester, 'menu_button');
+  final menu = find.descendant(of: find.byKey(const Key('home_menu')), matching: find.byType(Scrollable)).first;
+  await tester.scrollUntilVisible(find.byKey(const Key('menu_edit_profile')), 100, scrollable: menu);
+  await tester.ensureVisible(find.byKey(const Key('menu_edit_profile')));
+  await tester.pumpAndSettle();
+  await tap(tester, 'menu_edit_profile');
+}
+
 Future<TestApp> openEdit(WidgetTester tester, FakeServer s, {FakeAttachments? files}) async {
   final app = await pumpApp(
     tester,
@@ -45,8 +55,7 @@ Future<TestApp> openEdit(WidgetTester tester, FakeServer s, {FakeAttachments? fi
     server: s,
     overrides: [if (files != null) attachmentAccessProvider.overrideWithValue(files)],
   );
-  await tap(tester, 'menu_button');
-  await tap(tester, 'menu_edit_profile');
+  await editProfile(tester);
   expect(find.text('Edit profile'), findsOneWidget);
   return app;
 }
@@ -92,8 +101,7 @@ void main() {
       saved: sessionFor(Role.student),
       server: server()..on('GET', '/me', (_) => (200, userJson(Role.student))),
     );
-    await tap(tester, 'menu_button');
-    await tap(tester, 'menu_edit_profile');
+    await editProfile(tester);
     expect(find.text('asha@example.com'), findsOneWidget);
     expect(find.text('Your name, ID, email and phone are changed by the college office.'), findsOneWidget);
     expect(find.byKey(const Key('change_photo')), findsOneWidget);
@@ -120,8 +128,7 @@ void main() {
     await tap(tester, 'save_profile');
     expect(s.calls('PUT', '/me/contact'), isEmpty);
 
-    await tap(tester, 'menu_button');
-    await tap(tester, 'menu_edit_profile');
+    await editProfile(tester);
     await tester.enterText(find.byKey(const Key('edit_email')), '');
     await tap(tester, 'save_profile');
     expect(bodyOf(s.calls('PUT', '/me/contact').single), {'email': null});
@@ -161,8 +168,7 @@ void main() {
       saved: Session(accessToken: 'a', refreshToken: 'r', expiresAt: farFuture, user: AppUser.fromJson(me(photo: 5))),
       server: s..on('GET', '/me', (_) => (200, me(photo: 5))),
     );
-    await tap(tester, 'menu_button');
-    await tap(tester, 'menu_edit_profile');
+    await editProfile(tester);
     await tap(tester, 'remove_photo');
     await tap(tester, 'confirm_remove_photo');
     expect(s.calls('DELETE', '/me/photo'), hasLength(1));

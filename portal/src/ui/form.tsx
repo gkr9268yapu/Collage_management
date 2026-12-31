@@ -6,7 +6,7 @@ export type Values = Record<string, string | boolean>
 export interface FieldSpec {
   name: string
   label: string
-  type?: 'text' | 'number' | 'date' | 'email' | 'tel' | 'password' | 'select' | 'area' | 'check' | 'weekdays'
+  type?: 'text' | 'number' | 'date' | 'time' | 'email' | 'tel' | 'password' | 'select' | 'area' | 'check' | 'weekdays'
   value?: string | number | boolean | null
   options?: [string | number, string][]
   hint?: ReactNode

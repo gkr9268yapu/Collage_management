@@ -235,7 +235,7 @@ void main() {
       }
     });
 
-    testWidgets('the founder: eight rows, no classes card and no search', (tester) async {
+    testWidgets('the founder: ten rows, no classes card and no search', (tester) async {
       final server = serverFor(founder);
       await pumpApp(tester, saved: founder, server: server);
       tester.view.physicalSize = const Size(1080, 3600); // tall enough for all rows
@@ -245,6 +245,8 @@ void main() {
         'control',
         'approvals',
         'employees',
+        'today',
+        'missing',
         'leave',
         'reports',
         'access',
@@ -262,13 +264,14 @@ void main() {
     testWidgets('a teacher who is also an admin keeps the teacher pages', (tester) async {
       final s = saved(Role.teacher, levels: ['admin']);
       await pumpApp(tester, saved: s, server: serverFor(s));
-      expect(tileKeys(tester).take(6).last, 'timetable');
+      expect(tileKeys(tester).sublist(5, 7), ['scan', 'timetable']);
       expect(tilesOf(s.user).map((t) => t.key), [
         'attendances',
         'assignments',
         'grade',
         'course',
         'announcement',
+        'scan',
         'timetable',
         'control',
         'new_students',
@@ -301,7 +304,11 @@ void main() {
       final now = saved(Role.staff, levels: ['management']);
       final before = saved(Role.staff, levels: ['management'], rights: ['decide_access']);
       await pumpApp(tester, saved: before, server: serverFor(now));
-      expect(tileKeys(tester), ['my_leave']); // everybody who works here has the own pages (Stage 16)
+      expect(tileKeys(tester), [
+        'scan',
+        'my_times',
+        'my_leave',
+      ]); // everybody who works here has the own pages (Stage 16)
     });
   });
 

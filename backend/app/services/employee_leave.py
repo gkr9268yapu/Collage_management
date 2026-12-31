@@ -494,7 +494,7 @@ def _if_soon(background: BackgroundTasks, db: Session, l: EmployeeLeave, new: bo
 
 
 def daily(db: Session) -> int:
-    """Every 15 minutes (scripts/send_reminders.py): leaves without an answer one day before (4.11, 6.11)."""
+    """Every 5 minutes (scripts/send_reminders.py): leaves without an answer one day before (4.11, 6.11)."""
     n, tasks = 0, BackgroundTasks()
     for l in list(db.scalars(select(EmployeeLeave).where(
             EmployeeLeave.status.in_((WAITING, SENT)), EmployeeLeave.last_day >= attendance.today(),

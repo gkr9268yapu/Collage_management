@@ -8,7 +8,7 @@
 """
 import re
 from collections.abc import Iterable
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 
 from fastapi import BackgroundTasks, HTTPException, status
 from sqlalchemy import Select, and_, func, or_, select
@@ -39,13 +39,13 @@ from app.schemas.students import DetailField, DetailGroup
 from app.services import attendance, notify, people, student_details
 from app.services.calendar import parse_weekdays, weekdays_text
 from app.services.session_import import read_date, which_order
-from app.services.settings import get_float
+from app.services.settings import get_float, get_time
 from app.services.table_import import norm, read_table
 
 FIRST_NUMBER = 1001
 PREFIX = {TEACHER: "T", OTHER: "E"}
 _WORK = ("department_id", "part_time", "first_day", "paid_days")
-_NOT_ALONE = {"part_time": "full or part time", "weekdays": "working days", "first_day": "first day", "paid_days": "paid leave days"}
+_NOT_ALONE = {"part_time": "full or part time", "weekdays": "working days", "work_start": "work hours", "work_end": "work hours", "first_day": "first day", "paid_days": "paid leave days"}
 
 
 def _error(code: int, message) -> HTTPException:
@@ -75,6 +75,10 @@ def college_weekdays(db: Session) -> list[int]:
 def weekdays_of(db: Session, u: User) -> list[int]:
     e = u.employee
     return parse_weekdays(e.weekdays) if e is not None and e.weekdays else college_weekdays(db)
+
+
+def college_hours(db: Session) -> tuple[time, time]:
+    return get_time(db, "work_start", time(10)), get_time(db, "work_end", time(17))
 
 
 def is_part_time(u: User) -> bool:
@@ -147,14 +151,16 @@ def may_give_password(actor: User, u: User) -> bool:
 
 def full(db: Session, viewer: User, u: User) -> EmployeeFull:
     e, works, all_people = u.employee, lv.is_hr(viewer), not lv.only_teachers(viewer)
+    usual = college_hours(db)
     return EmployeeFull(
         **out(viewer, u).model_dump(), details=groups(u, () if lv.may_see_private(viewer) else PRIVATE),
         department_id=e.department_id if e else None, program_id=u.teacher_profile.program_id if u.teacher_profile else None,
         weekdays=parse_weekdays(e.weekdays) if e and e.weekdays else None, usual_weekdays=college_weekdays(db),
+        work_start=e.work_start if e else None, work_end=e.work_end if e else None, usual_start=usual[0], usual_end=usual[1],
         first_day=e.first_day if e else None, paid_days=e.paid_days if e and all_people else None,
         college_paid_days=get_float(db, "paid_leave_days", 12), left_reason=e.left_reason if e and all_people else None,
         classes=[offering_out(o) for o in _classes(db, u)],
-        tabs=["overview", *(["timetable"] if u.role == "teacher" else []), *(["leave"] if all_people and not lv.is_founder(u) else [])],
+        tabs=["overview", *(["timetable"] if u.role == "teacher" else []), *(["times", "leave"] if all_people and not lv.is_founder(u) else [])],
         may_change=works, why_not_leave=why_not_leave(viewer, u) if works else None, may_give_password=may_give_password(viewer, u))
 
 
@@ -249,9 +255,10 @@ def save_departments(db: Session, wanted: list[DepartmentIn]) -> None:
 
 
 def choices(db: Session) -> EmployeeChoices:
+    starts, ends = college_hours(db)
     return EmployeeChoices(
         departments=departments(db), programs=[ProgramBrief.model_validate(p) for p in db.scalars(select(Program).order_by(Program.code))],
-        usual_weekdays=college_weekdays(db), details=groups(None), college_paid_days=get_float(db, "paid_leave_days", 12))
+        usual_weekdays=college_weekdays(db), usual_start=starts, usual_end=ends, details=groups(None), college_paid_days=get_float(db, "paid_leave_days", 12))
 
 
 # ---------- saving ----------
@@ -310,7 +317,14 @@ def _put_work(db: Session, u: User, changes: dict) -> None:
             u.job_title = changes["position"] or None
     if "weekdays" in changes:
         changes = {**changes, "weekdays": weekdays_text(changes["weekdays"]) if changes["weekdays"] else None}
-    _put(u, {k: changes[k] for k in (*_WORK, "weekdays") if k in changes})
+    if "work_start" in changes or "work_end" in changes:
+        starts, ends = changes.get("work_start"), changes.get("work_end")
+        if (starts is None) != (ends is None):
+            raise _bad("Write when the work begins and when it ends")
+        if starts is not None and starts == ends:
+            raise _bad("The work can’t begin and end at the same time")
+        changes = {**changes, "work_start": starts, "work_end": ends}
+    _put(u, {k: changes[k] for k in (*_WORK, "weekdays", "work_start", "work_end") if k in changes})
 
 
 def _save(db: Session) -> None:
@@ -344,7 +358,7 @@ def _new(db: Session, kind: str, login_id: str, name: str, temp: str, expires) -
 def create(db: Session, body: EmployeeIn) -> tuple[User, str]:
     details, temp = _checked(body.details), generate_temporary_password()
     _email_free(db, details.get("email"))
-    work = body.model_dump(include={"position", "program_id", "weekdays", *_WORK})
+    work = body.model_dump(include={"position", "program_id", "weekdays", "work_start", "work_end", *_WORK})
     for _ in range(5):  # two people may add somebody at the same moment
         prefix = PREFIX[body.kind]
         u = _new(db, body.kind, f"{prefix}-{next_number(db, prefix)}", body.full_name, temp, people.temp_password_expiry(db))
@@ -366,6 +380,7 @@ def update(db: Session, actor: User, u: User, changes: dict) -> User:
     e = u.employee
     if actor.id == u.id:  # nobody decides about their own work and leave
         now = {"part_time": e and e.part_time, "weekdays": parse_weekdays(e.weekdays) if e and e.weekdays else None,
+               "work_start": e and e.work_start, "work_end": e and e.work_end,
                "first_day": e and e.first_day, "paid_days": float(e.paid_days) if e and e.paid_days is not None else None}
         if own := [label for k, label in _NOT_ALONE.items() if k in changes and changes[k] != now[k]]:
             raise _error(status.HTTP_403_FORBIDDEN, f"You can’t change your own {own[0]}. Another person with the level HR does this")
@@ -453,7 +468,7 @@ def bring_back(background: BackgroundTasks, db: Session, actor: User, u: User) -
 
 
 def close_logins(db: Session) -> int:
-    """Every 15 minutes (scripts/send_reminders.py). The login is closed after the last day anyway (User.may_log_in);
+    """Every 5 minutes (scripts/send_reminders.py). The login is closed after the last day anyway (User.may_log_in);
     this also ends the notifications, and takes the person off the lists to choose from."""
     gone = list(db.scalars(select(User).join(Employee, Employee.user_id == User.id).where(
         Employee.last_day < attendance.today(), User.is_active.is_(True))))
@@ -466,9 +481,10 @@ def close_logins(db: Session) -> int:
 # ---------- the own page ----------
 def mine(db: Session, u: User) -> MyEmployeeOut:
     e, t = u.employee, u.teacher_profile
+    starts, ends = (e.work_start, e.work_end) if e and e.work_start else college_hours(db)
     return MyEmployeeOut(
         details=groups(u), may_change=list(OWN), position=position_of(u), department=e.department.name if e and e.department else None,
-        program=t.program.code if t and t.program else None, part_time=e.part_time if e else None, weekdays=weekdays_of(db, u),
+        program=t.program.code if t and t.program else None, part_time=e.part_time if e else None, weekdays=weekdays_of(db, u), work_start=starts, work_end=ends,
         first_day=e.first_day if e else None, last_day=e.last_day if e else None)
 
 

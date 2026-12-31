@@ -144,6 +144,17 @@ def may_decide_leave(user: User) -> bool:
     return "decide_leave" in rights_of(user)
 
 
+def may_see_times(user: User) -> bool:
+    """The pages Today and Missing records: HR, the founder and management with the tick "See employees". Management
+    with only the tick "Leave" sees there the people whose times they correct (services/staff_times.py). Not the admin."""
+    return is_hr(user) or bool({"see_employees", "decide_leave"} & rights_of(user))
+
+
+def only_theirs(user: User) -> bool:
+    """Management that corrects times, but may not see all employees."""
+    return not (is_hr(user) or "see_employees" in rights_of(user))
+
+
 def acting_level(user: User) -> str:
     """As what this person works, for the change history. The highest level counts (1.11, 1.12)."""
     order = (FOUNDER, MANAGEMENT, ADMIN, *(x for x in LEVELS if x not in (FOUNDER, MANAGEMENT, ADMIN, HEAD)))

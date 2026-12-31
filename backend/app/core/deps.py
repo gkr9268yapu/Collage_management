@@ -34,6 +34,7 @@ from app.core.levels import (
     may_see_new_students,
     may_see_records,
     may_see_reports,
+    may_see_times,
     may_see_timetable,
 )
 from app.core.security import decode_access_token
@@ -233,6 +234,20 @@ def require_employees(user: User = Depends(get_current_user)) -> User:
 
 def require_leave(user: User = Depends(get_current_user)) -> User:
     """To look at the page Leave: HR and the founder."""
+    if not (is_hr(user) or is_founder(user)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def require_times(user: User = Depends(get_current_user)) -> User:
+    """The arrival times of employees. Who may correct whose times is in services/staff_times.py."""
+    if not may_see_times(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def require_screens(user: User = Depends(get_current_user)) -> User:
+    """To look at the page QR screen: HR and the founder. Only HR changes something there (work_hr)."""
     if not (is_hr(user) or is_founder(user)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
     return user

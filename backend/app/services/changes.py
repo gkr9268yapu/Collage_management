@@ -78,7 +78,7 @@ def _visible(actor: User):
         return ChangeLog.id.is_not(None)
     office = ChangeLog.level.in_(levels)
     if lv.MANAGEMENT in levels and not lv.may_manage_access(actor):  # who only answers requests sees only the answers
-        answers = [k for k, may in (("requests", lv.may_decide_section), ("leave", lv.may_decide_leave)) if may(actor)]
+        answers = [k for k, may in (("requests", lv.may_decide_section), ("leave", lv.may_decide_leave), ("times", lv.may_decide_leave)) if may(actor)]
         office = or_(ChangeLog.level.in_(levels - {lv.MANAGEMENT}), (ChangeLog.level == lv.MANAGEMENT) & ChangeLog.kind.in_(answers))
     if lv.is_admin(actor):
         return or_(in_class.is_not(None), office)
@@ -92,6 +92,8 @@ def _why_not(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> st
         doer = db.get(User, change.actor_id)
         if doer is not None and doer.is_active and lv.is_founder(doer):  # a founder who left can't do it any more
             return f"Only {change.actor_name} can revert this, because each founder reverts only their own changes"
+    if not change.revertable and change.kind == "times":
+        return "There is nothing to revert: the next scan remembers the phone again"
     if not change.revertable:
         return "The old password is not kept anywhere. Give a new first password again"
     if change.class_offering_id is not None:
@@ -400,6 +402,8 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
         raise Blocked(_CONTROL_PAGE)
     if any(r.table == "employee_leaves" for r in rows):
         raise Blocked(_LEAVE_PAGE)
+    if any(r.table in ("staff_days", "classes_taught", "qr_screens") for r in rows):
+        raise Blocked(_SCREEN_PAGE if any(r.table == "qr_screens" for r in rows) else _TIMES_PAGE)
     if any(r.table == "employees" and r.op == "changed" and "last_day" in r.new for r in rows):
         raise Blocked(_EMPLOYEE_PAGE)
     work = _class_work(db, actor, change)
@@ -484,6 +488,8 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
 _SECTION_PAGE = "This has its own way back: on the page New students, where the student can be put back in the list or placed again"
 _CONTROL_PAGE = "This has its own way back: on the page Class control, under Record of changes. The students and teachers are told there"
 _LEAVE_PAGE = "This has its own way back: on the pages Leave and Approvals. The employee is told there"
+_TIMES_PAGE = "This has its own way back: on the page of the employee, under Times, and on the page Missing records. The employee is told there"
+_SCREEN_PAGE = "This has its own way back: on the page QR screen, where a screen can be switched on, off and renamed"
 _EMPLOYEE_PAGE = "This has its own way back: on the page Employees, where the person can be brought back or marked as left"
 _LOGIN_PAGE = "This has its own way back: on the pages of Enrollment, where the login can be closed or opened and the tick taken away"
 

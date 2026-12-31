@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../core/api_client.dart';
 import 'admin_models.dart';
 import 'employee_models.dart';
+import 'time_models.dart';
 
 /// Employees and their leave (Stage 16). The server checks on every call who may see and do what.
 class EmployeeRepository {
@@ -162,4 +163,37 @@ class EmployeeRepository {
 
   /// Teachers on leave whose classes nobody takes yet.
   Future<List<AwayTeacher>> toFill() => _call('GET', '/class-control/leaves', _all(AwayTeacher.new));
+
+  // ---------- arrival times (Stage 17) ----------
+  /// What the QR code at the door says. The first scan of a day is the arrival, the last one the leaving time.
+  Future<ScanResult> scan(String code) => _call('POST', '/me/scan', _one(ScanResult.new), body: {'code': code});
+
+  static Map<String, dynamic> _month(DateTime? month) => {if (month != null) 'month': ymd(month)};
+  Future<MonthTimes> myTimes(DateTime? month) => _call('GET', '/me/times', _one(MonthTimes.new), query: _month(month));
+  Future<void> askTime(Map<String, Object?> body) => _call('POST', '/me/times/requests', (_) {}, body: body);
+  Future<void> takeTimeBack(int id) => _call('POST', '/me/times/requests/$id/take-back', (_) {});
+
+  Future<TodayPage> today() => _call('GET', '/times/today', _one(todayPage));
+  Future<MissingPage> missing(DateTime? month) =>
+      _call('GET', '/times/missing', _one(MissingPage.new), query: _month(month));
+  Future<MonthTimes> timesOf(int id, DateTime? month) =>
+      _call('GET', '/employees/$id/times', _one(MonthTimes.new), query: _month(month));
+
+  /// The times of a day, or 'absent': true.
+  Future<void> correctTime(int id, DateTime day, Map<String, Object?> body) =>
+      _call('PUT', '/employees/$id/times/${ymd(day)}', (_) {}, body: body);
+  Future<void> undoTime(int id, DateTime day) => _call('POST', '/employees/$id/times/${ymd(day)}/undo', (_) {});
+
+  /// The next scan is remembered as the usual phone.
+  Future<void> forgetPhone(int id) => _call('DELETE', '/employees/$id/phone', (_) {});
+  Future<void> answerTime(int id, {required bool accept, String? answer}) =>
+      _call('POST', '/time-requests/$id/answer', (_) {}, body: {'accept': accept, 'answer': answer});
+
+  /// Refused by mistake: it waits for an answer again.
+  Future<void> reopenTime(int id) => _call('POST', '/time-requests/$id/reopen', (_) {});
+
+  static Map<String, Object?> _class(MissingClass c) => {'offering_id': c.offeringId, 'for_day': ymd(c.forDay)};
+  Future<void> confirmTaught(EmptyClass c, int teacherId, String reason) =>
+      _call('POST', '/classes-taught', (_) {}, body: {..._class(c), 'teacher_id': teacherId, 'reason': reason});
+  Future<void> undoTaught(EmptyClass c) => _call('POST', '/classes-taught/undo', (_) {}, body: _class(c));
 }

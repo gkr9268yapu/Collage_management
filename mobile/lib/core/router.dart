@@ -25,6 +25,9 @@ import '../features/course/resources_screens.dart';
 import '../features/employees/employees_screens.dart';
 import '../features/employees/leave_common.dart' show MyLeaveScreen;
 import '../features/employees/leave_screens.dart';
+import '../features/employees/scan_screen.dart';
+import '../features/employees/times_common.dart' show MyTimesScreen;
+import '../features/employees/times_screens.dart' show MissingScreen, TodayScreen;
 import '../features/grades/admin_grade_screens.dart';
 import '../features/grades/class_parts_screen.dart';
 import '../features/grades/grades_screens.dart';
@@ -84,6 +87,7 @@ Object redirectInputs(AuthState? auth) => switch (auth) {
     user.isHr,
     user.seesEmployees,
     user.asksLeave,
+    user.seesTimes,
   ),
   LoggedOut() => 'out',
   NeedsCode() => 'code',
@@ -121,6 +125,8 @@ String? redirectFor(AuthState auth, String location) {
       if (location.startsWith('/office/employees/') && !user.opensEmployees) return '/';
       if (RegExp(r'^/office/employees/(new$|\d+/edit)').hasMatch(location) && !user.isHr) return '/';
       if (location == '/my-leave' && !user.asksLeave) return '/';
+      if ((location == '/my-times' || location == '/scan') && !user.scans) return '/';
+      if ((location == '/office/today' || location == '/office/missing') && !user.seesTimes) return '/';
       if (location == '/profile/work' && user.role == Role.student) return '/';
       // the tile Approvals of somebody who answers only the leave of employees
       if (location.startsWith('/office/approvals') && !user.answersRequests) {
@@ -151,7 +157,16 @@ String? redirectFor(AuthState auth, String location) {
 }
 
 /// All that a person of the office can open: no classes, students or marks.
-const _officePages = ['/office/', '/timetable', '/feature/', '/profile', '/notifications', '/my-leave'];
+const _officePages = [
+  '/office/',
+  '/timetable',
+  '/feature/',
+  '/profile',
+  '/notifications',
+  '/my-leave',
+  '/my-times',
+  '/scan',
+];
 
 /// Tiles that have real screens for every role.
 const tileRoutes = {
@@ -166,6 +181,10 @@ const tileRoutes = {
   'employees': '/office/employees',
   'leave': '/office/leave',
   'my_leave': '/my-leave',
+  'scan': '/scan',
+  'my_times': '/my-times',
+  'today': '/office/today',
+  'missing': '/office/missing',
   'attendances': '/attendance',
   'assignments': '/assignments',
   'grade': '/grades',
@@ -224,6 +243,10 @@ const _soft = {
   '/office/class-control',
   '/timetable',
   '/my-leave',
+  '/my-times',
+  '/scan',
+  '/office/today',
+  '/office/missing',
   '/office/employees',
   '/office/employees/:id',
   '/office/leave',
@@ -291,6 +314,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/profile/edit', builder: (_, _) => const EditProfileScreen()),
       GoRoute(path: '/profile/work', builder: (_, _) => const MyWorkScreen()),
       GoRoute(path: '/my-leave', builder: (_, _) => const MyLeaveScreen()),
+      GoRoute(path: '/scan', builder: (_, _) => const ScanScreen()),
+      GoRoute(
+        path: '/my-times',
+        builder: (_, s) => MyTimesScreen(month: DateTime.tryParse(s.uri.queryParameters['month'] ?? '')),
+      ),
+      GoRoute(path: '/office/today', builder: (_, _) => const TodayScreen()),
+      GoRoute(path: '/office/missing', builder: (_, _) => const MissingScreen()),
       GoRoute(
         path: '/feature/:key',
         // tiles that are built open their real screens
@@ -488,7 +518,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/office/employees/new', builder: (_, _) => const EmployeeFormScreen()),
       GoRoute(
         path: '/office/employees/:id',
-        builder: (_, s) => EmployeeScreen(id: _id(s)),
+        builder: (_, s) => EmployeeScreen(id: _id(s), tab: s.uri.queryParameters['tab']),
       ),
       GoRoute(
         path: '/office/employees/:id/edit',

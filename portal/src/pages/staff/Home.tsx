@@ -80,10 +80,13 @@ export function OfficeHomePage() {
     { may: works('admission'), title: 'Applications', text: 'Collect and check the documents, then accept or refuse.', icon: 'doc' as const, to: '/applications' },
     { may: works('enrollment'), title: 'Logins', text: 'Make the student ID and the login for students who have a section.', icon: 'login' as const, to: '/logins' },
     { may: isHr(me), title: 'Employees', text: 'Everybody who works at the college: details, classes and leave.', icon: 'users' as const, to: '/employees' },
+    { may: isHr(me), title: 'Today', text: 'Who is here, who is late, and who is on leave.', icon: 'approve' as const, to: '/today' },
+    { may: isHr(me), title: 'Missing records', text: 'Forgotten scans and classes without attendance. Ask the person, then write what is right.', icon: 'info' as const, to: '/missing' },
     { may: isHr(me), title: 'Leave', text: 'Check what the employees ask for, send it on, and see who is on leave now.', icon: 'mail' as const, to: '/leave' },
     { may: makesCalls(me), title: 'Absent today', text: 'Students who are absent without an approved leave. Call them, and write what you hear.', icon: 'phone' as const, to: '/absent' },
     { may: seesRecords(me), title: 'Students', text: 'The record of every student: details, attendance, marks, grades and history. Only to look.', icon: 'cap' as const, to: '/records' },
     { may: seesReports(me), title: 'Reports', text: 'How many students study here, how many came and left, and where they come from. Only numbers.', icon: 'pie' as const, to: '/reports' },
+    { may: asksLeave(me), title: 'My times', text: 'When you arrived and left, and “I forgot to scan”.', icon: 'clock' as const, to: '/my-times' },
     { may: asksLeave(me), title: 'My leave', text: 'Ask for leave, read the answer, and see how many paid days are left.', icon: 'sun' as const, to: '/my-leave' },
     { may: givesAccess(me), title: 'People and access', text: 'Add the people who work at the college, and choose what each of them may see and change.', icon: 'key' as const, to: '/access' },
   ].filter((d) => d.may)

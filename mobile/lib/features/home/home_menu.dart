@@ -68,11 +68,11 @@ class HomeMenu extends ConsumerWidget {
           ),
           heading('Features'),
           // the home screen of the students keeps its design: their requests are here and in the profile;
-          // so is the leave of the teachers
+          // so are the times and the leave of the teachers
           for (final tile in [
             ...tilesOf(user),
             if (user.role == Role.student) requestsTile,
-            if (user.role == Role.teacher && user.asksLeave) myLeaveTile,
+            if (user.role == Role.teacher && user.asksLeave) ...[myTimesTile, myLeaveTile],
           ])
             ListTile(
               key: Key('menu_${tile.key}'),

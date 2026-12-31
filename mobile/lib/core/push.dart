@@ -107,9 +107,11 @@ final deviceTokenProvider = Provider<DeviceTokenHolder>((ref) => DeviceTokenHold
 (String page, int? id)? pageForBell(String path) {
   if (path == '/timetable') return ('timetable', null);
   if (path == '/my-leave') return ('my_leave', null);
+  if (path == '/my-times') return ('my_times', null);
+  if (path == '/office/missing') return ('missing', null);
   if (path == '/office/class-control') return ('class_control', null);
   final m = RegExp(
-    r'^/(assignments|grades/my|grades/class|resources/class|students|requests|office/requests|office/approvals|office/leave|office/leave-approvals|office/employees)(?:/(\d+))?$',
+    r'^/(assignments|grades/my|grades/class|resources/class|students|requests|office/requests|office/approvals|office/leave|office/leave-approvals|office/employees|attendance/class)(?:/(\d+))?$',
   ).firstMatch(path);
   if (m == null) return null;
   final id = int.tryParse(m[2] ?? '');
@@ -122,10 +124,14 @@ final deviceTokenProvider = Provider<DeviceTokenHolder>((ref) => DeviceTokenHold
     'assignments' => ('work', id),
     'students' => ('student', id),
     'office/employees' => ('employee', id),
+    'attendance/class' => ('attendance', id),
     'resources/class' => ('resources', id),
     _ => ('grades', id),
   };
 }
+
+/// "?month=2027-01-01" of the day "2027-01-20"
+String _monthOf(Object? day) => day is String && day.length == 10 ? '?month=${day.substring(0, 7)}-01' : '';
 
 /// Which screen a notification opens (see the server's app/services/notify.py), or null.
 String? routeForPush(Map<String, dynamic> data, Role role) {
@@ -146,6 +152,10 @@ String? routeForPush(Map<String, dynamic> data, Role role) {
     'leave_check' when data['leave_id'] != null => '/office/leave/${data['leave_id']}', // HR: somebody asks for leave
     'leave_approval' when data['leave_id'] != null => '/office/leave-approvals/${data['leave_id']}',
     'my_leave' => '/my-leave', // employees: the leave is answered
+    // employees: no scan yet, or HR wrote or answered a time
+    'scan_reminder' || 'my_times' => '/my-times${_monthOf(data['day'])}',
+    'time_request' || 'scan_missing' => '/office/missing', // who corrects the times
+    'class_taught' when offering != null => '/attendance/class/$offering?date=${data['day']}', // admins
     'leave_classes' => '/office/class-control', // admins: classes of a teacher on leave
     'teacher_left' when data['employee_id'] != null => '/office/employees/${data['employee_id']}', // admins
     _ => null,

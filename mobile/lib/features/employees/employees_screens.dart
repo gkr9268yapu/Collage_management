@@ -26,6 +26,8 @@ import '../students/detail_cards.dart';
 import '../timetable/timetable_common.dart' show SoftPage, substituteColor;
 import '../timetable/timetable_screen.dart' show WeekView;
 import 'leave_common.dart';
+import 'times_common.dart' show ClockTile;
+import 'times_screens.dart' show EmployeeTimesTab;
 
 const _shows = {'working': 'Working', 'missing': 'Details missing', 'left': 'Left', 'all': 'All'};
 
@@ -385,17 +387,18 @@ class _EmployeeListState extends ConsumerState<_EmployeeList> {
 // One employee
 // =====================================================================
 class EmployeeScreen extends ConsumerStatefulWidget {
-  const EmployeeScreen({super.key, required this.id});
+  const EmployeeScreen({super.key, required this.id, this.tab});
   final int id;
+  final String? tab; // which one is open first
 
   @override
   ConsumerState<EmployeeScreen> createState() => _EmployeeScreenState();
 }
 
-const _tabNames = {'overview': 'Overview', 'timetable': 'Timetable', 'leave': 'Leave'};
+const _tabNames = {'overview': 'Overview', 'timetable': 'Timetable', 'times': 'Times', 'leave': 'Leave'};
 
 class _EmployeeScreenState extends ConsumerState<EmployeeScreen> {
-  String _tab = 'overview';
+  late String _tab = widget.tab ?? 'overview';
 
   EmployeeRepository get _repo => ref.read(employeeRepositoryProvider);
   void _again() => ref.invalidate(employeeProvider(widget.id));
@@ -517,7 +520,13 @@ class _EmployeeScreenState extends ConsumerState<EmployeeScreen> {
               key: const Key('employee_tabs'),
               showSelectedIcon: false,
               expandedInsets: EdgeInsets.zero,
-              segments: [for (final t in e.tabs) ButtonSegment(value: t, label: Text(_tabNames[t] ?? t))],
+              segments: [
+                for (final t in e.tabs)
+                  ButtonSegment(
+                    value: t,
+                    label: FittedBox(fit: BoxFit.scaleDown, child: Text(_tabNames[t] ?? t)),
+                  ),
+              ],
               selected: {tab},
               onSelectionChanged: (v) => setState(() => _tab = v.single),
             ),
@@ -525,6 +534,7 @@ class _EmployeeScreenState extends ConsumerState<EmployeeScreen> {
         Expanded(
           child: switch (tab) {
             'timetable' => WeekView(by: 'employee', id: '${e.who.id}'),
+            'times' => EmployeeTimesTab(e),
             'leave' => _LeaveTab(e),
             _ => _overview(e),
           },
@@ -553,6 +563,8 @@ class _EmployeeScreenState extends ConsumerState<EmployeeScreen> {
         if (e.isTeacher) ('Program', e.program, 'work_program'),
         ('Time', workTime(e.partTime), 'work_time'),
         ('Working days', weekdaysText(e.weekdays ?? e.usualWeekdays), 'work_days'),
+        if (e.partTime != true)
+          ('Work hours', '${e.workStart ?? e.usualStart} to ${e.workEnd ?? e.usualEnd}', 'work_hours'),
         ('First day', e.firstDay == null ? null : niceDate(e.firstDay!), 'work_first'),
         if (e.tabs.contains('leave') && e.partTime != true)
           ('Paid leave', '${num2(e.paidDays ?? e.collegePaidDays)} days a year', 'work_paid'),
@@ -796,6 +808,7 @@ class _FormState extends ConsumerState<_Form> {
   late bool? _partTime = e?.partTime;
   late DateTime? _firstDay = e?.firstDay;
   late final _weekdays = {...?e?.weekdays};
+  late String? _start = e?.workStart, _end = e?.workEnd;
   bool _saving = false;
 
   @override
@@ -821,6 +834,9 @@ class _FormState extends ConsumerState<_Form> {
     'first_day': _firstDay == null ? null : ymd(_firstDay!),
     'paid_days': _partTime == true ? null : double.tryParse(_paid.text.trim()),
     'weekdays': _weekdays.isEmpty ? null : (_weekdays.toList()..sort()),
+    // the server takes only both together
+    'work_start': _partTime == true ? null : _start,
+    'work_end': _partTime == true ? null : _end,
   };
 
   Map<String, Object?> _old(EmployeeFull e) => {
@@ -832,6 +848,8 @@ class _FormState extends ConsumerState<_Form> {
     'first_day': e.firstDay == null ? null : ymd(e.firstDay!),
     'paid_days': e.paidDays,
     'weekdays': e.weekdays,
+    'work_start': e.workStart,
+    'work_end': e.workEnd,
   };
 
   Future<void> _save() async {
@@ -841,10 +859,12 @@ class _FormState extends ConsumerState<_Form> {
     final details = _boxes.currentState?.changes ?? const <String, String?>{};
     final result = await attempt<Object>(context, () async {
       if (e case final e?) {
-        final old = _old(e);
+        final old = _old(e), now = _now;
+        bool changed(String key) => '${now[key]}' != '${old[key]}';
+        final hours = changed('work_start') || changed('work_end');
         await repo.change(e.who.id, {
-          for (final MapEntry(:key, :value) in _now.entries)
-            if ('$value' != '${old[key]}') key: value,
+          for (final MapEntry(:key, :value) in now.entries)
+            if (key.startsWith('work_') ? hours : changed(key)) key: value,
           'details': details,
         });
         return true;
@@ -1011,6 +1031,31 @@ class _FormState extends ConsumerState<_Form> {
                   },
                 ),
               ),
+            if (_partTime != true) ...[
+              ClockTile(
+                key: const Key('f_work_start'),
+                'Work begins',
+                _start,
+                empty: '${c.usualStart}, as for everybody',
+                clears: true,
+                onChanged: (v) => setState(() {
+                  _start = v;
+                  _end = v == null ? null : _end ?? c.usualEnd; // both or none
+                }),
+              ),
+              ClockTile(
+                key: const Key('f_work_end'),
+                'Work ends',
+                _end,
+                empty: '${c.usualEnd}, as for everybody',
+                clears: true,
+                onChanged: (v) => setState(() {
+                  _end = v;
+                  _start = v == null ? null : _start ?? c.usualStart;
+                }),
+              ),
+              const SizedBox(height: 8),
+            ],
             const Text('Working days'),
             const SizedBox(height: 6),
             Wrap(
@@ -1181,6 +1226,7 @@ class MyWorkScreen extends ConsumerWidget {
               if (d.program != null) ('Program', d.program, 'work_program'),
               ('Time', workTime(d.partTime), 'work_time'),
               ('Working days', weekdaysText(d.weekdays), 'work_days'),
+              if (d.partTime != true) ('Work hours', d.hours, 'work_hours'),
               ('First day', d.firstDay == null ? null : niceDate(d.firstDay!), 'work_first'),
               if (d.lastDay != null) ('Last day', niceDate(d.lastDay!), 'work_last'),
             ]),
