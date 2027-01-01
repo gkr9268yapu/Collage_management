@@ -83,6 +83,9 @@ PAGES = {
     "my_times": (("scan_reminder", "my_times"), ""),
     "missing": (("time_request", "scan_missing"), ""),
     "attendance": (("class_taught",), "offering_id"),
+    "salary": (("salary_hr", "salary_question"), ""),
+    "salary_approvals": (("salary_approval",), ""),
+    "my_salary": (("my_salary",), ""),
 }
 
 

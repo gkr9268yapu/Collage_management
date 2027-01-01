@@ -65,6 +65,11 @@ export interface AccessOut {
   answered_by: string
   can_choose_answers: boolean
 }
+export interface AccountIn {
+  bank: string
+  account_name: string
+  account_number: string
+}
 export interface AccountsIn {
   confirmed: boolean
 }
@@ -114,6 +119,13 @@ export interface AdmissionReport {
   not_coming: WhyNot[]
   waiting: WaitingNow
   no_session: number
+}
+export interface AgreeIn {
+  slip_ids: number[]
+  total: number | string
+}
+export interface AnswerIn {
+  answer: string
 }
 export interface AnswersIn {
   answered_by: 'both' | 'management'
@@ -231,6 +243,9 @@ export interface AskForIn {
   reason: string
   first_day?: string | null
   back_on?: string | null
+}
+export interface AskIn {
+  question: string
 }
 export interface AskTimeIn {
   day: string
@@ -353,7 +368,7 @@ export interface ChangeOut {
   made_at: string
   actor_name: string
   level: string
-  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests' | 'leave' | 'times' | 'calls' | 'applicants' | 'timetable'
+  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests' | 'leave' | 'times' | 'salary' | 'calls' | 'applicants' | 'timetable'
   offering_id: number | null
   title: string
   reason: string | null
@@ -368,6 +383,11 @@ export interface ChatOut {
   unread: number
   last_message: LastMessage | null
   can_post: boolean
+}
+export interface ChooseTeacherIn {
+  offering_id: number
+  for_day: string
+  teacher_id: number
 }
 export interface ClassHourIn {
   id?: number | null
@@ -703,7 +723,7 @@ export interface EmployeeFull {
   college_paid_days: number
   left_reason: string | null
   classes: OfferingOut[]
-  tabs: ('overview' | 'timetable' | 'times' | 'leave')[]
+  tabs: ('overview' | 'timetable' | 'times' | 'leave' | 'salary')[]
   may_change: boolean
   why_not_leave: string | null
   may_give_password: boolean
@@ -744,6 +764,18 @@ export interface EmployeeOut {
   is_active: boolean
   waits_for_login: boolean
   missing: string[]
+}
+export interface EmployeeSalaryOut {
+  employee: UserBrief
+  pay_kind: 'month' | 'class' | 'day'
+  terms: SalaryTermOut[]
+  fixed: SalaryFixedOut[]
+  account: SalaryAccountOut | null
+  shows_account: boolean
+  months: SalaryPerson[]
+  sent_until: string | null
+  subjects: SalarySubject[]
+  why_not_change: string | null
 }
 export interface EmployeeTimesOut {
   month: string
@@ -816,6 +848,19 @@ export interface FileOut {
   name: string
   mime_type: string
   size_bytes: number
+}
+export interface FixedIn {
+  user_ids: number[]
+  kind: 'add' | 'deduct' | 'tax'
+  name: string
+  amount: number | string
+  first_month: string
+  last_month?: string | null
+}
+export interface FixedUpdate {
+  name?: string | null
+  amount?: number | string | null
+  last_month?: string | null
 }
 export interface FreeDayOut {
   date: string
@@ -1440,6 +1485,10 @@ export interface MyRequestsOut {
   today: string
   earliest: string
 }
+export interface MySalaryOut {
+  account: SalaryAccountOut | null
+  months: SalaryPerson[]
+}
 export interface MyTeacherOut {
   teacher_id: number
   full_name: string
@@ -1561,12 +1610,16 @@ export interface OfferingOut {
   attendance_max_marks: number | null
 }
 export interface OpenedIn {
-  page: 'work' | 'grades' | 'resources' | 'requests' | 'approvals' | 'student' | 'logins' | 'timetable' | 'leave' | 'leave_approvals' | 'my_leave' | 'class_control' | 'employee' | 'my_times' | 'missing' | 'attendance'
+  page: 'work' | 'grades' | 'resources' | 'requests' | 'approvals' | 'student' | 'logins' | 'timetable' | 'leave' | 'leave_approvals' | 'my_leave' | 'class_control' | 'employee' | 'my_times' | 'missing' | 'attendance' | 'salary' | 'salary_approvals' | 'my_salary'
   ids?: number[] | null
 }
 export interface OtherClass {
   id: number
   section: string
+}
+export interface PaidIn {
+  slip_ids: number[]
+  paid_on: string
 }
 export interface PaperOut {
   kind_id: number
@@ -1723,6 +1776,10 @@ export interface Province {
   count: number
   kind: string
   places: PlaceCount[]
+}
+export interface RateIn {
+  subject_id: number
+  amount: number | string
 }
 export interface ReadIn {
   last_message_id: number
@@ -1886,6 +1943,125 @@ export interface RulesOut {
   late_penalty_percent: number
   late_days: number
 }
+export interface SalaryAccountOut {
+  bank: string
+  account_name: string
+  account_number: string
+}
+export interface SalaryApprovalMonth {
+  month: string
+  people: SalaryPerson[]
+}
+export interface SalaryAsked {
+  employee: UserBrief
+  month: string
+  question: SalaryQuestionOut
+  may_answer: boolean
+}
+export interface SalaryChoice {
+  offering_id: number
+  for_day: string
+  day: string
+  text: string
+  teachers: SalaryTeacher[]
+  teacher_id: number | null
+}
+export interface SalaryDetail {
+  day: string | null
+  text: string
+}
+export interface SalaryFixedOut {
+  id: number
+  kind: 'add' | 'deduct' | 'tax'
+  name: string
+  amount: number
+  first_month: string
+  last_month: string | null
+  may_delete: boolean
+}
+export interface SalaryLineOut {
+  key: string
+  kind: 'base' | 'leave' | 'absent' | 'late' | 'add' | 'deduct' | 'tax' | 'correction' | 'carry'
+  name: string
+  amount: number
+  note: string | null
+  details: SalaryDetail[]
+}
+export interface SalaryMonthOut {
+  month: string
+  over: boolean
+  people: SalaryPerson[]
+  may_prepare: boolean
+  may_download: boolean
+}
+export interface SalaryOpenQuestion {
+  kind: 'no_amount' | 'other_kind' | 'asked' | 'time_request' | 'scan' | 'leave' | 'class' | 'choose'
+  text: string
+  days: string[]
+  must: boolean
+}
+export interface SalaryPerson {
+  employee: UserBrief
+  kind: 'teacher' | 'other'
+  position: string | null
+  department: string | null
+  slip_id: number | null
+  month: string
+  state: 'open' | 'ready' | 'asked' | 'sent' | 'agreed' | 'paid'
+  pay_kind: 'month' | 'class' | 'day' | null
+  lines: SalaryLineOut[]
+  tax: number
+  total: number
+  carry: number
+  open: SalaryOpenQuestion[]
+  special: string[]
+  choices: SalaryChoice[]
+  questions: SalaryQuestionOut[]
+  sent_by: string | null
+  sent_at: string | null
+  agreed_by: string | null
+  agreed_at: string | null
+  paid_on: string | null
+  may_send: boolean
+  may_take_back: boolean
+  may_pay: boolean
+  may_undo_paid: boolean
+  may_agree: boolean
+  why_not_agree: string | null
+  may_undo_agree: boolean
+}
+export interface SalaryQuestionOut {
+  id: number
+  of_employee: boolean
+  question: string
+  asked_by: string
+  asked_at: string
+  answer: string | null
+  answered_by: string | null
+  answered_at: string | null
+}
+export interface SalaryRateOut {
+  subject_id: number
+  subject: string
+  amount: number
+}
+export interface SalarySubject {
+  id: number
+  name: string
+  code: string
+}
+export interface SalaryTeacher {
+  id: number
+  full_name: string
+}
+export interface SalaryTermOut {
+  id: number
+  from_month: string
+  pay_kind: 'month' | 'class' | 'day'
+  amount: number
+  rates: SalaryRateOut[]
+  may_delete: boolean
+}
 export interface ScaleIn {
   rows: ScaleRow[]
 }
@@ -2021,6 +2197,12 @@ export interface SectionUpdate {
   seats?: number | null
   is_active?: boolean | null
 }
+export interface SendIn {
+  month: string
+  user_ids: number[]
+  total: number | string
+  anyway?: boolean
+}
 export interface SendOnIn {
   advice?: string | null
   section_id?: number | null
@@ -2071,6 +2253,9 @@ export interface SettingOut {
   key: string
   value: string
   description: string | null
+}
+export interface SlipsIn {
+  slip_ids: number[]
 }
 export interface SoFar {
   total: number | null
@@ -2466,6 +2651,11 @@ export interface TemporaryPasswordOut {
   temporary_password: string
   temporary_password_expires_at: string
 }
+export interface TermIn {
+  from_month: string
+  amount: number | string
+  rates?: RateIn[]
+}
 export interface TimeAnswerIn {
   accept: boolean
   answer?: string | null
@@ -2564,6 +2754,10 @@ export interface TokenOut {
   expires_in: number
   session_expires_at: string
   must_change_password: boolean
+}
+export interface UndoPaidIn {
+  slip_ids: number[]
+  reason: string
 }
 export interface UnreadOut {
   unread: number

@@ -42,6 +42,12 @@ const RULES: [string, Rule[]][] = [
     ['late_minutes', 'Minutes late that are still on time', 'A change counts from the next day that somebody scans', 0, 120, true],
     ['scan_reminder_minutes', 'Minutes until a reminder to scan', 'After the start of the first class, or of the work', 0, 120, true],
   ]],
+  ['Salary', [
+    ['salary_day_divisor', 'One day is the monthly salary divided by', 'Salaries that were sent already keep the old rule', 20, 31, true],
+    ['salary_late_days', 'Late days in a month that cost something', '0: late days cost nothing', 0, 31, true],
+    ['salary_late_cost', 'What these late days cost, in days of salary', '0.5 is half a day', 0, 31],
+    ['salary_absent_cost', 'What a day of absence without leave costs', 'In days of salary', 0, 5],
+  ]],
   ['Deleted files', [
     ['keep_deleted_days', 'Days a deleted file is kept', 'Until then it can be brought back. After that it is gone for good', 30, 3650, true],
   ]],
@@ -137,7 +143,7 @@ function Rules({ saved }: { saved: Record<string, string> }) {
   const changed = Object.keys(v).filter((k) => v[k] !== saved[k])
   useUnsaved(changed.length > 0)
   const save = useSave(() => api('/admin/settings', { method: 'PUT', json: Object.fromEntries(changed.map((k) => [k, TIMES.has(k) ? v[k] : Number(v[k])])) }), {
-    again: ['/admin/settings', '/assignment-rules', '/offerings', '/me/leave', '/leave', '/employees', '/me/times', '/times'], done: 'Settings saved',
+    again: ['/admin/settings', '/assignment-rules', '/offerings', '/me/leave', '/leave', '/employees', '/me/times', '/times', '/salaries'], done: 'Settings saved',
   })
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate() }}>

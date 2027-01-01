@@ -1291,6 +1291,54 @@ app, page Scan  --POST /me/scan-->  4 checks  ->  staff_scans (every scan)  ->  
 
 - **Tests:** `test_staff_times.py`, `test_permission_table.py`, `portal/src/test/times.test.tsx`, `mobile/test/times_test.dart`.
 
+## 8zy. Salary (Stage 18)
+
+The system calculates every salary from what it already knows, and keeps the record of who agreed and when it was paid. It never
+sends money.
+
+```
+amount, lines (HR)  +  leave, late days, absent days, classes taught
+        |
+   calculated every time the page opens   ->  open / ready
+        | HR sends (only when the month is over)
+   salary_slips: the numbers stay         ->  sent  --agree-->  agreed  --HR: paid on-->  paid  ->  the employee sees it
+                                               |
+                                               '--question-->  asked  (calculated again, HR answers and sends again)
+```
+
+- **The numbers** (`services/salary_calc.py`): full time = the amount of the month, minus leave with deduction, days of absence and late
+  days. One day is the amount divided by 30. Part time = an amount for each class that was taught, or for each day worked. Allowances
+  are never reduced. Who starts or leaves during the month gets that part of it.
+- **Nothing is saved before it is sent.** So a corrected scan or a late leave is in the list at once.
+- **After it is sent the numbers stay.** When something of that month changes later, the month is calculated again with the settings of
+  then, and the difference is a line "Correction of ..." in the next month. A salary never goes below 0: the rest goes to the next month.
+- **The total travels with every "send" and "agree".** When the numbers changed since the page was opened, the server says so and
+  nothing happens. Nobody agrees to a number they have not seen.
+- **Always two people** (`services/salary.py`): nobody agrees to the own salary or to what they sent. HR never agrees. Nobody writes the
+  own amount; for the only person in HR the founder writes it.
+- **Special cases come first** on the page Approvals: first salary, another amount, another bank account, a line for one month, a
+  correction, a big difference to the month before, sent with open questions.
+- **Days before the first scan** of the college cost nothing, because nobody could scan.
+- **Private:** a notification never shows an amount. The bank account is seen by HR, the founder and the person, not by management. The
+  change history of salaries is seen by HR and the founder; management sees only the answers. Each download of the Excel list (website
+  only) is written there.
+- **Files** (`services/salary_files.py`): the slip as a PDF with the logo, and the Excel list. Names are always written as text in the
+  cells, so a name can't be a formula.
+- **Way back:** HR takes back what waits; who agreed takes it back until it is paid; "It was not paid" needs a reason and tells the
+  founder; amounts, lines and bank accounts come back in the change history.
+- **Settings:** one day = monthly salary / 30; 3 late days cost half a day; a day of absence costs 1 day. 0 late days = they cost nothing.
+- **Tables** (migration 0033): `salary_terms`, `salary_rates`, `salary_lines`, `salary_accounts`, `salary_slips`, `salary_questions`.
+
+| Who | Endpoints |
+|---|---|
+| Every employee, not the founder | `GET /me/salary`, `/me/salary/{id}/pdf`, `POST /me/salary/{id}/questions`, `DELETE /me/salary/questions/{id}` |
+| HR, founder, management with "Salaries" under See | `GET /salaries`, `GET /employees/{id}/salary` |
+| HR (the founder for the only person in HR) | `PUT`/`DELETE /employees/{id}/salary`, `/employees/{id}/bank-account`, `/salaries/lines`, `/salaries/send`, `/take-back`, `/paid`, `/paid/undo`, `/teacher`, `/salaries/questions` |
+| HR and founder | `GET /salaries/excel`, `GET /salaries/{id}/pdf` |
+| Founder, management with "Salaries" under Decide, not HR | `GET /salary-approvals`, `POST /salary-approvals/agree`, `/undo`, `/{id}/ask` |
+
+- **Tests:** `test_salary.py`, `test_permission_table.py`, `portal/src/test/salary.test.tsx`, `mobile/test/salary_test.dart`.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

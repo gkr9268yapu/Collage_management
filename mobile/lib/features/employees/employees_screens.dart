@@ -26,6 +26,7 @@ import '../students/detail_cards.dart';
 import '../timetable/timetable_common.dart' show SoftPage, substituteColor;
 import '../timetable/timetable_screen.dart' show WeekView;
 import 'leave_common.dart';
+import 'salary_screens.dart' show EmployeeSalaryTab;
 import 'times_common.dart' show ClockTile;
 import 'times_screens.dart' show EmployeeTimesTab;
 
@@ -395,7 +396,13 @@ class EmployeeScreen extends ConsumerStatefulWidget {
   ConsumerState<EmployeeScreen> createState() => _EmployeeScreenState();
 }
 
-const _tabNames = {'overview': 'Overview', 'timetable': 'Timetable', 'times': 'Times', 'leave': 'Leave'};
+const _tabNames = {
+  'overview': 'Overview',
+  'timetable': 'Timetable',
+  'times': 'Times',
+  'leave': 'Leave',
+  'salary': 'Salary',
+};
 
 class _EmployeeScreenState extends ConsumerState<EmployeeScreen> {
   late String _tab = widget.tab ?? 'overview';
@@ -536,6 +543,7 @@ class _EmployeeScreenState extends ConsumerState<EmployeeScreen> {
             'timetable' => WeekView(by: 'employee', id: '${e.who.id}'),
             'times' => EmployeeTimesTab(e),
             'leave' => _LeaveTab(e),
+            'salary' => EmployeeSalaryTab(e.who.id),
             _ => _overview(e),
           },
         ),

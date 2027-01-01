@@ -14,7 +14,7 @@ KINDS = {"access": "Access", "people": "People", "programs": "Programs, subjects
          "sessions": "Sessions and holidays", "classes": "Classes and their teachers",
          "enrollments": "Students in classes", "grades": "Mark parts and letter grades", "settings": "Settings",
          "attendance": "Attendance", "marks": "Marks", "work": "Assignments and DQs", "resources": "Resources",
-         "requests": "Requests of students", "leave": "Leave of employees", "times": "Arrival times", "calls": "Calls of Reception", "timetable": "Timetable and class control", "applicants": "Inquiries and applications"}
+         "requests": "Requests of students", "leave": "Leave of employees", "times": "Arrival times", "salary": "Salary", "calls": "Calls of Reception", "timetable": "Timetable and class control", "applicants": "Inquiries and applications"}
 TICKS = {"see_reports": "See reports and charts", "see_students": "See student records", "see_employees": "See employees",
          "see_salaries": "See salaries", "see_ratings": "See teacher ratings", "decide_leave": "Decide leave",
          "decide_section": "Decide section changes and study breaks", "decide_salaries": "Decide salaries",
@@ -33,12 +33,15 @@ SETTINGS = {  # the same words as on the page Settings
     "half_day_hour": "The second half of a day begins at (hour)",
     "work_start": "The work of employees begins", "work_end": "The work of employees ends", "late_minutes": "Minutes late that are still on time",
     "scan_reminder_minutes": "Minutes until a teacher is reminded to scan", "college_networks": "More networks of the college",
+    "salary_day_divisor": "One day of salary is the monthly salary divided by", "salary_late_days": "Late days in a month that cost something (0 = nothing)",
+    "salary_late_cost": "What these late days cost, in days of salary", "salary_absent_cost": "What a day of absence costs, in days of salary",
 }
 WHAT = {
     "programs": "Program", "subjects": "Subject", "sections": "Section", "academic_sessions": "Session",
     "session_holidays": "Holiday", "users": "Person", "student_profiles": "Student", "teacher_profiles": "Teacher",
     "student_statuses": "Status of a student", "employees": "Employee", "departments": "Department", "employee_leaves": "Leave of an employee",
     "qr_screens": "QR screen", "staff_days": "Times of a day", "classes_taught": "Class without attendance",
+    "salary_terms": "Amount of a salary", "salary_rates": "Amount for a subject", "salary_lines": "Line of a salary", "salary_accounts": "Bank account",
     "user_levels": "Access level", "management_rights": "Tick of management", "program_heads": "Head of program",
     "class_offerings": "Class", "teacher_assignments": "Teacher of a class", "enrollments": "Student in a class",
     "grade_components": "Mark part", "grade_scale": "Letter grade", "settings": "Setting",
@@ -81,7 +84,8 @@ FIELDS = {
     "left_reason": "Why the person left", "pan": EMPLOYEE_LABELS["pan"], "contact_name": EMPLOYEE_LABELS["contact_name"],
     "contact_relationship": EMPLOYEE_LABELS["contact_relationship"], "contact_phone": EMPLOYEE_LABELS["contact_phone"],
     "asked_kind": "Asked for", "part": "Part of the day", "extra_reason": "Why more paid days", "note": "Note of HR",
-    "arrived_at": "Arrived", "left_at": "Left", "absent": "Was not here", "work_start": "Work begins", "work_end": "Work ends",
+    "arrived_at": "Arrived", "left_at": "Left", "absent": "Was not here", "from_month": "From", "pay_kind": "Paid by the", "amount": "Amount", "line_kind": "Kind", "first_month": "First month",
+    "last_month": "Last month", "bank": "Bank", "account_name": "Name of the account", "account_number": "Account number", "work_start": "Work begins", "work_end": "Work ends",
     **LONG_LABELS,  # the details of a student
 }
 FIELDS_OF = {("employees", "address"): "Address", ("employees", "first_day"): "First day at the college",  # other words in this table
@@ -91,7 +95,8 @@ HIDDEN = {("submissions", "status"), ("submissions", "student_id"), ("component_
           ("assignments", "class_offering_id"), ("resources", "class_offering_id"), ("applicant_notes", "applicant_id"),
           ("applicant_documents", "applicant_id"), ("applicant_documents", "kind_id"), ("users", "sort_order"),
           ("class_times", "class_offering_id"), ("class_changes", "class_offering_id"), ("class_changes", "day"),
-          ("staff_days", "day"), ("staff_days", "work_start"), ("staff_days", "work_end"), ("classes_taught", "class_offering_id")}  # the label says it already
+          ("staff_days", "day"), ("staff_days", "work_start"), ("staff_days", "work_end"), ("classes_taught", "class_offering_id"),
+          *((t, c) for t in ("salary_terms", "salary_rates", "salary_lines", "salary_accounts") for c in ("user_id", "term_id", "subject_id", "id"))}  # the label says it already
 ENROLLED = {"active": "In the class", "dropped": "Dropped out", "passed_out": "Not finished", "on_break": "Study break", "moved": "Went to another section"}
 REQUEST = {"leave": "leave", "section_change": "section change", "study_break": "study break", "come_back": "request to come back"}
 TAKES_EFFECT = {"next_session": "From the next session on", "now": "Now"}
@@ -112,7 +117,7 @@ REFERS = {"program_id": "programs", "section_id": "sections", "from_section_id":
           "teacher_id": "users", "student_id": "users", "sheet_id": "attendance_sheets",
           "component_id": "grade_components", "assignment_id": "assignments",
           "submission_id": "submissions", "author_id": "users", "applicant_id": "applicants", "kind_id": "document_kinds", "old_section_id": "sections",
-          "department_id": "departments", "employee_id": "users"}
+          "department_id": "departments", "employee_id": "users", "term_id": "salary_terms"}
 DATE_DETAILS = [k for k, d in DETAILS.items() if d.kind == "date"]
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 PROFILES = ("student_profiles", "teacher_profiles", "employees")
@@ -120,6 +125,10 @@ PROFILES = ("student_profiles", "teacher_profiles", "employees")
 
 def day_text(d: date) -> str:
     return f"{d.day} {d:%b %Y}"
+
+
+def month_text(value: str) -> str:
+    return f"{date.fromisoformat(value):%B %Y}"
 
 
 def many(n: int, one: str, more: str | None = None) -> str:
@@ -220,7 +229,7 @@ class Names:
         if r.table in ("teacher_assignments", "enrollments", "session_holidays", "grade_components", "grade_scale",
                        "attendance_records", "component_marks", "submissions", "assignment_questions", "discussion_replies",
                        "student_requests", "employee_leaves", "absence_calls", "applicant_notes", "applicant_documents", "student_logins",
-                       "class_times", "class_changes") and r.op == "changed":
+                       "class_times", "class_changes", "salary_terms", "salary_rates", "salary_lines") and r.op == "changed":
             v = self.find(r.table, r.key) or v
         if r.table == "student_requests":
             if v["kind"] == "section_change":
@@ -234,6 +243,14 @@ class Names:
         if r.table in ("staff_days", "classes_taught"):  # the key says it: whose, and which day
             who, day = r.key.split(",")
             return f"{self.name('users' if r.table == 'staff_days' else 'class_offerings', who)}, {day_text(date.fromisoformat(day))}"
+        if r.table == "salary_accounts":
+            return self.name("users", first)
+        if r.table == "salary_terms":
+            return f"{self.name('users', v['user_id'])}, from {month_text(v['from_month'])}"
+        if r.table == "salary_rates":
+            return self.name("subjects", v["subject_id"])
+        if r.table == "salary_lines":
+            return f"{self.name('users', v['user_id'])}: {v['name']}"
         if r.table == "absence_calls":
             return f"{self.name('users', v['student_id'])}, absent on {day_text(date.fromisoformat(v['absent_on']))}"
         if r.table == "student_logins":
@@ -283,6 +300,12 @@ class Names:
             return REQUEST[value].capitalize()
         if table == "employee_leaves" and column in ("kind", "asked_kind", "part", "status"):
             return {"part": LEAVE_PART, "status": LEAVE_STATUS}.get(column, LEAVE_KIND)[value]
+        if column in ("pay_kind", "line_kind"):
+            return {"month": "Month", "class": "Class", "day": "Day", "add": "Addition", "deduct": "Deduction", "tax": "Tax"}[value]
+        if column in ("from_month", "first_month", "last_month"):
+            return month_text(value)
+        if column == "amount" and table.startswith("salary"):
+            return f"Rs {value}"
         if column == "kind" and value in CONTROL:
             return CONTROL[value]
         if column in ("arrived_at", "left_at"):
@@ -442,6 +465,8 @@ def title_of(names: Names, rows: list[Row], class_id: int | None) -> tuple[str, 
     if "staff_days" in by:
         r = by["staff_days"][0]
         return "times", f"{'Corrected' if r.all.get('reason') or r.op == 'added' else 'Took back the correction of'} the times of {names.row(r)}"
+    if salary := [by[t] for t in ("salary_terms", "salary_rates", "salary_lines", "salary_accounts") if t in by]:
+        return "salary", _salary(names, by, salary[0])
     if "classes_taught" in by:
         r = by["classes_taught"][0]
         return "times", f"{'Took back that this class was taught' if r.op == 'deleted' else 'Confirmed that this class was taught'}: {names.row(r)}"
@@ -485,6 +510,20 @@ def title_of(names: Names, rows: list[Row], class_id: int | None) -> tuple[str, 
     if [r.key for r in by["settings"]] == ["requests_answered_by"]:
         return "access", "Changed who answers the requests"
     return "settings", f"Changed the {'setting' if len(by['settings']) == 1 else 'settings'}: " + ", ".join(names.row(r) for r in by["settings"])
+
+
+def _salary(names: Names, by: dict[str, list[Row]], rows: list[Row]) -> str:
+    """Never an amount: the title is also read by people who only answer requests."""
+    r = rows[0]
+    v = names.find(r.table, r.key) or r.all if r.op == "changed" else r.all
+    if r.table == "salary_rates":
+        v = names.find("salary_terms", v["term_id"]) or {}
+    if r.table == "salary_lines":
+        whom = names.name("users", v["user_id"]) if len(rows) == 1 else many(len(rows), "person", "people")
+        return f"{_DONE[r.op]} {v['name']} in the salary of {whom}"
+    what = "bank account" if r.table == "salary_accounts" else "salary"
+    done = {"added": "Wrote", "deleted": "Deleted"}.get(r.op if r.table != "salary_rates" else "changed", "Changed")
+    return f"{done} the {what} of {names.name('users', r.key if r.table == 'salary_accounts' else v.get('user_id'))}"
 
 
 def _people(names: Names, by: dict[str, list[Row]]) -> tuple[str, str] | None:

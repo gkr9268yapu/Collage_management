@@ -22,6 +22,9 @@ Who:  public = no login · any = any logged-in user · admin · staff = admin or
       leave_answers = the founder, or management with the right to decide leave ·
       times = arrival times: HR, the founder, management with one of these rights (tests/test_staff_times.py) ·
       screens = the page QR screen: HR, and the founder looks ·
+      salaries = looks at every salary: HR, the founder, management with this right (tests/test_salary.py) ·
+      salary_work = writes amounts and bank accounts: HR, and the founder for the only person in HR ·
+      salary_answers = the founder, or management with the right to decide salaries ·
       changes = the admin, the founder, HR, management with one of these rights, and a teacher (only the work in their
       own classes)
 Scope (what the ids in the path belong to, for the "other person" test):
@@ -256,6 +259,20 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("GET", "/qr-screens"): ("screens", None),
     **{k: ("hr", None) for k in [
         ("POST", "/qr-screens"), ("PUT", "/qr-screens/networks"), ("PATCH", "/qr-screens/{screen_id}"), ("POST", "/qr-screens/{screen_id}/link")]},
+    # ---- salary (tests/test_salary.py) ----
+    **{k: ("employee", None) for k in [
+        ("GET", "/me/salary"), ("GET", "/me/salary/{slip_id}/pdf"), ("POST", "/me/salary/{slip_id}/questions"),
+        ("DELETE", "/me/salary/questions/{question_id}")]},  # somebody else's: 404
+    ("GET", "/salaries"): ("salaries", None),
+    ("GET", "/employees/{user_id}/salary"): ("salaries", None),
+    **{("POST", "/salaries" + p): ("hr", None) for p in ("/send", "/take-back", "/paid", "/paid/undo")},
+    **{k: ("salary_work", None) for k in [
+        ("GET", "/salaries/excel"), ("GET", "/salaries/questions"), ("POST", "/salaries/questions/{question_id}/answer"), ("GET", "/salaries/{slip_id}/pdf"),
+        ("POST", "/salaries/teacher"), ("POST", "/salaries/lines"), ("PATCH", "/salaries/lines/{line_id}"), ("DELETE", "/salaries/lines/{line_id}"),
+        ("PUT", "/employees/{user_id}/salary"), ("DELETE", "/employees/{user_id}/salary/{term_id}"),
+        ("PUT", "/employees/{user_id}/bank-account"), ("DELETE", "/employees/{user_id}/bank-account")]},
+    **{k: ("salary_answers", None) for k in [
+        ("GET", "/salary-approvals"), ("POST", "/salary-approvals/agree"), ("POST", "/salary-approvals/undo"), ("POST", "/salary-approvals/{slip_id}/ask")]},
     # ---- change history (each level sees and reverts its own changes: test_changes.py, test_class_changes.py) ----
     ("GET", "/changes"): ("changes", None),
     ("GET", "/changes/{change_id}"): ("changes", None),
@@ -318,6 +335,9 @@ ALLOWED_ROLES = {
     "leave_answers": set(),
     "times": set(),
     "screens": set(),
+    "salaries": set(),
+    "salary_work": set(),
+    "salary_answers": set(),
     "approvals": set(),
     "calls": {"admin"},
     "inquiry": set(),
@@ -331,7 +351,8 @@ ALLOWED_ROLES = {
 }
 ALL_IDS = ["offering_id", "assignment_id", "submission_id", "reply_id", "file_id", "student_id", "session_id",
            "user_id", "program_id", "section_id", "subject_id", "teacher_id", "message_id", "poll_id",
-           "resource_id", "change_id", "request_id", "applicant_id", "note_id", "document_id", "action_id", "leave_id", "screen_id", "day"]
+           "resource_id", "change_id", "request_id", "applicant_id", "note_id", "document_id", "action_id", "leave_id", "screen_id", "slip_id", "question_id",
+           "line_id", "term_id", "day"]
 LOGINS = {"admin": ("admin1", "admin"), "teacher": ("T001", "teacher"), "student": ("S001", "student")}
 
 
@@ -516,6 +537,7 @@ def test_every_address_with_every_level(client, db, world, records, level):
                  "employee": OFFICE, "employees": ("founder", "access", "management", "hr"), "departments": ("hr",), "hr": ("hr",),
                  "leave": ("founder", "hr"), "leave_answers": ("founder", "access", "management"),
                  "times": ("founder", "access", "management", "hr"), "screens": ("founder", "hr"),
+                 "salaries": ("founder", "access", "management", "hr"), "salary_work": ("founder", "hr"), "salary_answers": ("founder", "access", "management"),
                  "approvals": ("founder", "access", "management"), "calls": ("reception",), "reports": ("founder", "access", "management", "numbers"),
                  "records": ("founder", "access", "management", "records"), "applicants": ("founder", "inquiry", "admission"), "new": ("founder",), "timetable": ("founder",), "control": ("founder",),
                  **{x: (x, "founder") if method == "GET" else (x,) for x in ("inquiry", "admission", "enrollment")}}.get(who, ())

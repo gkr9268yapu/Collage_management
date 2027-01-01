@@ -17,8 +17,9 @@ import { AnswerButtons, CorrectDialog, MonthOfTimes, TIMES } from '../shared/tim
 import { WeekArrows, WeekGrid, sectionOf } from '../shared/Timetable'
 import { EmployeeForm } from './EmployeeForm'
 import { StateTag, workTime } from './Employees'
+import { SalaryTab } from './SalaryTab'
 
-const TAB = { overview: 'Overview', timetable: 'Timetable', times: 'Times', leave: 'Leave' }
+const TAB = { overview: 'Overview', timetable: 'Timetable', times: 'Times', leave: 'Leave', salary: 'Salary' }
 
 export default function EmployeePage() {
   const { id } = useParams()
@@ -55,7 +56,7 @@ function Employee({ id }: { id: number }) {
               </header>
               {e.state !== 'working' && <Note kind="warn">{e.state === 'left' ? `Left the college. The last day was ${fullDate(e.last_day!)}, and the login is closed.` : `Leaves the college. The last day is ${fullDate(e.last_day!)}, and then the login closes.`}{e.left_reason && ` Reason: ${e.left_reason}`}</Note>}
               <TabButtons value={tab} onChange={(v) => setParams(v === 'overview' ? {} : { tab: v }, { replace: true, state })} items={e.tabs.map((t) => [t, TAB[t]])} />
-              {tab === 'overview' ? <Overview e={e} /> : tab === 'timetable' ? <Week id={id} /> : tab === 'times' ? <Times e={e} /> : <LeaveTab e={e} />}
+              {tab === 'overview' ? <Overview e={e} /> : tab === 'timetable' ? <Week id={id} /> : tab === 'times' ? <Times e={e} /> : tab === 'salary' ? <SalaryTab id={id} /> : <LeaveTab e={e} />}
             </>
           )
         }}

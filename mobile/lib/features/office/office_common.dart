@@ -152,7 +152,8 @@ class _FormDialogState extends State<_FormDialog> {
     }
   }
 
-  static bool _plain(FormBox b) => b.key == 'password' || b.key == 'email' || b.key.startsWith('code');
+  static bool _plain(FormBox b) =>
+      b.key == 'password' || b.key == 'email' || b.key == 'account_number' || b.key.startsWith('code');
 
   @override
   Widget build(BuildContext context) => AlertDialog(

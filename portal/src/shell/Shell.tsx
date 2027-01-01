@@ -4,10 +4,10 @@ import { useBrand } from '../lib/brand'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, query, request, type ApiError } from '../lib/api'
 import { keyOf, useGet, useOpened } from '../lib/data'
-import { answersLeave, answersRequests, everything, isAdmin, isHr, isTeacher, pagesOf, roleName, seesRecords } from '../lib/access'
+import { answersLeave, answersRequests, answersSalaries, everything, isAdmin, isHr, isTeacher, pagesOf, roleName, seesRecords } from '../lib/access'
 import { useAuth, useMe } from '../lib/session'
 import { setLook, useDark } from '../lib/theme'
-import type { ChatOut, LeaveBoard, MeOut, NotificationsOut, SearchOut, UnreadOut } from '../lib/types'
+import type { ChatOut, LeaveBoard, MeOut, NotificationsOut, SalaryApprovalMonth, SearchOut, UnreadOut } from '../lib/types'
 import { useToast } from '../ui/feedback'
 import { Icon, rem } from '../ui/icons'
 import { Avatar, IconButton, useAway, useSettled } from '../ui/kit'
@@ -37,6 +37,7 @@ export function Logo({ height = 34, light, paper }: { height?: number; light?: b
 /** Which page this is for the bell; the other way round of linkOf in Notifications.tsx. A chat tells it by itself. */
 function openedPage(path: string, search: string): [Parameters<typeof useOpened>[0], number?] {
   if (path === '/approvals' && new URLSearchParams(search).get('list') === 'leave') return ['leave_approvals']
+  if (path === '/approvals' && new URLSearchParams(search).get('list') === 'salary') return [null] // that page says it itself
   if (path === '/leave' || path === '/my-leave' || path === '/class-control') return [path === '/leave' ? 'leave' : path === '/my-leave' ? 'my_leave' : 'class_control']
   if (path === '/requests' || path === '/approvals') return [path === '/requests' ? 'requests' : 'approvals']
   if (path === '/logins' || path === '/timetable') return [path === '/logins' ? 'logins' : 'timetable']
@@ -58,8 +59,11 @@ export function Shell() {
   const unread = chats?.reduce((n, c) => n + c.unread, 0) ?? 0
   const student = me.role === 'student'
   const worksIn = (level: string) => me.levels.includes(level)
+  // salaries are agreed to as a list, so each month that waits counts once
+  const lists = useGet<SalaryApprovalMonth[]>(answersSalaries(me) ? '/salary-approvals' : null, { every: 60_000 }).data?.filter((m) => m.people.some((p) => p.may_agree)).length ?? 0
   const waiting: Record<string, number> = {
-    '/requests': useWaiting('/admin/requests', isAdmin(me)), '/approvals': useWaiting('/approvals', answersRequests(me)) + useWaiting('/leave-approvals', answersLeave(me)),
+    '/requests': useWaiting('/admin/requests', isAdmin(me)), '/approvals': useWaiting('/approvals', answersRequests(me)) + useWaiting('/leave-approvals', answersLeave(me)) + lists,
+    '/salary': useWaiting('/salaries/questions', isHr(me)),
     '/leave': useGet<LeaveBoard>(isHr(me) ? '/leave' : null, { every: 60_000 }).data?.check.length ?? 0,
     // only for who has to do it: the founder sees these pages without a number
     '/inquiries': useWaiting('/inquiries', worksIn('inquiry')), '/applications': useWaiting('/applications', worksIn('admission')),

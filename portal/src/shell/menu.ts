@@ -30,6 +30,8 @@ const ITEMS: Record<Page, Item> = {
   leave: { to: '/leave', icon: 'mail', label: 'Leave' },
   times: { to: '/my-times', icon: 'clock', label: 'My times' },
   mine: { to: '/my-leave', icon: 'sun', label: 'My leave' },
+  salary: { to: '/salary', icon: 'money', label: 'Salary' },
+  mysalary: { to: '/my-salary', icon: 'money', label: 'My salary' },
   reports: { to: '/reports', icon: 'pie', label: 'Reports' },
   approvals: { to: '/approvals', icon: 'approve', label: 'Approvals' },
   access: { to: '/access', icon: 'key', label: 'People and access' },

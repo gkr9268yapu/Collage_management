@@ -16,7 +16,7 @@ from app.services import files
 
 router = APIRouter(tags=["privacy"])
 
-LAST_UPDATED = "1 January 2027"  # change when the text below changes
+LAST_UPDATED = "2 January 2027"  # change when the text below changes
 
 _PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -51,6 +51,9 @@ ID and the PAN. The reason of a leave is seen by HR and by the people who approv
 phone (for example "App on Android") and a number that stands for this phone, so that one phone does not scan for two people.
 You, HR, the founder and those of the management who are allowed to see your times, and any correction with its reason. The
 server compares the network of your phone with the network of the college. It does not save where you are.</li>
+<li><b>If you work at the college, your salary:</b> the amount, allowances, deductions and tax, each month that was paid, and your
+questions about it. You, HR, the founder and those of the management who are allowed to see salaries. Your bank account is seen
+only by you, HR and the founder. The app never sends money.</li>
 <li><b>Your study records:</b> attendance, assignment and discussion answers and the files you hand
 in, marks, feedback and grades.</li>
 <li><b>Announcements:</b> chat messages, files and photos sent in your classes, and poll votes.</li>

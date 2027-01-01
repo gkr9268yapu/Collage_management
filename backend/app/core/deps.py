@@ -24,6 +24,7 @@ from app.core.levels import (
     is_hr,
     may_call,
     may_decide_leave,
+    may_decide_salaries,
     may_decide_section,
     may_manage_access,
     may_see_applications,
@@ -34,6 +35,7 @@ from app.core.levels import (
     may_see_new_students,
     may_see_records,
     may_see_reports,
+    may_see_salaries,
     may_see_times,
     may_see_timetable,
 )
@@ -269,10 +271,34 @@ def require_leave_answers(user: User = Depends(get_current_user), db: Session = 
     return user
 
 
+def require_salaries(user: User = Depends(get_current_user)) -> User:
+    """To look at salaries: HR, the founder, and management with this tick."""
+    if not may_see_salaries(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    return user
+
+
+def require_salary_work(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
+    """Writes amounts and bank accounts: HR, or the founder for the only person in HR (services/salary.py)."""
+    if not (is_hr(user) or is_founder(user)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    acting(db, user, FOUNDER if is_founder(user) else HR)
+    return user
+
+
+def require_salary_answers(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
+    """Agrees to salaries: the founder, or management with the tick "Salaries" (8.3)."""
+    if not may_decide_salaries(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
+    acting(db, user, FOUNDER if is_founder(user) else MANAGEMENT)
+    return user
+
+
 def require_changes(user: User = Depends(get_current_user)) -> User:
     """The page Change history: the founder, management that may give access or answers requests, HR and the admin. A
     teacher finds the changes of their own classes (app.services.changes decides which)."""
     if not (is_admin(user) or is_hr(user) or may_manage_access(user) or may_decide_section(user) or may_decide_leave(user)
+            or may_decide_salaries(user)
             or user.role == "teacher"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
     return user

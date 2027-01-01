@@ -31,6 +31,10 @@ RULES: dict[str, tuple[type, float, float]] = {
     "half_day_hour": (int, 6, 20),
     "late_minutes": (int, 0, 120),
     "scan_reminder_minutes": (int, 0, 120),
+    "salary_day_divisor": (int, 20, 31),
+    "salary_late_days": (int, 0, 31),  # 0 = late days cost nothing
+    "salary_late_cost": (float, 0, 31),
+    "salary_absent_cost": (float, 0, 5),
 }
 TIMES = ("work_start", "work_end")  # a time like 10:00
 SHOWN = (*RULES, *TIMES)

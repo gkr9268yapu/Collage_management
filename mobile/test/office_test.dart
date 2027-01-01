@@ -235,7 +235,7 @@ void main() {
       }
     });
 
-    testWidgets('the founder: ten rows, no classes card and no search', (tester) async {
+    testWidgets('the founder: eleven rows, no classes card and no search', (tester) async {
       final server = serverFor(founder);
       await pumpApp(tester, saved: founder, server: server);
       tester.view.physicalSize = const Size(1080, 3600); // tall enough for all rows
@@ -248,6 +248,7 @@ void main() {
         'today',
         'missing',
         'leave',
+        'salary',
         'reports',
         'access',
         'changes',
@@ -308,6 +309,7 @@ void main() {
         'scan',
         'my_times',
         'my_leave',
+        'my_salary',
       ]); // everybody who works here has the own pages (Stage 16)
     });
   });
@@ -651,10 +653,15 @@ void main() {
     });
 
     for (final (level, rights, text) in [
-      ('management', ['see_salaries'], 'On the website. This app has only the own pages: details and leave.'),
+      (
+        'management',
+        ['see_ratings'],
+        'On the website. This app has only the own pages: details, times, leave and salary.',
+      ),
+      ('management', ['see_salaries'], 'In this app and on the website.'),
       ('hr', <String>[], 'In this app and on the website.'),
     ]) {
-      testWidgets('it says where the person works: $level', (tester) async {
+      testWidgets('it says where the person works: $level $rights', (tester) async {
         people[1] = row(5, 'Mina Office', levels: [level], rights: rights);
         await open(tester, id: 5);
         final where = find.byKey(const Key('works_where'));

@@ -1057,3 +1057,53 @@ button.control-cell:hover { border-color: var(--link); }
   .table.times td:nth-child(5):empty { display: none; }
   .times .actions { justify-content: flex-start; }
 }
+
+/* ---------- salary (Stage 18) ---------- */
+.money { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.salary-lines { margin: 14px 0 0; padding: 0; list-style: none; }
+.salary-lines > li { border-bottom: 1px solid var(--line); }
+.salary-line { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 9px 0; }
+.salary-line > span { min-width: 0; overflow-wrap: anywhere; }
+.salary-line small { display: block; color: var(--mute); }
+.salary-lines .money { font-weight: 500; }
+summary.salary-line { cursor: pointer; list-style: none; }
+summary.salary-line::-webkit-details-marker { display: none; }
+summary.salary-line > span::after { content: 'Show'; margin-left: 8px; color: var(--link); font-size: 14px; }
+details[open] > summary.salary-line > span::after { content: 'Hide'; }
+summary.salary-line small { display: inline; margin-left: 8px; }
+.behind { margin: 0 0 10px; padding: 8px 12px; list-style: none; border-radius: 7px; background: var(--soft); font-size: 14.5px; }
+.behind li { padding: 2px 0; }
+.salary-total { margin: 4px 0 16px; font-size: 18px; }
+.salary-steps span { display: block; }
+.special { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+.special li + li { margin-top: 6px; }
+.many-people { max-height: 27vh; }
+.salary-questions .answer { margin: 8px 0 0; padding-left: 12px; border-left: 3px solid var(--line-strong); }
+.salary-questions p { margin: 0; overflow-wrap: anywhere; }
+.salary-questions .btn { margin-top: 8px; }
+.salary-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 14px; }
+.salary-list .tick { width: 38px; }
+.salary-list .tick input { width: 18px; height: 18px; margin: 0; vertical-align: middle; }
+.salary-list td small { display: block; }
+.my-month > summary { display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none; }
+.my-month > summary::-webkit-details-marker { display: none; }
+.my-month > summary > span { flex: 1; min-width: 0; }
+.my-month > summary small { display: block; color: var(--mute); }
+.my-month > summary .icon { color: var(--mute); transition: transform .15s; }
+.my-month[open] > summary .icon { transform: rotate(90deg); }
+.my-month .actions { justify-content: flex-start; margin-top: 12px; }
+.rate-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px auto; align-items: end; gap: 12px; }
+.rate-row .btn { margin-bottom: 16px; }
+@media (max-width: 760px) {
+  .salary-tools { justify-content: flex-start; margin-left: 0; width: 100%; }
+  .numbers .money { font-size: 17px; white-space: nowrap; }
+  /* a row is: name and amount, and the state under them */
+  .with-state th:nth-last-child(2) { display: none; }
+  .with-state tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid var(--line); }
+  .with-state tr:has(> .tick) { grid-template-columns: 42px minmax(0, 1fr) auto; }
+  .table.with-state :is(th, td) { border-bottom: 0; }
+  .table.with-state > tbody > tr > .state { grid-row: 2; grid-column: 1 / -1; padding-top: 0; text-align: left; white-space: normal; }
+  .table.with-state > tbody > tr > .tick ~ .state { grid-column: 2 / -1; }
+  .rate-row { grid-template-columns: minmax(0, 1fr) 110px; }
+  .rate-row .btn { grid-column: 1 / -1; justify-self: start; margin-top: -8px; }
+}

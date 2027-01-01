@@ -8,6 +8,8 @@ import '../../data/models.dart';
 import '../auth/auth_controller.dart';
 import '../employees/leave_common.dart' show leaveWaitingProvider;
 import '../employees/leave_screens.dart' show LeaveWaitingCard;
+import '../employees/salary_common.dart' show salaryApprovalsProvider;
+import '../employees/salary_screens.dart' show SalaryWaitingCard;
 import '../notifications/notification_providers.dart';
 import '../profile/person_avatar.dart';
 import 'approvals_card.dart';
@@ -79,10 +81,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                 ref.invalidate(homeCardProvider);
                 ref.invalidate(approvalsBoardProvider);
                 ref.invalidate(leaveWaitingProvider);
+                ref.invalidate(salaryApprovalsProvider);
                 try {
                   if (role != Role.staff) await ref.read(homeCardProvider.future);
                   if (auth.user.answersRequests) await ref.read(approvalsBoardProvider.future);
                   if (auth.user.answersLeave) await ref.read(leaveWaitingProvider.future);
+                  if (auth.user.answersSalaries) await ref.read(salaryApprovalsProvider(false).future);
                 } catch (_) {
                   // the card itself shows the problem, with "Try again"
                 }
@@ -104,6 +108,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                     ],
                     if (!auth.offline && auth.user.answersLeave) ...[
                       const LeaveWaitingCard(),
+                      const SizedBox(height: 18),
+                    ],
+                    if (!auth.offline && auth.user.answersSalaries) ...[
+                      const SalaryWaitingCard(),
                       const SizedBox(height: 18),
                     ],
                     if (squares.isNotEmpty)

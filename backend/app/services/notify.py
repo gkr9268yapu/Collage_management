@@ -115,7 +115,8 @@ KIND_FOR_TYPE = {"chat": "messages", "assignment": "work", "grades": "grades", "
                  "leave_check": "requests", "leave_approval": "requests", "my_leave": "requests",
                  "leave_classes": "classes", "teacher_left": "classes",
                  "scan_reminder": "requests", "my_times": "requests", "time_request": "requests", "scan_missing": "requests",
-                 "class_taught": "classes"}
+                 "class_taught": "classes",
+                 "salary_approval": "requests", "salary_hr": "requests", "salary_question": "requests", "my_salary": "requests"}
 SWITCHES = ("messages", "work", "grades")  # the kinds a person can turn off (pop-ups only)
 # always a pop-up: the answer to something the student asked for, a request that waits, or a class at another time
 ALWAYS = ("requests", "classes")

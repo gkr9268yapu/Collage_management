@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../core/api_client.dart';
 import 'admin_models.dart';
 import 'employee_models.dart';
+import 'salary_models.dart';
 import 'time_models.dart';
 
 /// Employees and their leave (Stage 16). The server checks on every call who may see and do what.
@@ -196,4 +197,85 @@ class EmployeeRepository {
   Future<void> confirmTaught(EmptyClass c, int teacherId, String reason) =>
       _call('POST', '/classes-taught', (_) {}, body: {..._class(c), 'teacher_id': teacherId, 'reason': reason});
   Future<void> undoTaught(EmptyClass c) => _call('POST', '/classes-taught/undo', (_) {}, body: _class(c));
+
+  // ---------- salary (Stage 18) ----------
+  Future<List<int>> _bytes(String path) async {
+    try {
+      final r = await _api.dio.get<List<int>>(path, options: Options(responseType: ResponseType.bytes));
+      return r.data!;
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  static List<int> _slips(Iterable<SalaryPerson> people) => [for (final p in people) p.slipId!];
+
+  Future<MySalary> mySalaries() => _call('GET', '/me/salary', _one(mySalary));
+  Future<List<int>> mySlip(int id) => _bytes('/me/salary/$id/pdf');
+  Future<void> askSalary(int id, String question) =>
+      _call('POST', '/me/salary/$id/questions', (_) {}, body: {'question': question});
+  Future<void> dropQuestion(int id) => _call('DELETE', '/me/salary/questions/$id', (_) {});
+
+  /// HR, and who only looks. Null = the month before this one.
+  Future<SalaryMonth> salaries(DateTime? month) =>
+      _call('GET', '/salaries', _one(SalaryMonth.new), query: _month(month));
+  Future<List<SalaryAsked>> salaryQuestions({required bool answered}) =>
+      _call('GET', '/salaries/questions', _all(SalaryAsked.new), query: {'answered': answered, 'limit': 100});
+  Future<List<int>> slip(int id) => _bytes('/salaries/$id/pdf');
+
+  /// The total is what the page shows: when the numbers changed in between, the server says so.
+  Future<void> sendSalaries(DateTime month, List<SalaryPerson> people, {bool anyway = false}) => _call(
+    'POST',
+    '/salaries/send',
+    (_) {},
+    body: {
+      'month': monthKey(month),
+      'user_ids': [for (final p in people) p.who.id],
+      'total': together(people),
+      if (anyway) 'anyway': true,
+    },
+  );
+  Future<void> takeSalariesBack(List<SalaryPerson> people) =>
+      _call('POST', '/salaries/take-back', (_) {}, body: {'slip_ids': _slips(people)});
+  Future<void> salariesPaid(List<SalaryPerson> people, DateTime on) =>
+      _call('POST', '/salaries/paid', (_) {}, body: {'slip_ids': _slips(people), 'paid_on': ymd(on)});
+  Future<void> undoPaid(SalaryPerson p, String reason) => _call(
+    'POST',
+    '/salaries/paid/undo',
+    (_) {},
+    body: {
+      'slip_ids': [p.slipId],
+      'reason': reason,
+    },
+  );
+  Future<void> answerSalary(int questionId, String answer) =>
+      _call('POST', '/salaries/questions/$questionId/answer', (_) {}, body: {'answer': answer});
+  Future<void> chooseTeacher(SalaryChoice c, int teacherId) => _call(
+    'POST',
+    '/salaries/teacher',
+    (_) {},
+    body: {'offering_id': c.offeringId, 'for_day': ymd(c.forDay), 'teacher_id': teacherId},
+  );
+
+  Future<EmployeeSalary> salaryOf(int id) => _call('GET', '/employees/$id/salary', _one(EmployeeSalary.new));
+  Future<void> saveAmount(int id, Map<String, Object?> body) =>
+      _call('PUT', '/employees/$id/salary', (_) {}, body: body);
+  Future<void> deleteAmount(int id, int termId) => _call('DELETE', '/employees/$id/salary/$termId', (_) {});
+  Future<void> addLine(Map<String, Object?> body) => _call('POST', '/salaries/lines', (_) {}, body: body);
+  Future<void> changeLine(int id, Map<String, Object?> body) =>
+      _call('PATCH', '/salaries/lines/$id', (_) {}, body: body);
+  Future<void> deleteLine(int id) => _call('DELETE', '/salaries/lines/$id', (_) {});
+  Future<void> saveAccount(int id, Map<String, String> body) =>
+      _call('PUT', '/employees/$id/bank-account', (_) {}, body: body);
+  Future<void> deleteAccount(int id) => _call('DELETE', '/employees/$id/bank-account', (_) {});
+
+  /// The founder, or management with this tick.
+  Future<List<SalaryMonth>> salaryApprovals({required bool answered}) =>
+      _call('GET', '/salary-approvals', _all(SalaryMonth.new), query: {'answered': answered});
+  Future<void> agreeSalaries(List<SalaryPerson> people) =>
+      _call('POST', '/salary-approvals/agree', (_) {}, body: {'slip_ids': _slips(people), 'total': together(people)});
+  Future<void> undoAgree(List<SalaryPerson> people) =>
+      _call('POST', '/salary-approvals/undo', (_) {}, body: {'slip_ids': _slips(people)});
+  Future<void> askHr(int slipId, String question) =>
+      _call('POST', '/salary-approvals/$slipId/ask', (_) {}, body: {'question': question});
 }

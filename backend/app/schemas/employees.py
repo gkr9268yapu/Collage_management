@@ -77,7 +77,7 @@ class EmployeeFull(EmployeeOut):
     college_paid_days: float
     left_reason: str | None
     classes: list[OfferingOut]  # of a teacher: in the running session, or in the next one
-    tabs: list[Literal["overview", "timetable", "times", "leave"]]  # what the person who asks may open
+    tabs: list[Literal["overview", "timetable", "times", "leave", "salary"]]  # what the person who asks may open
     may_change: bool
     why_not_leave: str | None  # why this person can't be marked as left. None = possible
     may_give_password: bool

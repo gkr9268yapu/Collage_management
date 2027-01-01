@@ -182,11 +182,19 @@ class AppUser {
   bool get answersRequests => isFounder || (levels.contains('management') && rights.contains('decide_section'));
 
   /// The page Change history. These are also the people who prove who they are when they open the app.
-  bool get seesChanges => isAdmin || isHr || givesAccess || answersRequests || answersLeave;
+  bool get seesChanges => isAdmin || isHr || givesAccess || answersRequests || answersLeave || answersSalaries;
 
   /// Leave of employees on the page Approvals: the founder, or management with this tick (Stage 16).
   bool get answersLeave => isFounder || (levels.contains('management') && rights.contains('decide_leave'));
   bool get isHr => levels.contains('hr');
+
+  /// Salaries on the page Approvals: the founder, or management with this tick (Stage 18). Not with HR, which makes
+  /// the list.
+  bool get answersSalaries =>
+      isFounder || (!isHr && levels.contains('management') && rights.contains('decide_salaries'));
+
+  /// The page Salary: HR works there, the founder and management with this tick look.
+  bool get seesSalaries => isHr || isFounder || (levels.contains('management') && rights.contains('see_salaries'));
 
   /// The page Employees: HR works there, the founder and management with this tick look.
   bool get seesEmployees => isHr || isFounder || (levels.contains('management') && rights.contains('see_employees'));

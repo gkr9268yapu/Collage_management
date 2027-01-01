@@ -138,7 +138,7 @@ function Answers({ a }: { a: AccessOut }) {
         {option('management', a.can_choose_answers ? 'Only management. You just look at records and charts' : 'Only management')}
       </div>
       <dl className="facts">{DECIDE.map(([r, label]) => <div key={r}><dt>{label}</dt><dd>{names(r) || <span className="mute">Nobody in management</span>}</dd></div>)}</dl>
-      <p className="mute">Leave, section changes and study breaks are answered on the page Approvals. Salaries come with a later stage.</p>
+      <p className="mute">All of them are answered on the page Approvals. Nobody agrees to the own salary.</p>
     </section>
   )
 }

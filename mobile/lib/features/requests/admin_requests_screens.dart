@@ -114,7 +114,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
     appBar: AppBar(title: Text(widget.approvals ? 'Approvals' : 'Requests')),
     body: Column(
       children: [
-        if (widget.approvals) const ApprovalsSwitch(leave: false),
+        if (widget.approvals) const ApprovalsSwitch('students'),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: SegmentedButton<String>(

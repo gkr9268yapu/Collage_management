@@ -109,6 +109,9 @@ final deviceTokenProvider = Provider<DeviceTokenHolder>((ref) => DeviceTokenHold
   if (path == '/my-leave') return ('my_leave', null);
   if (path == '/my-times') return ('my_times', null);
   if (path == '/office/missing') return ('missing', null);
+  if (path == '/my-salary') return ('my_salary', null);
+  if (path == '/office/salary') return ('salary', null);
+  if (path == '/office/salary-approvals') return ('salary_approvals', null);
   if (path == '/office/class-control') return ('class_control', null);
   final m = RegExp(
     r'^/(assignments|grades/my|grades/class|resources/class|students|requests|office/requests|office/approvals|office/leave|office/leave-approvals|office/employees|attendance/class)(?:/(\d+))?$',
@@ -155,6 +158,10 @@ String? routeForPush(Map<String, dynamic> data, Role role) {
     // employees: no scan yet, or HR wrote or answered a time
     'scan_reminder' || 'my_times' => '/my-times${_monthOf(data['day'])}',
     'time_request' || 'scan_missing' => '/office/missing', // who corrects the times
+    'my_salary' => '/my-salary', // employees: it was paid, or HR answered
+    'salary_approval' => '/office/salary-approvals', // founder, management
+    'salary_hr' => '/office/salary${data['month'] == null ? '' : '?month=${data['month']}'}', // HR: agreed, or asked
+    'salary_question' => '/office/salary?show=questions', // HR: an employee asks
     'class_taught' when offering != null => '/attendance/class/$offering?date=${data['day']}', // admins
     'leave_classes' => '/office/class-control', // admins: classes of a teacher on leave
     'teacher_left' when data['employee_id'] != null => '/office/employees/${data['employee_id']}', // admins

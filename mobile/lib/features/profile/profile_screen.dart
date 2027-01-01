@@ -141,6 +141,15 @@ class ProfileScreen extends ConsumerWidget {
               enabled: !auth.offline,
               onTap: () => context.push('/my-leave'),
             ),
+          if (user.asksLeave)
+            ListTile(
+              key: const Key('my_salary_link'),
+              leading: const Icon(Icons.account_balance_wallet_outlined),
+              title: const Text('My salary'),
+              subtitle: const Text('Every month that was paid, and the slip'),
+              enabled: !auth.offline,
+              onTap: () => context.push('/my-salary'),
+            ),
           if (user.role == Role.student)
             ListTile(
               key: const Key('my_requests_link'),

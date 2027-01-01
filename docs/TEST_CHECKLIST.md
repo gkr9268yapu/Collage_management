@@ -221,6 +221,24 @@ The scan needs the installed app on a phone with a camera. Everything else can b
 - [ ] A class without attendance for more than 7 days: HR confirms that it was taught, then the admin adds the attendance
 - [ ] 10 minutes after the start of the first class without a scan: the teacher gets a reminder (the reminder job must run)
 
+## Salary (website and app)
+Needs HR, a founder and two employees with arrival times. The list of a month can be sent when the month is over.
+- [ ] HR, one employee, tab Salary: write the amount, a travel allowance for every month, tax, and the bank account. The person gets a notification about the account
+- [ ] A part-time teacher: an amount for each class, and another one for one subject. A part-time cleaner: an amount for each day
+- [ ] HR, Salary: everybody is in the list, with "Ready" or "Open question". A click on a line shows the days behind it
+- [ ] Check one full-time salary by hand: amount / 30 for a day, 3 late days = half a day, allowance not reduced
+- [ ] An open question leads to the place where it is answered; after that the person is ready
+- [ ] Add a line for many: a festival allowance for everybody in one month
+- [ ] HR sends the list; HR takes one person back, corrects, sends again
+- [ ] Founder, Approvals, Salaries: special cases first. Agree to all; ask HR about one person. HR answers and sends that person again
+- [ ] Founder takes the yes back before it is paid. After "paid" this is not possible
+- [ ] HR marks as paid: the employee gets a notification without an amount, and sees the month in My salary
+- [ ] My salary: lines, PDF slip with the logo, a question to HR, the answer. Another employee can't see it
+- [ ] HR: "It was not paid" with a reason: the founder gets a notification, and the month is gone from My salary
+- [ ] Correct an arrival time of a month that is paid: the next month has a line "Correction of ..."
+- [ ] Excel list (website): opens in Excel, and the download is in the change history
+- [ ] HR can't agree and can't change the own amount; management with only "See salaries" has no buttons and no bank account; the admin sees nothing but the own salary
+
 ## Files inside the app
 - [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.

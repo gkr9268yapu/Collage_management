@@ -538,7 +538,14 @@ class _OnePersonState extends ConsumerState<_OnePerson> {
         _levels.contains('founder') ||
         _levels.contains('hr') ||
         (_levels.contains('management') &&
-            const {'decide_access', 'decide_section', 'decide_leave', 'see_employees'}.any(_rights.contains));
+            const {
+              'decide_access',
+              'decide_section',
+              'decide_leave',
+              'decide_salaries',
+              'see_employees',
+              'see_salaries',
+            }.any(_rights.contains));
 
     return PopScope(
       canPop: !_dirty,
@@ -666,7 +673,7 @@ class _OnePersonState extends ConsumerState<_OnePerson> {
               child: Text(
                 inApp
                     ? 'In this app and on the website.'
-                    : 'On the website. This app has only the own pages: details and leave.',
+                    : 'On the website. This app has only the own pages: details, times, leave and salary.',
                 key: const Key('works_where'),
               ),
             ),

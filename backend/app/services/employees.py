@@ -160,7 +160,8 @@ def full(db: Session, viewer: User, u: User) -> EmployeeFull:
         first_day=e.first_day if e else None, paid_days=e.paid_days if e and all_people else None,
         college_paid_days=get_float(db, "paid_leave_days", 12), left_reason=e.left_reason if e and all_people else None,
         classes=[offering_out(o) for o in _classes(db, u)],
-        tabs=["overview", *(["timetable"] if u.role == "teacher" else []), *(["times", "leave"] if all_people and not lv.is_founder(u) else [])],
+        tabs=["overview", *(["timetable"] if u.role == "teacher" else []), *(["times", "leave"] if all_people and not lv.is_founder(u) else []),
+              *(["salary"] if lv.may_see_salaries(viewer) and not lv.is_founder(u) else [])],
         may_change=works, why_not_leave=why_not_leave(viewer, u) if works else None, may_give_password=may_give_password(viewer, u))
 
 

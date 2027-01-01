@@ -129,7 +129,7 @@ const _approvals = HomeTile(
   'Approvals',
   Icons.fact_check_rounded,
   stage: '12b', // built: /office/approvals
-  about: 'Section changes, study breaks and leave of employees: agree or refuse.',
+  about: 'Section changes, study breaks, leave and salaries: agree or refuse.',
   wide: true,
 );
 const _employees = HomeTile(
@@ -165,6 +165,22 @@ const myTimesTile = HomeTile(
   Icons.schedule_rounded,
   stage: '17', // built: /my-times
   about: 'When you arrived and left, and “I forgot to scan”.',
+  wide: true,
+);
+const mySalaryTile = HomeTile(
+  'my_salary',
+  'My salary',
+  Icons.account_balance_wallet_rounded,
+  stage: '18', // built: /my-salary
+  about: 'Every month that was paid, and the slip as a PDF.',
+  wide: true,
+);
+const _salary = HomeTile(
+  'salary',
+  'Salary',
+  Icons.payments_rounded,
+  stage: '18', // built: /office/salary
+  about: 'The list of each month: open questions, sent, agreed and paid.',
   wide: true,
 );
 const _today = HomeTile(
@@ -208,15 +224,16 @@ List<HomeTile> tilesOf(AppUser user) => [
   if (user.seesTimetable) _timetable,
   if (user.seesControl) _control,
   if (user.isAdmin) ...[_newStudents, requestsTile],
-  if (user.answersRequests || user.answersLeave) _approvals,
+  if (user.answersRequests || user.answersLeave || user.answersSalaries) _approvals,
   if (user.seesEmployees) _employees,
   if (user.seesTimes) ...[_today, _missing],
   if (user.seesLeave) _leave,
+  if (user.seesSalaries) _salary,
   if (user.seesReports) _reports,
   if (user.givesAccess) _access,
   if (user.seesChanges) _changes,
   // the home screen of the teachers keeps its design: theirs is in the menu and in the profile
-  if (user.asksLeave && user.role != Role.teacher) ...[myTimesTile, myLeaveTile],
+  if (user.asksLeave && user.role != Role.teacher) ...[myTimesTile, myLeaveTile, mySalaryTile],
 ];
 
 /// Features per role, in the order of the home-screen design (Stage 10a). Wide rows come last.

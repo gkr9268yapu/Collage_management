@@ -181,27 +181,38 @@ class _Switch extends StatelessWidget {
 // =====================================================================
 // The founder and management
 // =====================================================================
-/// On the page Approvals: requests of students, or leave of employees. Only for who may answer both.
+/// On the page Approvals: requests of students, leave of employees, or salaries. Everybody sees only the kinds they
+/// may answer; with one kind there is nothing to switch.
 class ApprovalsSwitch extends ConsumerWidget {
-  const ApprovalsSwitch({super.key, required this.leave});
-  final bool leave;
+  const ApprovalsSwitch(this.shown, {super.key});
+  final String shown; // students / leave / salary
+
+  static const _pages = {
+    'students': '/office/approvals',
+    'leave': '/office/leave-approvals',
+    'salary': '/office/salary-approvals',
+  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authControllerProvider);
-    if (auth is! LoggedIn || !auth.user.answersRequests || !auth.user.answersLeave) return const SizedBox.shrink();
+    if (auth is! LoggedIn) return const SizedBox.shrink();
+    final user = auth.user;
+    final kinds = {
+      if (user.answersRequests) 'students': 'Students',
+      if (user.answersLeave) 'leave': 'Leave',
+      if (user.answersSalaries) 'salary': 'Salaries',
+    };
+    if (kinds.length < 2) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(softGap, 12, softGap, 4),
-      child: SegmentedButton<bool>(
+      child: SegmentedButton<String>(
         key: const Key('approvals_kind'),
         showSelectedIcon: false,
         expandedInsets: EdgeInsets.zero,
-        segments: const [
-          ButtonSegment(value: false, label: Text('Students')),
-          ButtonSegment(value: true, label: Text('Leave of employees')),
-        ],
-        selected: {leave},
-        onSelectionChanged: (v) => context.pushReplacement(v.single ? '/office/leave-approvals' : '/office/approvals'),
+        segments: [for (final k in kinds.entries) ButtonSegment(value: k.key, label: Text(k.value))],
+        selected: {shown},
+        onSelectionChanged: (v) => context.pushReplacement(_pages[v.single]!),
       ),
     );
   }
@@ -222,7 +233,7 @@ class _LeaveApprovalsScreenState extends State<LeaveApprovalsScreen> {
     title: 'Approvals',
     body: Column(
       children: [
-        const ApprovalsSwitch(leave: true),
+        const ApprovalsSwitch('leave'),
         const SizedBox(height: 8),
         _Switch(answered: _answered, first: 'Waiting', onChanged: (v) => setState(() => _answered = v)),
         Expanded(

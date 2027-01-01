@@ -39,6 +39,13 @@ def _files() -> dict[str, str | None]:
     return {"logo": college.header_logo or college.logo, "logo-light": portal.logo_light, "photo": portal.photo}
 
 
+def logo_file() -> Path | None:
+    """For a PDF on white paper: the full logo, when the college has one in a format that a PDF can show."""
+    name = _college(get_settings().college_dir)[0].logo
+    file = get_settings().college_dir / name if name else None
+    return file if file and file.suffix.lower() in (".png", ".jpg", ".jpeg") and file.is_file() else None
+
+
 def brand() -> dict:
     """Public: what the login page needs before anyone logs in."""
     college, portal = _college(get_settings().college_dir)

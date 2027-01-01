@@ -35,6 +35,7 @@ from app.models import (
     Enrollment,
     GradeComponent,
     GradeScale,
+    SalaryTerm,
     Setting,
     StoredFile,
     StudentProfile,
@@ -66,7 +67,7 @@ def seen_levels(actor: User) -> set[str] | None:
     """None = everything. Everybody else sees only what their own level did (the user's decision of 2026-12-26)."""
     if lv.is_founder(actor):
         return None
-    management = lv.may_manage_access(actor) or lv.may_decide_section(actor) or lv.may_decide_leave(actor)
+    management = lv.may_manage_access(actor) or lv.may_decide_section(actor) or lv.may_decide_leave(actor) or lv.may_decide_salaries(actor)
     return ({lv.MANAGEMENT} if management else set()) | ({lv.ADMIN} if lv.is_admin(actor) else set()) | ({lv.HR} if lv.is_hr(actor) else set())
 
 
@@ -78,7 +79,7 @@ def _visible(actor: User):
         return ChangeLog.id.is_not(None)
     office = ChangeLog.level.in_(levels)
     if lv.MANAGEMENT in levels and not lv.may_manage_access(actor):  # who only answers requests sees only the answers
-        answers = [k for k, may in (("requests", lv.may_decide_section), ("leave", lv.may_decide_leave), ("times", lv.may_decide_leave)) if may(actor)]
+        answers = [k for k, may in (("requests", lv.may_decide_section), ("leave", lv.may_decide_leave), ("times", lv.may_decide_leave), ("salary", lv.may_decide_salaries)) if may(actor)]
         office = or_(ChangeLog.level.in_(levels - {lv.MANAGEMENT}), (ChangeLog.level == lv.MANAGEMENT) & ChangeLog.kind.in_(answers))
     if lv.is_admin(actor):
         return or_(in_class.is_not(None), office)
@@ -94,6 +95,10 @@ def _why_not(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> st
             return f"Only {change.actor_name} can revert this, because each founder reverts only their own changes"
     if not change.revertable and change.kind == "times":
         return "There is nothing to revert: the next scan remembers the phone again"
+    if not change.revertable and change.kind == "salary":
+        return "This has its own way back, on the pages Salary and Approvals"
+    if change.kind == "salary" and actor.id in _whose_salary(db, rows):
+        return "Nobody changes the own salary"
     if not change.revertable:
         return "The old password is not kept anywhere. Give a new first password again"
     if change.class_offering_id is not None:
@@ -124,6 +129,16 @@ def _why_not(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> st
         if why:
             return why
     return None
+
+
+def _whose_salary(db: Session, rows: list[Row]) -> set[int]:
+    names, out = Names(db, rows), set()
+    for r in rows:
+        v = names.find(r.table, r.key) or r.all
+        if r.table == "salary_rates":
+            v = names.find("salary_terms", r.key.split(",")[0]) or {}
+        out.add(int(r.key) if r.table == "salary_accounts" else v.get("user_id"))
+    return out
 
 
 def _why_not_in_class(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> str | None:
@@ -303,6 +318,7 @@ _AGAIN = {AttendanceSheet: "the attendance of this day was taken again by now. D
           ComponentMark: "this student has a new mark by now. Remove that one first",
           Submission: "this student has handed in or was marked again by now",
           ClassTime: "this class has another time by now. Change it on the page Timetable",
+          SalaryTerm: "there is another amount from this month on by now. Change it on the page of the employee",
          AssignmentQuestion: "the questions were changed again by now. Revert that change first"}
 
 

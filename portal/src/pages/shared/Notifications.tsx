@@ -26,6 +26,10 @@ function linkOf(d: Record<string, string>): string {
   if (d.type === 'scan_reminder' || d.type === 'my_times') return `/my-times${d.day ? `?month=${d.day.slice(0, 7)}-01` : ''}`
   if (d.type === 'time_request' || d.type === 'scan_missing') return '/missing'
   if (d.type === 'class_taught') return `/classes/${d.offering_id}/attendance?date=${d.day}`
+  if (d.type === 'salary_approval') return '/approvals?list=salary'
+  if (d.type === 'salary_hr') return `/salary?month=${d.month}`
+  if (d.type === 'salary_question') return '/salary?show=questions'
+  if (d.type === 'my_salary') return '/my-salary'
   if (d.type === 'teacher_left') return `/employees/${d.employee_id}`
   return d.assignment_id ? `/work/${d.assignment_id}` : '/'
 }

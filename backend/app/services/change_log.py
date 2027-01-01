@@ -52,6 +52,10 @@ from app.models import (
     ProgramHead,
     QrScreen,
     Resource,
+    SalaryAccount,
+    SalaryLine,
+    SalaryRate,
+    SalaryTerm,
     Section,
     SessionHoliday,
     Setting,
@@ -72,7 +76,7 @@ from app.models import (
 TRACKED = (Program, Subject, Section, AcademicSession, SessionHoliday, Department, User, StudentProfile, StudentStatus, TeacherProfile, Employee, UserLevel,
            ManagementRight, ProgramHead, ClassHour, ClassOffering, ClassTime, ClassAction, ClassChange, TeacherAssignment, Enrollment, GradeComponent, Assignment, AssignmentQuestion, Resource,
            AttendanceSheet, AttendanceRecord, ComponentMark, Submission, DiscussionReply,
-           StudentRequest, EmployeeLeave, QrScreen, StaffDay, ClassTaught, AbsenceCall, DocumentKind, Applicant, ApplicantNote, ApplicantDocument, StudentLogin, GradeScale, Setting)
+           StudentRequest, EmployeeLeave, QrScreen, StaffDay, ClassTaught, SalaryTerm, SalaryRate, SalaryLine, SalaryAccount, AbsenceCall, DocumentKind, Applicant, ApplicantNote, ApplicantDocument, StudentLogin, GradeScale, Setting)
 BY_NAME = {m.__tablename__: m for m in TRACKED}
 # what the database deletes by itself together with the row (ON DELETE CASCADE)
 WITH_IT = {
@@ -81,8 +85,9 @@ WITH_IT = {
                     (ClassTime, "class_offering_id"), (ClassChange, "class_offering_id")),
     Assignment: ((AssignmentQuestion, "assignment_id"),),
     Applicant: ((ApplicantNote, "applicant_id"),),
+    SalaryTerm: ((SalaryRate, "term_id"),),
     User: ((StudentProfile, "user_id"), (TeacherProfile, "user_id"), (Employee, "user_id"), (UserLevel, "user_id"),
-           (ManagementRight, "user_id"), (ProgramHead, "user_id")),
+           (ManagementRight, "user_id"), (ProgramHead, "user_id"), (SalaryAccount, "user_id")),
 }
 # never written: passwords and logins are secret
 SECRET = {"users": {"password_hash", "must_change_password", "temp_password_expires_at", "last_login_at", "email_confirmed_at",

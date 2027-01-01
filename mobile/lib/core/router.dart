@@ -26,6 +26,8 @@ import '../features/employees/employees_screens.dart';
 import '../features/employees/leave_common.dart' show MyLeaveScreen;
 import '../features/employees/leave_screens.dart';
 import '../features/employees/scan_screen.dart';
+import '../features/employees/salary_common.dart' show MySalaryScreen;
+import '../features/employees/salary_screens.dart' show SalaryApprovalsScreen, SalaryScreen;
 import '../features/employees/times_common.dart' show MyTimesScreen;
 import '../features/employees/times_screens.dart' show MissingScreen, TodayScreen;
 import '../features/grades/admin_grade_screens.dart';
@@ -88,6 +90,8 @@ Object redirectInputs(AuthState? auth) => switch (auth) {
     user.seesEmployees,
     user.asksLeave,
     user.seesTimes,
+    user.seesSalaries,
+    user.answersSalaries,
   ),
   LoggedOut() => 'out',
   NeedsCode() => 'code',
@@ -124,13 +128,21 @@ String? redirectFor(AuthState auth, String location) {
       if (location == '/office/employees' && !user.seesEmployees) return '/';
       if (location.startsWith('/office/employees/') && !user.opensEmployees) return '/';
       if (RegExp(r'^/office/employees/(new$|\d+/edit)').hasMatch(location) && !user.isHr) return '/';
-      if (location == '/my-leave' && !user.asksLeave) return '/';
+      if (location.startsWith('/office/salary-approvals')) {
+        if (!user.answersSalaries) return '/';
+      } else if (location.startsWith('/office/salary') && !user.seesSalaries) {
+        return '/';
+      }
+      if ((location == '/my-leave' || location == '/my-salary') && !user.asksLeave) return '/';
       if ((location == '/my-times' || location == '/scan') && !user.scans) return '/';
       if ((location == '/office/today' || location == '/office/missing') && !user.seesTimes) return '/';
       if (location == '/profile/work' && user.role == Role.student) return '/';
-      // the tile Approvals of somebody who answers only the leave of employees
+      // the tile Approvals of somebody who answers only the leave or the salaries of employees
       if (location.startsWith('/office/approvals') && !user.answersRequests) {
-        return location == '/office/approvals' && user.answersLeave ? '/office/leave-approvals' : '/';
+        if (location != '/office/approvals') return '/';
+        return user.answersLeave
+            ? '/office/leave-approvals'
+            : (user.answersSalaries ? '/office/salary-approvals' : '/');
       }
       if (location.startsWith('/requests') && user.role != Role.student) return '/';
       if (user.role == Role.staff && location != '/' && !_officePages.any(location.startsWith)) return '/';
@@ -165,6 +177,7 @@ const _officePages = [
   '/notifications',
   '/my-leave',
   '/my-times',
+  '/my-salary',
   '/scan',
 ];
 
@@ -183,6 +196,8 @@ const tileRoutes = {
   'my_leave': '/my-leave',
   'scan': '/scan',
   'my_times': '/my-times',
+  'my_salary': '/my-salary',
+  'salary': '/office/salary',
   'today': '/office/today',
   'missing': '/office/missing',
   'attendances': '/attendance',
@@ -244,7 +259,10 @@ const _soft = {
   '/timetable',
   '/my-leave',
   '/my-times',
+  '/my-salary',
   '/scan',
+  '/office/salary',
+  '/office/salary-approvals',
   '/office/today',
   '/office/missing',
   '/office/employees',
@@ -320,7 +338,19 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, s) => MyTimesScreen(month: DateTime.tryParse(s.uri.queryParameters['month'] ?? '')),
       ),
       GoRoute(path: '/office/today', builder: (_, _) => const TodayScreen()),
-      GoRoute(path: '/office/missing', builder: (_, _) => const MissingScreen()),
+      GoRoute(
+        path: '/office/missing',
+        builder: (_, s) => MissingScreen(month: DateTime.tryParse(s.uri.queryParameters['month'] ?? '')),
+      ),
+      GoRoute(path: '/my-salary', builder: (_, _) => const MySalaryScreen()),
+      GoRoute(
+        path: '/office/salary',
+        builder: (_, s) => SalaryScreen(
+          month: DateTime.tryParse(s.uri.queryParameters['month'] ?? ''),
+          show: s.uri.queryParameters['show'],
+        ),
+      ),
+      GoRoute(path: '/office/salary-approvals', builder: (_, _) => const SalaryApprovalsScreen()),
       GoRoute(
         path: '/feature/:key',
         // tiles that are built open their real screens

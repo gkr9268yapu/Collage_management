@@ -144,6 +144,16 @@ def may_decide_leave(user: User) -> bool:
     return "decide_leave" in rights_of(user)
 
 
+def may_see_salaries(user: User) -> bool:
+    """Every salary, only to look: HR, the founder, and management with this tick. Not the admin."""
+    return is_hr(user) or "see_salaries" in rights_of(user)
+
+
+def may_decide_salaries(user: User) -> bool:
+    """Agrees to salaries: the founder, or management with this tick (8.3). Not HR, which makes the list (8.7)."""
+    return "decide_salaries" in rights_of(user) and (is_founder(user) or not is_hr(user))
+
+
 def may_see_times(user: User) -> bool:
     """The pages Today and Missing records: HR, the founder and management with the tick "See employees". Management
     with only the tick "Leave" sees there the people whose times they correct (services/staff_times.py). Not the admin."""

@@ -292,14 +292,15 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 // Missing records
 // =====================================================================
 class MissingScreen extends ConsumerStatefulWidget {
-  const MissingScreen({super.key});
+  const MissingScreen({super.key, this.month});
+  final DateTime? month; // null = this month
 
   @override
   ConsumerState<MissingScreen> createState() => _MissingScreenState();
 }
 
 class _MissingScreenState extends ConsumerState<MissingScreen> {
-  DateTime? _month;
+  late DateTime? _month = widget.month;
 
   /// White card with rows; long lists open with a button.
   Widget _part(String title, String hint, List<Widget> rows) => Padding(

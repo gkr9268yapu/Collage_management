@@ -1,7 +1,7 @@
 /** Section changes and study breaks that an admin has checked. The founder, or management with this right, answers (Stage 12b). */
 import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { answersLeave, answersRequests } from '../../lib/access'
+import { answersLeave, answersRequests, answersSalaries } from '../../lib/access'
 import { api } from '../../lib/api'
 import { useGet, useSave } from '../../lib/data'
 import { fullDate } from '../../lib/format'
@@ -10,6 +10,7 @@ import type { AdminRequestOut, SectionMoves } from '../../lib/types'
 import { FormDialog, orNull } from '../../ui/form'
 import { Button, Load, Note } from '../../ui/kit'
 import { LeaveApprovals } from '../hr/LeaveApprovals'
+import { SalaryApprovals } from '../hr/SalaryApprovals'
 import { RequestList, type Tab } from '../shared/RequestList'
 import { Breaks, fromWhen, Moves, titleOf } from '../shared/requests'
 
@@ -18,16 +19,16 @@ const TABS: Tab[] = [
   { key: 'answered', name: 'Answered', search: { answered: 'true' }, none: 'Nothing answered yet.' },
 ]
 
-/** Two kinds of answers: what students ask for, and the leave of employees. Who may answer only one of them sees only that one. */
+/** Three kinds of answers: what students ask for, the leave of employees, and salaries. Everybody sees only the kinds they may answer. */
 export default function ApprovalsPage() {
   const me = useMe()
   const [params, setParams] = useSearchParams()
-  const both = answersRequests(me) && answersLeave(me)
-  const leave = answersLeave(me) && (!both || params.get('list') === 'leave')
-  const lists = both && <div className="seg text lists" role="radiogroup" aria-label="Which approvals?">{([['', 'Requests of students'], ['leave', 'Leave of employees']] as const).map(([v, name]) => (
-    <button key={v} type="button" role="radio" aria-checked={(v === 'leave') === leave} className={(v === 'leave') === leave ? 'on' : ''} onClick={() => setParams(v ? { list: v } : {}, { replace: true })}>{name}</button>
+  const may = ([['', 'Students', answersRequests(me)], ['leave', 'Leave', answersLeave(me)], ['salary', 'Salaries', answersSalaries(me)]] as const).filter(([, , on]) => on)
+  const shown = (may.find(([v]) => v === (params.get('list') ?? '')) ?? may[0]!)[0]
+  const lists = may.length > 1 && <div className="seg text lists" role="radiogroup" aria-label="Which approvals?">{may.map(([v, name]) => (
+    <button key={v} type="button" role="radio" aria-checked={v === shown} className={v === shown ? 'on' : ''} onClick={() => setParams(v ? { list: v } : {}, { replace: true })}>{name}</button>
   ))}</div>
-  return leave ? <LeaveApprovals lists={lists} /> : <StudentApprovals lists={lists} />
+  return shown === 'salary' ? <SalaryApprovals lists={lists} /> : shown === 'leave' ? <LeaveApprovals lists={lists} /> : <StudentApprovals lists={lists} />
 }
 
 function StudentApprovals({ lists }: { lists: ReactNode }) {

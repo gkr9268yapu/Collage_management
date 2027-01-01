@@ -85,7 +85,7 @@ def test_hr_adds_a_guard_and_a_teacher(client, db, world, hr):
     user = db.get(User, e["id"])
     assert (user.role, user.levels) == ("staff", set())  # no access: only the founder or management gives it
     t = ok(add(client, hr, "Tara Sen", "teacher", program_id=world.bit.id, position="Lecturer"))["employee"]
-    assert (t["login_id"], t["program"], t["position"], t["tabs"]) == ("T-1001", "BIT", "Lecturer", ["overview", "timetable", "times", "leave"])
+    assert (t["login_id"], t["program"], t["position"], t["tabs"]) == ("T-1001", "BIT", "Lecturer", ["overview", "timetable", "times", "leave", "salary"])
     assert ok(add(client, hr, "Uma Sen", "teacher"))["employee"]["login_id"] == "T-1002"
     # the first password works, in the app too
     r = client.post(f"{API}/auth/login", json={"login_id": "E-1001", "password": new["temporary_password"]})

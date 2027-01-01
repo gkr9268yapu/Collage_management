@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { answersLeave, answersRequests, asksLeave, givesAccess, isHr, makesCalls, roleName, seesRecords, seesReports } from '../../lib/access'
+import { answersLeave, answersRequests, answersSalaries, asksLeave, givesAccess, isHr, makesCalls, roleName, seesRecords, seesReports } from '../../lib/access'
 import { useGet } from '../../lib/data'
 import { ago, hours, isoDay, kindName, longDay, many, roomName, when } from '../../lib/format'
 import { useMe } from '../../lib/session'
@@ -9,6 +9,7 @@ import { Bar, Button, Empty, LinkButton, Load, PageHead, Tag } from '../../ui/ki
 import { Icon, type IconName } from '../../ui/icons'
 import { RequestBoard } from '../admin/Board'
 import { LeaveWaiting } from '../hr/LeaveWaiting'
+import { SalaryWaiting } from '../hr/SalaryWaiting'
 import { useQueries } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { keyOf } from '../../lib/data'
@@ -25,6 +26,7 @@ export function HomePage() {
       <PageHead title={longDay(isoDay(new Date()))} sub={current ? (week ? `Week ${week} of ${current.weeks}, ${current.name}` : current.name) : 'No current session'} />
       {answersRequests(me) && <RequestBoard />}
       {answersLeave(me) && <LeaveWaiting />}
+      {answersSalaries(me) && <SalaryWaiting />}
       <Load q={home}>
         {(h) => (
           <div className="split home">
@@ -83,19 +85,22 @@ export function OfficeHomePage() {
     { may: isHr(me), title: 'Today', text: 'Who is here, who is late, and who is on leave.', icon: 'approve' as const, to: '/today' },
     { may: isHr(me), title: 'Missing records', text: 'Forgotten scans and classes without attendance. Ask the person, then write what is right.', icon: 'info' as const, to: '/missing' },
     { may: isHr(me), title: 'Leave', text: 'Check what the employees ask for, send it on, and see who is on leave now.', icon: 'mail' as const, to: '/leave' },
+    { may: isHr(me), title: 'Salary', text: 'The list of each month: open questions, send it, and write what was paid.', icon: 'money' as const, to: '/salary' },
     { may: makesCalls(me), title: 'Absent today', text: 'Students who are absent without an approved leave. Call them, and write what you hear.', icon: 'phone' as const, to: '/absent' },
     { may: seesRecords(me), title: 'Students', text: 'The record of every student: details, attendance, marks, grades and history. Only to look.', icon: 'cap' as const, to: '/records' },
     { may: seesReports(me), title: 'Reports', text: 'How many students study here, how many came and left, and where they come from. Only numbers.', icon: 'pie' as const, to: '/reports' },
     { may: asksLeave(me), title: 'My times', text: 'When you arrived and left, and “I forgot to scan”.', icon: 'clock' as const, to: '/my-times' },
     { may: asksLeave(me), title: 'My leave', text: 'Ask for leave, read the answer, and see how many paid days are left.', icon: 'sun' as const, to: '/my-leave' },
+    { may: asksLeave(me), title: 'My salary', text: 'Every month that was paid, with the slip as a PDF.', icon: 'money' as const, to: '/my-salary' },
     { may: givesAccess(me), title: 'People and access', text: 'Add the people who work at the college, and choose what each of them may see and change.', icon: 'key' as const, to: '/access' },
   ].filter((d) => d.may)
-  const answers = answersRequests(me) || answersLeave(me) // then the main button is an answer, else it is the first door
+  const answers = answersRequests(me) || answersLeave(me) || answersSalaries(me) // then the main button is an answer, else it is the first door
   return (
     <>
       <PageHead title={longDay(isoDay(new Date()))} sub={`Welcome, ${me.full_name}`} />
       {answersRequests(me) && <RequestBoard />}
       {answersLeave(me) && <LeaveWaiting />}
+      {answersSalaries(me) && <SalaryWaiting />}
       {doors.length > 0 && (
         <div className="doors">
           {doors.map((d, i) => (
@@ -108,7 +113,7 @@ export function OfficeHomePage() {
         </div>
       )}
       {givesAccess(me) ? <p className="mute">The other pages for your work come with the next stages.</p>
-        : !answersRequests(me) && !answersLeave(me) && doors.length < 2 && me.levels.length > 0 && <p className="mute">The other pages for {roleName(me)} come with the next stages.</p>}
+        : !answers && doors.length < 2 && me.levels.length > 0 && <p className="mute">The other pages for {roleName(me)} come with the next stages.</p>}
     </>
   )
 }

@@ -20,7 +20,7 @@ def test_defaults(client, admin_headers):
     assert (s["paid_leave_days"], s["sick_leave_days"], s["half_day_hour"]) == ("12", "0", "13")  # leave of employees
     assert (s["leave_year_month"], s["leave_year_day"]) == ("1", "1")
     assert (s["work_start"], s["work_end"], s["late_minutes"], s["scan_reminder_minutes"]) == ("10:00", "17:00", "10", "10")
-    assert len(s) == 24
+    assert len(s) == 28
 
 
 def test_the_work_hours_are_times(client, admin_headers):
