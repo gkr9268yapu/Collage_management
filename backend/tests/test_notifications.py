@@ -283,8 +283,9 @@ def test_every_page_clears_the_notifications_that_lead_to_it(client, db, world):
 
 
 def test_every_kind_of_notification_has_a_page(client):
-    """A new kind without a page would stay new for ever when its page is opened directly."""
-    assert {t for types, _ in inbox.PAGES.values() for t in types} | {"chat"} == set(notify.KIND_FOR_TYPE)
+    """A new kind without a page would stay new for ever when its page is opened directly.
+    Chats and notices know by themselves what was opened."""
+    assert {t for types, _ in inbox.PAGES.values() for t in types} | {"chat", "notice", "class_notice"} == set(notify.KIND_FOR_TYPE)
 
 
 def test_only_known_pages(client, world):

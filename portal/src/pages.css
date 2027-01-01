@@ -1107,3 +1107,80 @@ summary.salary-line small { display: inline; margin-left: 8px; }
   .rate-row { grid-template-columns: minmax(0, 1fr) 110px; }
   .rate-row .btn { grid-column: 1 / -1; justify-self: start; margin-top: -8px; }
 }
+
+/* ---------- notices, and who opened what (Stage 19) ---------- */
+.chat-page.alone .chat { grid-template-columns: minmax(0, 1fr); max-width: 900px; }
+.chat-page.alone .room-back { display: none; }
+.pad { padding: 13px 16px; }
+.notice { max-width: 760px; margin: 0 auto 14px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow-wrap: anywhere; }
+.notice.fresh { border-color: var(--link); }
+.notice > header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+.notice > header > div { flex: 1; min-width: 0; }
+.notice > header small { display: block; }
+.notice > header > small { text-align: right; white-space: nowrap; }
+.notice .tag { padding: 0 7px; font-size: 13px; }
+.notice .event { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--link); }
+.notice > footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.notice > footer > span { margin-left: auto; }
+.readers h3 { margin: 16px 0 6px; }
+.readers h3:first-child { margin-top: 0; }
+.dialog .readers ul { max-height: 34vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.readers li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+.readers li:last-child { border-bottom: 0; }
+.remind { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
+.choose { min-width: 0; margin: 0 0 16px; padding: 0; border: 0; }
+.choose legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
+.choose > .spread { gap: 10px; margin-bottom: 8px; }
+.choices { max-height: 220px; padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--r); overflow-y: auto; }
+.choices .check { margin: 0; padding: 5px 0; }
+.new-notice .check small { display: block; }
+.new-notice > .check { margin-bottom: 16px; }
+.gets { margin: 16px 0 0; }
+.coming ul { margin: 0; padding: 0; list-style: none; }
+.coming li { border-top: 1px solid var(--line); }
+.coming li:first-child { border-top: 0; }
+.coming a { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px; padding: 9px 4px; color: inherit; text-decoration: none; }
+.coming a:hover { background: var(--soft); }
+.coming a > b { color: var(--link); }
+.coming small { display: block; color: var(--mute); }
+.coming em { display: -webkit-box; overflow: hidden; font-style: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* the whole text is in Notices */
+.upcoming ~ .coming { margin-bottom: 34px; }
+.feet { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; font-size: 15px; }
+.feet .link { display: inline-flex; align-items: center; gap: 5px; }
+.seen { display: inline-flex; align-items: center; gap: 4px; color: var(--ok-ink); }
+.emojis { position: relative; display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.emoji { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 1px 10px; border: 1px solid var(--line); border-radius: 14px; background: none; color: inherit; font: inherit; font-size: 15px; white-space: nowrap; }
+button.emoji { cursor: pointer; }
+button.emoji:hover { border-color: var(--line-strong); background: var(--soft); }
+.emoji.on { border-color: var(--link); background: var(--tint); font-weight: 650; }
+.emoji.add { color: var(--mute); }
+.picker { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; } /* in the line: a window would be cut off by the edge of the list */
+.picker button { width: 40px; height: 34px; border: 0; background: none; font-size: 21px; line-height: 1; cursor: pointer; }
+.picker button:hover, .picker button:focus-visible { background: var(--soft); }
+.told { margin-bottom: 14px; }
+.questions { margin: 0; padding: 0; list-style: none; }
+.questions > li { padding: 16px 0; border-top: 1px solid var(--line); }
+.qpost { display: flex; gap: 11px; }
+.qpost > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.qpost header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; }
+.dialog .qpost p { margin: 2px 0 0; }
+.qpost .tag { padding: 0 7px; font-size: 13px; }
+.post-tools { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 3px; font-size: 15px; }
+.answers { display: grid; gap: 12px; justify-items: start; margin: 12px 0 0 15px; padding-left: 20px; border-left: 2px solid var(--line); }
+.answers > * { width: 100%; }
+.answers > .btn { width: auto; }
+.write .field { margin-bottom: 8px; }
+.write { margin-bottom: 14px; }
+.answers .write { margin-bottom: 0; }
+.rcard.material .block-head { flex-wrap: wrap; }
+.rcard.material .tabs { margin: 0; }
+.rcard.material .scroll { margin: 10px -8px 0; }
+.rcard.material .programs { min-width: 700px; }
+@media (max-width: 760px) {
+  .notice { padding: 12px 13px; }
+  .notice > header { flex-wrap: wrap; }
+  .notice > header > small { width: 100%; text-align: left; }
+  .notice > header > small br { display: none; }
+  .coming a { grid-template-columns: 92px minmax(0, 1fr); gap: 10px; }
+  .answers { margin-left: 6px; padding-left: 12px; }
+}

@@ -45,6 +45,8 @@ A mobile app for a college with three separate roles: Student, Teacher and Admin
 
 **Salary (Stage 18, added 2027-01-02):** HR writes the amount of each employee: for a month, for a part-time teacher for each class (one subject can have another amount), for other part-time people for each day worked. HR adds additions, deductions and tax, for one month or for every month, and the bank account. At the end of the English month the system calculates every salary. Leave with deduction and absence without leave reduce it; 3 late days cost half a day (a setting). HR sends the list, and the founder, or management with the tick "Salaries", agrees or asks HR about one person. Special cases such as a new amount come first. Then HR pays with the bank and marks it as paid. Every employee sees only the own paid months, with a slip as PDF, and can ask HR about them. A change after the list was sent comes as a correction into the next month. HR and the founder can download an Excel list on the website; each download is in the change history. Nobody agrees to the own salary. The system sends no money and calculates no tax. Website and app.
 
+**Notices, opened documents and questions (Stage 19, added 2027-01-02):** the admin writes a notice to everybody, or to chosen programs, sections, subjects or classes; a teacher only to the own classes. It can have a photo or a file, and a date that stands on Home until that day is over. All notices are in one chat "Notices", where nobody answers. The writer and the admin see who has opened it. For each document and link the teacher sees which students have opened it, and can remind the others once a day; students are told so on the page. Students give one of six emojis, and ask questions that the whole class reads with the name; the teacher and classmates answer, and the teacher can mark one answer as right. The admin and the founder see the study material by teacher and by course in Reports. None of this changes marks, attendance or the timetable. Website and app.
+
 Access is enforced on the server, not just hidden in the UI. A teacher must never be able to fetch data for a subject they are not assigned to.
 
 ## Login and session
@@ -83,7 +85,7 @@ Access is enforced on the server, not just hidden in the UI. A teacher must neve
 - Works like a WhatsApp-style group chat per subject and section.
 - Flow: Teacher opens Announcement, sees their subjects (e.g. 2 subjects), picks a subject (e.g. Information Technology), sees its sections (e.g. N and M), picks a section and chats with all students of that subject and section. Another subject (e.g. Basic of Python) can have different sections (J, K, L).
 - A "+" button lets teachers send files and study materials, photos, and polls.
-- Students can read messages and vote in polls. Admin can view and moderate all announcements.
+- Students read and write messages and vote in polls. Admin can view and moderate all announcements.
 
 ### 4b. Resources (added 2026-12-23, website and app)
 - Every subject has a Resources page with documents (PDF, PowerPoint, ...) and links to online tools.

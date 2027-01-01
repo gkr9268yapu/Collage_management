@@ -1339,6 +1339,46 @@ amount, lines (HR)  +  leave, late days, absent days, classes taught
 
 - **Tests:** `test_salary.py`, `test_permission_table.py`, `portal/src/test/salary.test.tsx`, `mobile/test/salary_test.dart`.
 
+## 8zz. Notices, opened documents, emojis and questions (Stage 19)
+
+One notice reaches everybody who should read it. A teacher sees who has opened a document. A class can ask under a document.
+
+```
+notice: audience (everybody / programs / sections / subjects / classes)
+   -> the list of people, each one once   -> notice_people (opened_at empty = not opened)
+   -> one notification for each person    -> chat "Notices"  -> opened -> "Opened by 61 of 84"
+```
+
+- **Who writes** (`services/notices.py`): the admin to all, a teacher to the own classes of the running session, nobody else. The
+  founder reads all notices. The others read what was sent to them.
+- **Who gets it is written down when it is sent.** Somebody who comes later gets only the notices whose date is still to come.
+- **A change** counts as new again, without a second pop-up. A removed notice is gone for everybody, with its notification.
+- **A notice never cancels a class.** The page says so and links to Class control.
+- **Opened** (`services/resource_people.py`): the server writes it when it gives a file to a student of the class. Looking and
+  downloading are the same. For a link the app or website sends `POST /resources/{id}/opened`. The word is "opened", never "read".
+- **Who sees the names:** the teachers of the class, the admin, and the founder in Reports. A student sees only the own tick. Students
+  are told on the page and in the Privacy Policy. Counting starts on the day this version is installed.
+- **Remind:** the students who have not opened a document get one notification, at most once in 24 hours.
+- **Questions** (`services/resource_questions.py`): students ask, the teacher, the admin and classmates answer. The answer of a teacher
+  stands first. One answer can be marked as right. Only the teachers get a new question, only the asker gets the answers.
+- **Only the running session.** An old class and a study break are read only. Nothing here changes marks or attendance.
+- **Way back:** an emoji with another tap; notice, document, question and answer that a teacher or admin removed in the change history.
+  Removing the own question or answer is final, like in the class chat; answers of others stay.
+- **Tables** (migration 0034): `notices`, `notice_people`, `resource_views`, `resource_reactions`, `resource_questions`; `resources` has
+  `removed_at` and `reminded_at`.
+
+| Who | Endpoints |
+|---|---|
+| Everybody who is logged in | `GET /notices`, `GET /notices/chat`, `POST /notices/opened`; `/me/home` has `coming_up` and `questions` |
+| Admin, teacher (own classes) | `GET /notices/choices`, `POST /notices/count`, `POST /notices`, `PUT`/`DELETE /notices/{id}`, `GET /notices/{id}/people` |
+| Student of the class | `POST /resources/{id}/opened`, `PUT /resources/{id}/reaction`, `POST /resources/{id}/questions` |
+| Teacher of the class, admin | `GET /resources/{id}/opened` (the founder too), `POST /resources/{id}/remind`, `PUT /questions/{id}/right` |
+| The class, its teachers, admin | `GET /resources/{id}/questions`, `POST /questions/{id}/answers`, `PUT`/`DELETE /questions/{id}` |
+| Admin, founder | `GET /reports/material`, `GET /reports/material/{offering_id}` |
+
+- **Tests:** `test_notices.py`, `test_material.py`, `test_permission_table.py`, `portal/src/test/notices.test.tsx`,
+  `mobile/test/notices_test.dart`, `mobile/test/material_test.dart`.
+
 ## 9. Checking the schema
 
 Needs MySQL 8.0.16 or newer (not installed on this PC yet).

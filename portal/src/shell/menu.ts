@@ -3,7 +3,7 @@ import type { Page } from '../lib/access'
 import type { IconName } from '../ui/icons'
 
 export interface Item { to: string; icon: IconName; label: string; on?: RegExp }
-export const CHAT = /\/chat/
+export const CHAT = /\/chat|^\/notices/
 const ITEMS: Record<Page, Item> = {
   home: { to: '/', icon: 'home', label: 'Home', on: /^\/$/ },
   students: { to: '/students', icon: 'cap', label: 'Students', on: /^\/(students|records)/ },
@@ -16,6 +16,7 @@ const ITEMS: Record<Page, Item> = {
   work: { to: '/work', icon: 'doc', label: 'Assignments', on: /\/work/ },
   grades: { to: '/grades', icon: 'chart', label: 'Gradebook', on: /\/grades/ },
   chats: { to: '/chats', icon: 'chat', label: 'Announcements', on: CHAT },
+  notices: { to: '/notices', icon: 'chat', label: 'Notices', on: CHAT },
   requests: { to: '/requests', icon: 'mail', label: 'Requests' },
   inquiries: { to: '/inquiries', icon: 'call', label: 'Inquiries' },
   applications: { to: '/applications', icon: 'doc', label: 'Applications' },

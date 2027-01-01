@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import utcnow
-from app.models import Applicant, ApplicantDocument, Message, Resource, StoredFile, StudentRequest, SubmissionVersion, User, submission_files, version_files
+from app.models import Applicant, ApplicantDocument, Message, Notice, Resource, StoredFile, StudentRequest, SubmissionVersion, User, submission_files, version_files
 from app.services.previews import picture_of
 from app.services.settings import get_int
 
@@ -22,7 +22,8 @@ _ROUND = 200
 # An earlier version of an answer and a chat message that was removed for everyone don't count. The papers of a person
 # who was refused don't count either: they are private, so they go after the same time.
 _IN_USE = or_(
-    exists().where(Resource.file_id == StoredFile.id),
+    exists().where(Resource.file_id == StoredFile.id, Resource.removed_at.is_(None)),
+    exists().where(Notice.file_id == StoredFile.id, Notice.removed_at.is_(None)),
     exists().where(User.avatar_file_id == StoredFile.id),
     exists().where(StudentRequest.file_id == StoredFile.id),
     exists().where(submission_files.c.file_id == StoredFile.id),
@@ -53,6 +54,10 @@ def forget_old(db: Session) -> int:
     old = list(db.scalars(select(StoredFile).where(StoredFile.unused_since < limit, ~_IN_USE)
                           .order_by(StoredFile.id).limit(_ROUND).with_for_update(of=StoredFile)))
     ids, paths = [f.id for f in old], [get_settings().upload_dir / f.storage_path for f in old]
+    from app.services import notices, resource_people  # they use this file too
+
+    notices.forget_old(db, limit, ids)
+    resource_people.forget_old(db, limit, ids)
     if ids:
         db.execute(update(Message).where(Message.file_id.in_(ids)).values(file_id=None))
         db.execute(delete(version_files).where(version_files.c.file_id.in_(ids)))

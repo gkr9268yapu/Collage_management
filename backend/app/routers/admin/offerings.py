@@ -15,7 +15,7 @@ from app.models import (
 from app.schemas.academics import OfferingIn, OfferingOut, TeacherAssignIn, TimetableResultOut, offering_out
 from app.schemas.people import EnrollIdsIn, EnrollImportResult, EnrollmentOut, EnrollResult
 from app.schemas.timetable import ClassTimesIn, ClassTimesOut
-from app.services import class_teachers, class_times
+from app.services import class_teachers, class_times, resource_people
 from app.services import enrollments as svc
 from app.services.timetable import import_timetable
 from app.services.table_import import MAX_IMPORT_BYTES, read_table
@@ -80,6 +80,7 @@ def update_offering(offering_id: int, body: OfferingIn, db: Session = Depends(ge
 @router.delete("/offerings/{offering_id}", status_code=NO_CONTENT)
 def delete_offering(offering_id: int, db: Session = Depends(get_db)):
     offering = _get_offering(db, offering_id)
+    resource_people.forget_removed(db, offering_id)
     delete_or_409(db, offering, "Class has students, records or resources. Remove the enrollments and resources first.")
     return Response(status_code=NO_CONTENT)
 

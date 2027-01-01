@@ -88,8 +88,35 @@ class TodayClass {
   );
 }
 
+/// A notice with a date that is not over yet.
+typedef ComingUp = ({int id, String text, DateTime day, String sentTo});
+
+/// Teacher: a question under one of my documents that no teacher has answered.
+class OpenQuestion {
+  OpenQuestion.fromJson(Map<String, dynamic> j)
+    : id = j['id'] as int,
+      resourceId = j['resource_id'] as int,
+      title = j['title'] as String,
+      body = j['body'] as String,
+      about = '${j['author']}, ${j['subject_code']}, section ${j['section_name']}',
+      createdAt = parseUtc(j['created_at'] as String);
+  final int id;
+  final int resourceId;
+  final String title; // of the document
+  final String body;
+  final String about; // "Asha Rai, IT101, section N"
+  final DateTime createdAt;
+}
+
 class HomeCard {
-  const HomeCard({this.work = const [], this.classesToday = const [], this.classesTotal = 0, this.classesTaken = 0});
+  const HomeCard({
+    this.work = const [],
+    this.classesToday = const [],
+    this.classesTotal = 0,
+    this.classesTaken = 0,
+    this.comingUp = const [],
+    this.questions = const [],
+  });
 
   final List<UpcomingWork> work;
   final List<TodayClass> classesToday;
@@ -97,6 +124,8 @@ class HomeCard {
   /// How many classes meet today (teacher: mine; admin: all), and how many have attendance.
   final int classesTotal;
   final int classesTaken;
+  final List<ComingUp> comingUp;
+  final List<OpenQuestion> questions;
 
   factory HomeCard.fromJson(Map<String, dynamic> j) => HomeCard(
     work: [for (final w in j['work'] as List? ?? const []) UpcomingWork.fromJson(w as Map<String, dynamic>)],
@@ -105,6 +134,16 @@ class HomeCard {
     ],
     classesTotal: j['classes_total'] as int? ?? 0,
     classesTaken: j['classes_taken'] as int? ?? 0,
+    comingUp: [
+      for (final c in (j['coming_up'] as List? ?? const []).cast<Map<String, dynamic>>())
+        (
+          id: c['id'] as int,
+          text: c['text'] as String,
+          day: DateTime.parse(c['event_date'] as String),
+          sentTo: c['sent_to'] as String,
+        ),
+    ],
+    questions: [for (final q in j['questions'] as List? ?? const []) OpenQuestion.fromJson(q as Map<String, dynamic>)],
   );
 }
 

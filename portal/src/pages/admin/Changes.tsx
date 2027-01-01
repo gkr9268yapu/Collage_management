@@ -16,9 +16,9 @@ const PAGE = 50
 type Kinds = Partial<Record<ChangeOut['kind'], string>>
 const OFFICE: Kinds = {
   access: 'Access', people: 'People', programs: 'Programs, subjects, sections', sessions: 'Sessions and holidays', classes: 'Classes and teachers',
-  enrollments: 'Students in classes', requests: 'Requests of students', leave: 'Leave of employees', times: 'Arrival times', salary: 'Salary', calls: 'Calls of Reception', applicants: 'Inquiries and applications', grades: 'Mark parts and letters', settings: 'Settings',
+  enrollments: 'Students in classes', requests: 'Requests of students', leave: 'Leave of employees', times: 'Arrival times', salary: 'Salary', calls: 'Calls of Reception', applicants: 'Inquiries and applications', grades: 'Mark parts and letters', settings: 'Settings', notices: 'Notices',
 }
-const CLASSES: Kinds = { attendance: 'Attendance', marks: 'Marks', work: 'Assignments and DQs', resources: 'Resources' }
+const CLASSES: Kinds = { attendance: 'Attendance', marks: 'Marks', work: 'Assignments and DQs', resources: 'Resources', notices: 'Notices' }
 const DONE = { added: 'Added', changed: 'Changed', deleted: 'Deleted' }
 
 /** All changes this person may see, or with a class in the address only the work in that class. */
@@ -57,7 +57,7 @@ export default function ChangesPage() {
     <div className={open ? 'with-panel open' : 'with-panel'}>
       <div>
         <PageHead crumb={o.data && <ClassCrumb o={o.data} />} title="Change history"
-          sub={`${offering ? 'Attendance, marks, assignments and resources of this class.' : founder ? 'Every change in the college.' : both ? 'What the admins changed, and the work in all classes.' : 'What your level changed.'} Click a change to see it, or to revert it.`} />
+          sub={`${offering ? 'Attendance, marks, assignments, resources and notices of this class.' : founder ? 'Every change in the college.' : both ? 'What the admins changed, and the work in all classes.' : 'What your level changed.'} Click a change to see it, or to revert it.`} />
         {both && <TabButtons value={area as 'office' | 'classes'} onChange={(v) => { setKind(''); setPage(0); setParams(v === 'classes' ? { area: v } : {}, { replace: true }) }} items={[['office', 'Office'], ['classes', 'Classes']]} />}
         <div className="filters">
           <SearchBox value={find} onChange={filter(setFind)} placeholder="Person or thing" />

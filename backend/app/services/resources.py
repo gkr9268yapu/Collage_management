@@ -5,7 +5,8 @@ Who may do what (checked here, on the server):
 - Add, change, remove: the class's teachers while the session is CURRENT; the admin always.
 - A teacher may add the same thing to their other sections of the subject in one go. The file is
   stored once. When the last class that has it removes it, it is kept for a while, so that Change history can
-  bring it back (services/files.py).
+  bring it back (services/files.py). The row stays too (removed_at), with the questions and who opened it.
+- Who opened it, the emojis and the questions: services/resource_people.py and resource_questions.py.
 """
 import re
 from datetime import datetime
@@ -19,10 +20,12 @@ from app.core.access import SEE, get_offering_for_user, may, visible_offerings_s
 from app.core.levels import is_admin
 from app.core.config import get_settings
 from app.core.database import utcnow
-from app.models import ClassOffering, Resource, User
+from app.core.student_fields import STUDYING
+from app.models import ClassOffering, Resource, ResourceView, User
 from app.schemas.resources import OtherClass, ResourceEdit, ResourceOut, ResourcesOut
 from app.services.assignments import file_out, require_staff_can_change, save_file
 from app.services.files import note_use
+from app.services import resource_people as people_svc
 
 MAX_TITLE, MAX_DESCRIPTION, MAX_URL = 200, 500, 2000
 UNPROCESSABLE = status.HTTP_422_UNPROCESSABLE_CONTENT
@@ -78,9 +81,21 @@ def _clean_description(text: str | None) -> str | None:
 
 
 # ---------- output ----------
-def resource_out(r: Resource) -> ResourceOut:
+def resource_out(r: Resource, **more) -> ResourceOut:
     return ResourceOut(id=r.id, offering_id=r.class_offering_id, title=r.title, description=r.description,
-                       file=None if r.file is None else file_out(r.file), url=r.url, created_at=r.created_at)
+                       file=None if r.file is None else file_out(r.file), url=r.url, created_at=r.created_at, **more)
+
+
+def _with_numbers(db: Session, user: User, offering: ClassOffering, rows: list[Resource]) -> list[ResourceOut]:
+    """Each one with its emojis and questions; for the teacher how many opened it, for a student the own tick."""
+    ids = [r.id for r in rows]
+    emojis, asked = people_svc.reactions(db, user, ids), people_svc.question_counts(db, ids)
+    opened = people_svc.opened_counts(db, ids) if people_svc.sees_opened(db, user, offering) else None
+    students = len(people_svc.students_of(db, offering.id)) if opened is not None else None
+    mine = set(db.scalars(select(ResourceView.resource_id).where(ResourceView.resource_id.in_(ids), ResourceView.student_id == user.id)))
+    return [resource_out(r, i_opened=r.id in mine if user.role == "student" else None,
+                         opened=None if opened is None else opened.get(r.id, 0), students=students, reactions=emojis[r.id],
+                         questions=asked.get(r.id, (0, 0))[0], open_questions=asked.get(r.id, (0, 0))[1]) for r in rows]
 
 
 def _other_classes(db: Session, user: User, offering: ClassOffering) -> list[ClassOffering]:
@@ -92,13 +107,14 @@ def _other_classes(db: Session, user: User, offering: ClassOffering) -> list[Cla
 
 
 def resources_of(db: Session, user: User, offering: ClassOffering) -> ResourcesOut:
-    rows = db.scalars(select(Resource).where(Resource.class_offering_id == offering.id)
+    rows = db.scalars(select(Resource).where(Resource.class_offering_id == offering.id, Resource.removed_at.is_(None))
                       .order_by(Resource.created_at.desc(), Resource.id.desc())).all()
-    edit = can_edit(db, user, offering)
+    edit, shown = can_edit(db, user, offering), _with_numbers(db, user, offering, list(rows))
     return ResourcesOut(
-        documents=[resource_out(r) for r in rows if r.file_id is not None],
-        links=[resource_out(r) for r in rows if r.url is not None],
+        documents=[r for r in shown if r.file is not None],
+        links=[r for r in shown if r.url is not None],
         can_edit=edit,
+        can_react=user.role == "student" and offering.academic_session.status == "current" and user.student_profile.study_status == STUDYING,
         other_classes=[OtherClass(id=o.id, section=o.section.name) for o in _other_classes(db, user, offering)]
         if edit else [],
         max_file_mb=get_settings().max_resource_bytes // (1024 * 1024),
@@ -133,7 +149,7 @@ def add(db: Session, user: User, offering: ClassOffering, title: str, descriptio
 
 def _get_to_change(db: Session, user: User, resource_id: int) -> Resource:
     r = db.get(Resource, resource_id)
-    if r is None:
+    if r is None or r.removed_at is not None:
         raise _error(status.HTTP_404_NOT_FOUND, "This was already removed")
     require_staff_can_change(user, get_offering_for_user(db, user, r.class_offering_id))
     return r
@@ -151,14 +167,13 @@ def change(db: Session, user: User, resource_id: int, body: ResourceEdit) -> Res
 
 def remove(db: Session, user: User, resource_id: int) -> None:
     r = _get_to_change(db, user, resource_id)
-    file_id = r.file_id
-    db.delete(r)
-    note_use(db, [file_id])  # another section may still have it
+    r.removed_at = now()
+    note_use(db, [r.file_id])  # another section may still have it
     db.commit()
 
 
 # ---------- downloading ----------
 def resource_file_readable(db: Session, user: User, file_id: int) -> bool:
     """Anyone who may open a class that has this file."""
-    classes = select(Resource.class_offering_id).where(Resource.file_id == file_id)
+    classes = select(Resource.class_offering_id).where(Resource.file_id == file_id, Resource.removed_at.is_(None))
     return db.scalar(visible_offerings_stmt(user, SEE).where(ClassOffering.id.in_(classes)).limit(1)) is not None

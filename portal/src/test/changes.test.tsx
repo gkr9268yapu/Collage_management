@@ -45,7 +45,7 @@ describe('Change history', () => {
     expect(screen.queryByRole('option', { name: 'Attendance' })).toBeNull()
     await userEvent.click(screen.getByRole('tab', { name: 'Classes' }))
     expect(await find('button', /Took the attendance/)).toBeVisible()
-    expect(screen.getAllByRole('option').map((x) => x.textContent)).toEqual(['All', 'Attendance', 'Marks', 'Assignments and DQs', 'Resources'])
+    expect(screen.getAllByRole('option').map((x) => x.textContent)).toEqual(['All', 'Attendance', 'Marks', 'Assignments and DQs', 'Resources', 'Notices'])
     expect(sent.at(-1)!.path).toBe('/changes?area=classes&limit=50&offset=0')
   })
   it('management sees only its own level, so it has nothing to switch', async () => {

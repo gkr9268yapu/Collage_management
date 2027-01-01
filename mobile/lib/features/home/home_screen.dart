@@ -13,6 +13,7 @@ import '../employees/salary_screens.dart' show SalaryWaitingCard;
 import '../notifications/notification_providers.dart';
 import '../profile/person_avatar.dart';
 import 'approvals_card.dart';
+import 'coming_up_card.dart';
 import 'home_menu.dart';
 import 'home_providers.dart';
 import 'tiles.dart';
@@ -83,7 +84,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                 ref.invalidate(leaveWaitingProvider);
                 ref.invalidate(salaryApprovalsProvider);
                 try {
-                  if (role != Role.staff) await ref.read(homeCardProvider.future);
+                  await ref.read(homeCardProvider.future);
                   if (auth.user.answersRequests) await ref.read(approvalsBoardProvider.future);
                   if (auth.user.answersLeave) await ref.read(leaveWaitingProvider.future);
                   if (auth.user.answersSalaries) await ref.read(salaryApprovalsProvider(false).future);
@@ -114,6 +115,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                       const SalaryWaitingCard(),
                       const SizedBox(height: 18),
                     ],
+                    if (!auth.offline) const ComingUpCard(), // below what waits for an answer
+                    if (!auth.offline && role == Role.teacher) const QuestionsCard(),
                     if (squares.isNotEmpty)
                       GridView.count(
                         key: const Key('tile_grid'),

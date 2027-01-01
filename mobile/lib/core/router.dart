@@ -50,6 +50,9 @@ import '../features/notifications/notifications_screen.dart';
 import '../features/search/my_teachers_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/admin/new_students_screen.dart';
+import '../features/announcements/notices_screens.dart';
+import '../features/course/material_screens.dart';
+import '../features/office/material_report.dart';
 import '../features/office/access_screens.dart';
 import '../features/office/changes_screens.dart';
 import '../features/office/reports_screen.dart';
@@ -116,6 +119,9 @@ String? redirectFor(AuthState auth, String location) {
       if (location.startsWith('/office/access') && !user.givesAccess) return '/';
       if (location.startsWith('/office/changes') && !user.seesChanges) return '/';
       if (location.startsWith('/office/reports') && !user.seesReports) return '/';
+      if (location.startsWith('/office/reports/material') && !user.isAdmin && !user.isFounder) return '/';
+      if (location == '/notices/new' && user.role != Role.teacher && !user.isAdmin) return '/';
+      if (location.startsWith('/opened/') && user.role == Role.student) return '/';
       if (location.startsWith('/office/requests') && !user.isAdmin) return '/';
       if (location.startsWith('/office/class-control') && !user.seesControl) return '/';
       if (location.startsWith('/timetable') && !user.seesTimetable) return '/';
@@ -175,6 +181,8 @@ const _officePages = [
   '/feature/',
   '/profile',
   '/notifications',
+  '/notices',
+  '/opened/',
   '/my-leave',
   '/my-times',
   '/my-salary',
@@ -183,6 +191,7 @@ const _officePages = [
 
 /// Tiles that have real screens for every role.
 const tileRoutes = {
+  'notices': '/notices',
   'timetable': '/timetable',
   'control': '/office/class-control',
   'access': '/office/access',
@@ -240,6 +249,8 @@ final _noBar = {
   '/grades/class/:id/parts',
   '/resources/class/:id/new',
   '/resources/class/:id/edit/:resource',
+  '/resources/:id/questions',
+  '/notices/new',
   '/admin/subjects/:id/parts',
   '/admin/grade-scale',
   '/attendance/class/:id',
@@ -255,6 +266,7 @@ final _noBar = {
 /// Light blue-grey pages with white cards.
 const _soft = {
   '/office/reports',
+  '/office/reports/material/:id',
   '/office/class-control',
   '/timetable',
   '/my-leave',
@@ -430,6 +442,20 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/announcements/chat/:id/poll',
         builder: (_, s) => NewPollScreen(offeringId: _id(s)),
       ),
+      GoRoute(path: '/notices', builder: (_, _) => const NoticesScreen()),
+      GoRoute(path: '/notices/new', builder: (_, _) => const NewNoticeScreen()),
+      GoRoute(
+        path: '/opened/notice/:id',
+        builder: (_, s) => NoticeReadersScreen(id: _id(s)),
+      ),
+      GoRoute(
+        path: '/opened/resource/:id',
+        builder: (_, s) => WhoOpenedScreen(id: _id(s)),
+      ),
+      GoRoute(
+        path: '/resources/:id/questions',
+        builder: (_, s) => QuestionsScreen(resourceId: _id(s)),
+      ),
       GoRoute(path: '/history', builder: (_, _) => const HistoryScreen()),
       GoRoute(
         path: '/admin/students/:id/history',
@@ -528,6 +554,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, s) => PersonAccessScreen(id: _id(s)),
       ),
       GoRoute(path: '/office/reports', builder: (_, _) => const ReportsScreen()),
+      GoRoute(
+        path: '/office/reports/material/:id',
+        builder: (_, s) => ClassMaterialScreen(offeringId: _id(s), title: s.extra as String?),
+      ),
       GoRoute(path: '/office/changes', builder: (_, _) => const ChangesScreen()),
       GoRoute(
         path: '/office/changes/:id',

@@ -4,15 +4,17 @@
 import { createContext, Fragment, useContext, useState, type CSSProperties } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { query, saveBlob } from '../../lib/api'
-import { seesRecords } from '../../lib/access'
+import { isAdmin, seesRecords } from '../../lib/access'
 import { useGet } from '../../lib/data'
 import { many } from '../../lib/format'
 import { useMe } from '../../lib/session'
-import type { AdmissionReport, ProgramCounts, Province, ReportOut, SectionCounts, SessionCounts } from '../../lib/types'
+import { useSessions } from '../../lib/sessions'
+import type { AdmissionReport, MaterialReport, ProgramCounts, Province, ReportOut, SectionCounts, SessionCounts } from '../../lib/types'
 import { book, type Cell, type Sheet } from '../../lib/xlsx'
 import { Button, Empty, Filter, Load, PageHead, TabButtons } from '../../ui/kit'
 import { Icon, type IconName } from '../../ui/icons'
 import { Admission, admissionSheets } from '../office/AdmissionReport'
+import { Material, materialSheets } from './Material'
 import { recordsLink, type RecordFind } from './Records'
 
 type What = 'added' | 'dropped_out' | 'passed_out'
@@ -37,16 +39,20 @@ export default function ReportsPage() {
   const me = useMe()
   const [params, setParams] = useSearchParams()
   const session = params.get('session') ?? '', program = params.get('program') ?? ''
+  const named = isAdmin(me) || me.levels.includes('founder') // Study material has the names of teachers
+  const material = named && params.get('tab') === 'material'
   const admission = params.get('tab') === 'admission' // people on the way to the college: another list of sessions and numbers
   const ask = query({ session_id: session, program_id: program })
-  const students = useGet<ReportOut>(admission ? null : `/reports${ask}`, { keep: true })
+  const students = useGet<ReportOut>(admission || material ? null : `/reports${ask}`, { keep: true })
   const people = useGet<AdmissionReport>(admission ? `/reports/admission${ask}` : null, { keep: true })
+  const study = useGet<MaterialReport>(material ? `/reports/material${query({ session_id: session })}` : null, { keep: true })
+  const began = useSessions().sessions.filter((s) => s.status !== 'planned')
   const go = (key: string, v: string) => setParams((old) => { if (v) old.set(key, v); else old.delete(key); return old }, { replace: true })
-  const r = admission ? people.data : students.data
-  const save = () => saveBlob(book(admission ? admissionSheets(people.data!) : sheets(students.data!)), admission ? 'admission.xlsx' : 'reports.xlsx')
+  const r = material ? undefined : admission ? people.data : students.data
+  const save = () => material ? saveBlob(book(materialSheets(study.data!)), 'study-material.xlsx') : saveBlob(book(admission ? admissionSheets(people.data!) : sheets(students.data!)), admission ? 'admission.xlsx' : 'reports.xlsx')
   return (
     <div className="report">
-      <PageHead title="Reports" sub={seesRecords(me) && !admission ? 'Click a number to see these students.' : 'Only numbers. No names, phone numbers or marks.'}>
+      <PageHead title="Reports" sub={material ? 'What the teachers put in for their classes, and what the students open.' : seesRecords(me) && !admission ? 'Click a number to see these students.' : 'Only numbers. No names, phone numbers or marks.'}>
         {r && r.programs.length > 0 && (
           <Filter label="Program" value={program} onChange={(e) => go('program', e.target.value)}>
             <option value="">All programs</option>
@@ -58,10 +64,15 @@ export default function ReportsPage() {
             {r.sessions.map((s) => <option key={s.id} value={s.id}>{s.name}{'running' in s && s.running ? ' (now)' : ''}</option>)}
           </Filter>
         )}
-        <Button icon="save" disabled={!r} onClick={save}>Download Excel</Button>
+        {material && began.length > 0 && (
+          <Filter label="Session" value={study.data?.session_id ?? ''} onChange={(e) => go('session', e.target.value)}>
+            {began.map((s) => <option key={s.id} value={s.id}>{s.name}{s.status === 'current' ? ' (now)' : ''}</option>)}
+          </Filter>
+        )}
+        <Button icon="save" disabled={material ? !study.data : !r} onClick={save}>Download Excel</Button>
       </PageHead>
-      <TabButtons value={admission ? 'admission' : 'students'} onChange={(v) => setParams({ ...(program && { program }), ...(v === 'admission' && { tab: v }) }, { replace: true })} items={[['students', 'Students'], ['admission', 'Admission']]} />
-      {admission ? <Load q={people} lines={8}>{(d) => <Admission r={d} />}</Load> : <Load q={students} lines={8}>{(d) => (
+      <TabButtons value={material ? 'material' : admission ? 'admission' : 'students'} onChange={(v) => setParams({ ...(program && { program }), ...(v !== 'students' && { tab: v }) }, { replace: true })} items={[['students', 'Students'], ['admission', 'Admission'], ...(named ? [['material', 'Study material'] as ['material', string]] : [])]} />
+      {material ? <Load q={study} lines={8}>{(d) => <Material r={d} />}</Load> : admission ? <Load q={people} lines={8}>{(d) => <Admission r={d} />}</Load> : <Load q={students} lines={8}>{(d) => (
         <Chosen.Provider value={d.program_id}><div className="report-grid">
           <Cards r={d} />
           <Who r={d} />

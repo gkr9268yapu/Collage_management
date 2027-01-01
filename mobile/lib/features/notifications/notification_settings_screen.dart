@@ -58,12 +58,20 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
                 child: Text('Phone pop-ups. Everything still appears in the bell list (🔔), even when turned off.'),
               ),
               if (role != Role.admin)
-                sw('messages', 'Class messages', 'Messages, files, photos and polls in your classes', s.messages),
+                sw(
+                  'messages',
+                  'Class messages',
+                  role == Role.student
+                      ? 'Messages, files, photos and polls in your classes, and notices of your teachers. '
+                            'Notices of the college always pop up'
+                      : 'Messages, files, photos and polls in your classes. Notices of the college always pop up',
+                  s.messages,
+                ),
               if (role == Role.student) ...[
                 sw(
                   'work',
                   'New work and reminders',
-                  'New assignments, DQs and resources, and "not submitted" reminders',
+                  'New assignments, DQs and resources, questions and answers, and reminders',
                   s.work,
                 ),
                 sw('grades', 'Grades', 'When your work is marked and when your grades are published', s.grades),

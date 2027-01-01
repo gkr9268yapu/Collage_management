@@ -45,7 +45,7 @@ export const SCORE: ScoreOut = { days: 20, present: 18, late: 1, absent: 1, late
 /** What every page of the portal asks for. */
 export const base = (me: MeOut): Record<string, Reply> => ({
   'POST /auth/web/refresh': { access_token: 'token-1', expires_in: 900, user: me },
-  'GET /me': me, 'GET /academic-sessions': [SESSION], 'GET /announcements': [], 'GET /me/notifications/unread': { unread: 0 }, 'GET /me/home': { work: [], classes_today: [], classes_total: 0, classes_taken: 0 },
+  'GET /me': me, 'GET /academic-sessions': [SESSION], 'GET /announcements': [], 'GET /notices/chat': { unread: 0, last_text: null, last_at: null, can_write: null }, 'GET /me/notifications/unread': { unread: 0 }, 'GET /me/home': { coming_up: [], questions: [], work: [], classes_today: [], classes_total: 0, classes_taken: 0 },
 })
 
 export function open(path: string) {

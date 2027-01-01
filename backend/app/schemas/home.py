@@ -2,6 +2,8 @@
 from datetime import date, datetime, time
 
 from app.schemas.common import OutModel
+from app.schemas.notices import ComingUp
+from app.schemas.resources import OpenQuestion
 
 
 class UpcomingWorkOut(OutModel):
@@ -32,6 +34,8 @@ class TodayClassOut(OutModel):
 
 
 class HomeOut(OutModel):
+    coming_up: list[ComingUp] = []  # notices with a date that is not over, for everybody
+    questions: list[OpenQuestion] = []  # teacher: questions of my students without an answer, the oldest first
     # student: my work not handed in yet. admin: work due in the next 7 days, all classes.
     work: list[UpcomingWorkOut] = []
     # teacher: my classes today. admin: today's classes whose attendance is NOT taken yet.

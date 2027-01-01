@@ -31,15 +31,21 @@ from app.models.calls import AbsenceCall
 from app.models.changes import ChangeLog, ChangeRow
 from app.models.employees import Department, Employee, EmployeeLeave, EmployeeLeaveDay
 from app.models.levels import ManagementRight, ProgramHead, UserLevel
+from app.models.notices import Notice, NoticePerson
 from app.models.notifications import Notification, NotificationSettings
 from app.models.requests import StudentRequest, request_classes
-from app.models.resources import Resource
+from app.models.resources import Resource, ResourceQuestion, ResourceReaction, ResourceView
 from app.models.salary import SalaryAccount, SalaryLine, SalaryQuestion, SalaryRate, SalarySlip, SalaryTerm
 from app.models.staff_times import ClassTaught, QrScreen, StaffDay, StaffPhone, StaffScan, TimeRequest
 from app.models.timetable import ClassAction, ClassChange, ClassHour, ClassTime
 from app.models.users import BackupCode, DeviceToken, LoginCode, LoginDevice, RefreshToken, StudentLogin, StudentProfile, StudentStatus, TeacherProfile, User
 
 __all__ = [
+    "Notice",
+    "NoticePerson",
+    "ResourceQuestion",
+    "ResourceReaction",
+    "ResourceView",
     "SalaryAccount",
     "SalaryLine",
     "SalaryQuestion",

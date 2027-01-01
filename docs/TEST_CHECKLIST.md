@@ -239,6 +239,24 @@ Needs HR, a founder and two employees with arrival times. The list of a month ca
 - [ ] Excel list (website): opens in Excel, and the download is in the change history
 - [ ] HR can't agree and can't change the own amount; management with only "See salaries" has no buttons and no bank account; the admin sees nothing but the own salary
 
+## Notices, opened documents and questions (website and app)
+Needs an admin, two teachers, a founder and some students in two sections.
+- [ ] Admin, Announcement, New notice: choose everybody, a program, a section, a subject, single classes. The number of people changes each time
+- [ ] Tick "Also all other employees": Reception and HR get it too, without the tick they don't
+- [ ] A student who is in two chosen classes gets the notice and the notification once
+- [ ] Notice with a photo, a PDF, a web address, and a date: the date stands on Home until the day is over
+- [ ] A teacher can choose only the own classes. Founder, HR and students have no button New notice
+- [ ] "Opened by 1 of 9" grows when a student opens Notices; a click shows the names, not opened first
+- [ ] Change a notice: it says "Changed" and is new again. Remove it: gone for everybody; bring it back in the change history
+- [ ] Student opens a PDF, downloads another one, taps a link: the teacher sees all three with the time; the student sees only the own ticks
+- [ ] Teacher: Remind; the button is gone for a day; only students who have not opened it get the notification
+- [ ] Emoji: give one, change it, take it away. The teacher sees the names, classmates only the numbers
+- [ ] Student asks a question: the teacher gets a notification and sees it on Home. Classmate answers, teacher answers, the asker gets both
+- [ ] Teacher marks the answer of a classmate as right, and takes the mark away
+- [ ] Teacher removes a question: bring it back in the change history. A student removes the own one: it is gone
+- [ ] An old session and a student on a study break: everything can be read, nothing can be written
+- [ ] Founder and admin, Reports, Study material: by teacher, by course, down to the names. Management doesn't have this tab
+
 ## Files inside the app
 - [ ] Teacher and admin: a student's PDF opens inside the app, all pages scroll, pinch zooms; the page number shows.
 - [ ] A JPG/PNG opens and zooms; a .txt shows as text; a Word/Excel file says it can't be shown and Save works.

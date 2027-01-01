@@ -3,9 +3,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config.dart';
 import '../../core/theme.dart';
+import '../../data/admin_models.dart' show SessionStatus;
 import '../../data/report_models.dart';
+import '../../data/resource_models.dart' show MaterialReport;
 import '../admin/admin_common.dart' show AsyncView;
+import '../attendance/attendance_providers.dart' show visibleSessionsProvider;
+import '../auth/auth_controller.dart';
 import 'admission_report.dart';
+import 'material_report.dart';
 import 'office_common.dart' show officeRepositoryProvider;
 import 'report_parts.dart';
 import 'soft.dart';
@@ -21,22 +26,27 @@ final admissionProvider = FutureProvider.autoDispose.family<AdmissionReport, _As
 );
 
 /// Reports, only numbers. Students: how many study, came and left, and where they come from (Stage 13).
-/// Admission: from the first question to the login (Stage 14).
-class ReportsScreen extends StatefulWidget {
+/// Admission: from the first question to the login (Stage 14). Study material: what the teachers put in and the
+/// students open (Stage 19); it has names of teachers, so only the admin and the founder have this tab.
+class ReportsScreen extends ConsumerStatefulWidget {
   const ReportsScreen({super.key});
 
   @override
-  State<ReportsScreen> createState() => _ReportsScreenState();
+  ConsumerState<ReportsScreen> createState() => _ReportsScreenState();
 }
 
-class _ReportsScreenState extends State<ReportsScreen> {
-  bool _admission = false;
+enum _Tab { students, admission, material }
+
+class _ReportsScreenState extends ConsumerState<ReportsScreen> {
+  _Tab _tab = _Tab.students;
   int? _program; // the same on both tabs
-  int? _students, _asked; // the session of each tab: Admission also has sessions that have not started
+  int? _students, _asked, _taught; // the session of each tab: Admission also has sessions that have not started
 
   @override
   Widget build(BuildContext context) {
     final s = Soft.of(context);
+    final auth = ref.watch(authControllerProvider);
+    final named = auth is LoggedIn && (auth.user.isAdmin || auth.user.isFounder);
     return Scaffold(
       backgroundColor: s.page,
       appBar: AppBar(
@@ -54,19 +64,26 @@ class _ReportsScreenState extends State<ReportsScreen> {
             padding: const EdgeInsets.fromLTRB(softGap, 0, softGap, 10),
             child: SizedBox(
               width: double.infinity,
-              child: SegmentedButton<bool>(
+              child: SegmentedButton<_Tab>(
                 key: const Key('report_tabs'),
                 showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Students')),
-                  ButtonSegment(value: true, label: Text('Admission')),
+                segments: [
+                  const ButtonSegment(value: _Tab.students, label: Text('Students')),
+                  const ButtonSegment(value: _Tab.admission, label: Text('Admission')),
+                  if (named) const ButtonSegment(value: _Tab.material, label: Text('Material')),
                 ],
-                selected: {_admission},
-                onSelectionChanged: (v) => setState(() => _admission = v.single),
+                selected: {_tab},
+                onSelectionChanged: (v) => setState(() => _tab = v.single),
               ),
             ),
           ),
-          Expanded(child: _admission ? _admissionTab() : _studentsTab()),
+          Expanded(
+            child: switch (_tab) {
+              _Tab.students => _studentsTab(),
+              _Tab.admission => _admissionTab(),
+              _Tab.material => _materialTab(),
+            },
+          ),
         ],
       ),
     );
@@ -106,6 +123,23 @@ class _ReportsScreenState extends State<ReportsScreen> {
     onSession: (id) => setState(() => _asked = id),
     cards: admissionCards,
   );
+
+  Widget _materialTab() {
+    final began = [
+      for (final s in ref.watch(visibleSessionsProvider).value ?? const [])
+        if (s.status != SessionStatus.planned)
+          (id: s.id as int, name: '${s.name}${s.status == SessionStatus.current ? ' (now)' : ''}'),
+    ];
+    return _Numbers<MaterialReport>(
+      key: const ValueKey('material'),
+      provider: materialProvider(_taught),
+      choices: (r) => (sessions: began, session: _taught ?? r.sessionId, programs: const []),
+      program: null,
+      onProgram: (_) {},
+      onSession: (id) => setState(() => _taught = id),
+      cards: materialCards,
+    );
+  }
 }
 
 /// The filters and the cards of one tab. The last numbers stay on the screen while others are on their way.
@@ -177,19 +211,21 @@ class _NumbersState<T> extends ConsumerState<_Numbers<T>> {
       padding: const EdgeInsets.fromLTRB(softGap, 0, softGap, 6),
       child: Row(
         children: [
-          Expanded(
-            flex: 5,
-            child: ReportPill(
-              key: const Key('choose_program'),
-              label: 'Program',
-              all: 'All programs',
-              options: c.programs,
-              chosen: widget.program,
-              onChosen: widget.onProgram,
+          if (c.programs.isNotEmpty) ...[
+            Expanded(
+              flex: 5,
+              child: ReportPill(
+                key: const Key('choose_program'),
+                label: 'Program',
+                all: 'All programs',
+                options: c.programs,
+                chosen: widget.program,
+                onChosen: widget.onProgram,
+              ),
             ),
-          ),
-          if (c.sessions.isNotEmpty) ...[
-            const SizedBox(width: 10),
+            if (c.sessions.isNotEmpty) const SizedBox(width: 10),
+          ],
+          if (c.sessions.isNotEmpty)
             Expanded(
               flex: 6,
               child: ReportPill(
@@ -200,7 +236,6 @@ class _NumbersState<T> extends ConsumerState<_Numbers<T>> {
                 onChosen: widget.onSession,
               ),
             ),
-          ],
         ],
       ),
     );

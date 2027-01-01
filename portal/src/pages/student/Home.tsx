@@ -6,6 +6,7 @@ import { ago, isoDay, isToday, longDay, marksText, toDate, when, whenIn } from '
 import { SessionPicker, useSessions, weekOf } from '../../lib/sessions'
 import type { AssignmentOut, ChatOut, HomeOut, MyClassAttendance, OfferingOut, UpcomingWorkOut } from '../../lib/types'
 import { Empty, LinkButton, Load, PageHead } from '../../ui/kit'
+import { ComingUpCard } from '../shared/Notices'
 import { AttendanceBar } from '../shared/parts'
 import { SubjectArt, subjectColor, subjectOrder } from './subject'
 
@@ -37,6 +38,7 @@ export function HomePage() {
     <>
       <PageHead title="Dashboard" sub={longDay(isoDay(new Date()))} />
       <Upcoming />
+      <ComingUpCard rows={useGet<HomeOut>('/me/home', { every: 60_000 }).data?.coming_up} />
       <section aria-labelledby="my-courses">
         <div className="section-head">
           <div>

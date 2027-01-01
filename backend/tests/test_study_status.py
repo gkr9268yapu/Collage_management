@@ -253,7 +253,8 @@ def test_3_6_all_or_nobody(client, db, w, admin_headers):
 
 MAY = {("PUT", "/me/photo"), ("DELETE", "/me/photo"), ("PUT", "/me/password"), ("PUT", "/auth/web/password"), ("POST", "/me/devices"),
        ("DELETE", "/me/logins/{device_id}"), ("PUT", "/me/notification-settings"), ("POST", "/me/notifications/read-all"), ("POST", "/me/notifications/opened"),
-       ("POST", "/me/notifications/{notification_id}/read"), ("POST", "/offerings/{offering_id}/messages/read")}
+       ("POST", "/me/notifications/{notification_id}/read"), ("POST", "/offerings/{offering_id}/messages/read"),
+       ("POST", "/notices/opened"), ("POST", "/resources/{resource_id}/opened")}  # reading is counted, nothing else
 
 
 def test_3_6_the_login_stays_but_only_to_read(client, db, w, records, admin_headers):

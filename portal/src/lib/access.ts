@@ -75,7 +75,7 @@ export function roleName(me: MeOut): string {
 }
 
 type Shape = Pick<MeOut, 'role' | 'levels' | 'rights'>
-export type Page = 'home' | 'students' | 'records' | 'teachers' | 'courses' | 'timetable' | 'control' | 'attendance' | 'work' | 'grades' | 'chats' | 'requests' | 'inquiries' | 'applications' | 'new' | 'logins' | 'results' | 'absent' | 'employees' | 'today' | 'missing' | 'screens' | 'leave' | 'mine' | 'times' | 'salary' | 'mysalary' | 'reports' | 'approvals' | 'access' | 'changes'
+export type Page = 'home' | 'students' | 'records' | 'teachers' | 'courses' | 'timetable' | 'control' | 'attendance' | 'work' | 'grades' | 'chats' | 'notices' | 'requests' | 'inquiries' | 'applications' | 'new' | 'logins' | 'results' | 'absent' | 'employees' | 'today' | 'missing' | 'screens' | 'leave' | 'mine' | 'times' | 'salary' | 'mysalary' | 'reports' | 'approvals' | 'access' | 'changes'
 /** The pages in the side menu. More come with the next stages; a page that isn't built is not promised here. */
 export function pagesOf({ role, levels, rights }: Shape): Page[] {
   const classes: Page[] = levels.includes('admin') ? ['students', 'teachers', 'courses', 'timetable', 'control', 'attendance', 'work', 'grades', 'chats', 'requests']
@@ -91,5 +91,6 @@ export function pagesOf({ role, levels, rights }: Shape): Page[] {
   const times = isHr({ levels }) || may('see_employees') || may('decide_leave')
   const staff: [Page, boolean][] = [['employees', isHr({ levels }) || may('see_employees')], ['today', times], ['missing', times], ['leave', seesLeave({ levels })], ['salary', isHr({ levels }) || may('see_salaries')], ['screens', seesScreens({ levels })]]
   const steps: [Page, boolean][] = [['inquiries', seesInquiries({ levels })], ['applications', seesApplications({ levels })], ['new', seesNewStudents({ levels })], ['logins', seesLogins({ levels })], ['results', seesResults({ levels })]]
-  return ['home', ...classes, ...(records ? ['records' as Page] : []), ...steps.filter(([, on]) => on).map(([page]) => page), ...(calls ? ['absent' as Page] : []), ...staff.filter(([, on]) => on).map(([page]) => page), ...(reports ? ['reports' as Page] : []), ...(answers ? ['approvals' as Page] : []), ...(access ? ['access' as Page] : []), ...(access || answers || levels.includes('admin') || levels.includes('hr') ? ['changes' as Page] : []), ...(asksLeave({ role, levels }) ? ['times' as Page, 'mine' as Page, 'mysalary' as Page] : [])]
+  // who has classes finds the notices on top of Announcements
+  return ['home', ...classes, ...(classes.includes('chats') ? [] : ['notices' as Page]), ...(records ? ['records' as Page] : []), ...steps.filter(([, on]) => on).map(([page]) => page), ...(calls ? ['absent' as Page] : []), ...staff.filter(([, on]) => on).map(([page]) => page), ...(reports ? ['reports' as Page] : []), ...(answers ? ['approvals' as Page] : []), ...(access ? ['access' as Page] : []), ...(access || answers || levels.includes('admin') || levels.includes('hr') ? ['changes' as Page] : []), ...(asksLeave({ role, levels }) ? ['times' as Page, 'mine' as Page, 'mysalary' as Page] : [])]
 }

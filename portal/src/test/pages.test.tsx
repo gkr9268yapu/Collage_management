@@ -602,9 +602,9 @@ describe('admin', () => {
 })
 
 describe('resources', () => {
-  const doc = { id: 1, offering_id: 7, title: 'Week 1 slides', description: 'Read pages 1 to 10', file: { id: 50, name: 'week1.pptx', mime_type: 'application/vnd.ms-powerpoint', size_bytes: 2_097_152 }, url: null, created_at: '2026-12-20T05:00:00' }
+  const doc = { id: 1, offering_id: 7, title: 'Week 1 slides', description: 'Read pages 1 to 10', file: { id: 50, name: 'week1.pptx', mime_type: 'application/vnd.ms-powerpoint', size_bytes: 2_097_152 }, url: null, created_at: '2026-12-20T05:00:00', i_opened: null, opened: null, students: null, reactions: { counts: {}, mine: null }, questions: 0, open_questions: 0 }
   const link = { ...doc, id: 2, title: 'C compiler', description: null, file: null, url: 'https://www.programiz.com/c' }
-  const page = (more = {}) => ({ documents: [doc], links: [link], can_edit: true, other_classes: [{ id: 8, section: 'M' }], max_file_mb: 50, ...more })
+  const page = (more = {}) => ({ documents: [doc], links: [link], can_edit: true, can_react: false, other_classes: [{ id: 8, section: 'M' }], max_file_mb: 50, ...more })
   it('a student opens documents and links, and can change nothing', async () => {
     serve({ ...base(person('student')), 'GET /offerings/7': CLASS, 'GET /offerings/7/resources': page({ can_edit: false, other_classes: [] }) })
     open('/classes/7/resources')

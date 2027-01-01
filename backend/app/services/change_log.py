@@ -48,10 +48,12 @@ from app.models import (
     GradeComponent,
     GradeScale,
     ManagementRight,
+    Notice,
     Program,
     ProgramHead,
     QrScreen,
     Resource,
+    ResourceQuestion,
     SalaryAccount,
     SalaryLine,
     SalaryRate,
@@ -74,7 +76,7 @@ from app.models import (
 
 # parents first: a revert adds rows in this order, and deletes them in the opposite order
 TRACKED = (Program, Subject, Section, AcademicSession, SessionHoliday, Department, User, StudentProfile, StudentStatus, TeacherProfile, Employee, UserLevel,
-           ManagementRight, ProgramHead, ClassHour, ClassOffering, ClassTime, ClassAction, ClassChange, TeacherAssignment, Enrollment, GradeComponent, Assignment, AssignmentQuestion, Resource,
+           ManagementRight, ProgramHead, ClassHour, ClassOffering, ClassTime, ClassAction, ClassChange, TeacherAssignment, Enrollment, GradeComponent, Assignment, AssignmentQuestion, Resource, ResourceQuestion, Notice,
            AttendanceSheet, AttendanceRecord, ComponentMark, Submission, DiscussionReply,
            StudentRequest, EmployeeLeave, QrScreen, StaffDay, ClassTaught, SalaryTerm, SalaryRate, SalaryLine, SalaryAccount, AbsenceCall, DocumentKind, Applicant, ApplicantNote, ApplicantDocument, StudentLogin, GradeScale, Setting)
 BY_NAME = {m.__tablename__: m for m in TRACKED}
@@ -94,12 +96,12 @@ SECRET = {"users": {"password_hash", "must_change_password", "temp_password_expi
                     "failed_logins", "locked_until"},
           "qr_screens": {"link_hash", "key_hash", "last_ip", "last_seen_at", "opened_at"}}
 NOISE = {"created_at", "updated_at", "given_at", "client_marked_at", "client_uuid", "version", "reminded_at", "admin_told_at", "hr_told_at", "request_id",
-         "joined_classes"}  # change by themselves;
+         "joined_classes", "changed_at"}  # change by themselves;
 # kept only to bring a deleted row back
 # go together with a mark: saved and put back with it, but alone they are not a change
 QUIET = {"taken_by", "marked_by", "entered_by", "graded_by", "graded_at", "waived_by", "corrected_by", "returned_by", "deleted_by",
          "answered_by", "answered_level", "answered_at", "checked_by", "checked_at", "called_by", "called_at", "placed_by", "accounts_by", "made_by", "ended_by",
-         "typed_by", "typed_at", "confirmed_by", "confirmed_at"}
+         "typed_by", "typed_at", "confirmed_by", "confirmed_at", "removed_by", "is_right"}
 PUBLISHED = {"grades_published_at", "grades_published_by"}
 _CHUNK = 500
 
@@ -183,14 +185,14 @@ def describe(db: Session, **meta) -> None:
 # ---------- noticing the changes ----------
 def _watched(db: Session, obj) -> bool:
     # Students get their own work back on its page: an earlier version of an answer, a reply they removed, a request.
-    # Of the others only removing a reply is written down, not each reply.
-    if isinstance(obj, Submission | DiscussionReply | StudentRequest) and db.info["who"]["user"].role == "student":
+    # Of the others only removing a reply is written down, not each reply. The same for notices and questions.
+    if isinstance(obj, Submission | DiscussionReply | StudentRequest | ResourceQuestion) and db.info["who"]["user"].role == "student":
         return False
     if isinstance(obj, EmployeeLeave) and obj.employee_id == db.info["who"]["user"].id:  # the own leave: on the page My leave
         return False
     if isinstance(obj, StaffDay) and obj.user_id == db.info["who"]["user"].id:  # the own scan
         return False
-    return isinstance(obj, TRACKED) and not (isinstance(obj, DiscussionReply) and inspect(obj).pending)
+    return isinstance(obj, TRACKED) and not (isinstance(obj, DiscussionReply | ResourceQuestion | Notice) and inspect(obj).pending)
 
 
 def _key(obj) -> tuple | None:

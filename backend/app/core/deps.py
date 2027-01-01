@@ -48,9 +48,9 @@ from app.services.change_log import acting
 _bearer = HTTPBearer(auto_error=False)
 
 # A student who passed out only reads (3.6), and so does a student on a study break. This is all they may still change:
-# their photo, password, devices and notifications, and that a chat was read. Somebody on a break may also ask to come
+# their photo, password, devices and notifications, and that a chat, a notice or a document was opened. Somebody on a break may also ask to come
 # back (9.7). A new endpoint is closed for them until it is added here.
-_MAY = r"me/(photo|password|devices|logins/\d+|notification-settings|notifications/.+)|auth/web/password|offerings/\d+/messages/read"
+_MAY = r"me/(photo|password|devices|logins/\d+|notification-settings|notifications/.+)|auth/web/password|offerings/\d+/messages/read|notices/opened|resources/\d+/opened"
 _ONLY_READS = {
     PASSED_OUT: ("You have passed out, so you can only read here", re.compile(rf"/api/v1/({_MAY})")),
     ON_BREAK: ("You are on a study break, so you can only read here",

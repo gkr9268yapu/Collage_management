@@ -21,6 +21,7 @@ export default function StudentPages() {
       <Route path="grades" element={<GradesPage />} />
       <Route path="history" element={<HistoryPage />} />
       <Route path="chats" element={<ChatPage />} />
+      <Route path="notices" element={<ChatPage />} />
       <Route path="teachers" element={<MyTeachersPage />} />
       <Route path="requests" element={<RequestsPage />} />
       <Route path="classes/:id" element={<ClassPage />} />

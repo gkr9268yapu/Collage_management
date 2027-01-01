@@ -19,6 +19,7 @@ import '../attendance/classes_screen.dart' show SessionPicker;
 import '../auth/auth_controller.dart';
 import '../files/file_viewer_screen.dart' show FileKind, kindOf, openFile;
 import '../profile/person_avatar.dart';
+import 'notices_screens.dart' show NewNoticeButton, NoticesTile, noticesChatProvider;
 
 final announcementRepositoryProvider = Provider((ref) => AnnouncementRepository(ref.watch(apiClientProvider)));
 
@@ -73,13 +74,18 @@ class _AnnouncementHomeScreenState extends ConsumerState<AnnouncementHomeScreen>
     final student = roleOf(ref) == Role.student;
     final chats = ref.watch(chatsProvider(_sessionId));
     return Scaffold(
-      appBar: AppBar(title: const Text('Announcement')),
+      appBar: AppBar(title: const Text('Announcement'), actions: const [NewNoticeButton()]),
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(chatsProvider(_sessionId).future),
+        onRefresh: () {
+          ref.invalidate(noticesChatProvider);
+          return ref.refresh(chatsProvider(_sessionId).future);
+        },
         child: ListView(
           key: const Key('chat_home'),
           padding: const EdgeInsets.all(16),
           children: [
+            const NoticesTile(),
+            const SizedBox(height: 4),
             SessionPicker(value: _sessionId, onChanged: (v) => setState(() => _sessionId = v)),
             const SizedBox(height: 12),
             AsyncView(
@@ -613,8 +619,8 @@ class MessageBubble extends ConsumerWidget {
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (m.type == 'image' && m.file != null) _Photo(m.file!),
-          if (m.type == 'file' && m.file != null) _FileCard(m.file!),
+          if (m.type == 'image' && m.file != null) ChatPhoto(m.file!),
+          if (m.type == 'file' && m.file != null) ChatFileCard(m.file!),
           if (m.body != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(m.body!)),
         ],
       );
@@ -684,8 +690,8 @@ class MessageBubble extends ConsumerWidget {
 }
 
 /// A document in a message: the top of its first page (only a PDF has one), its kind, pages and size.
-class _FileCard extends ConsumerWidget {
-  const _FileCard(this.f);
+class ChatFileCard extends ConsumerWidget {
+  const ChatFileCard(this.f, {super.key});
   final FileInfo f;
 
   @override
@@ -766,8 +772,8 @@ class _FileCard extends ConsumerWidget {
   }
 }
 
-class _Photo extends ConsumerWidget {
-  const _Photo(this.f);
+class ChatPhoto extends ConsumerWidget {
+  const ChatPhoto(this.f, {super.key});
   final FileInfo f;
 
   @override

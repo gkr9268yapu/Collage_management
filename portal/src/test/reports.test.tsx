@@ -38,7 +38,7 @@ describe('Reports', () => {
     expect(rows('Address filled in')).toEqual(['Filled in880%', 'Not yet220%'])
     expect(rows('Students over time')).toEqual(['7Sep-Oct 2026', '9Nov-Dec 2026'])
     expect(screen.getByText('Studying at the end of each session (1 more not in a class yet)')).toBeVisible()
-    expect(within(screen.getAllByRole('navigation')[0]!).getAllByRole('link').map((x) => x.textContent)).toEqual(['Home', 'Reports', 'My times', 'My leave', 'My salary', 'Settings'])
+    expect(within(screen.getAllByRole('navigation')[0]!).getAllByRole('link').map((x) => x.textContent)).toEqual(['Home', 'Notices', 'Reports', 'My times', 'My leave', 'My salary', 'Settings'])
   })
   it('for Level 1 no number is a link', async () => {
     serve({ ...base(level1), 'GET /reports': REPORT })

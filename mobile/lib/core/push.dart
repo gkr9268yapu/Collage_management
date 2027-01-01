@@ -113,6 +113,8 @@ final deviceTokenProvider = Provider<DeviceTokenHolder>((ref) => DeviceTokenHold
   if (path == '/office/salary') return ('salary', null);
   if (path == '/office/salary-approvals') return ('salary_approvals', null);
   if (path == '/office/class-control') return ('class_control', null);
+  final asked = RegExp(r'^/resources/(\d+)/questions$').firstMatch(path);
+  if (asked != null) return ('questions', int.parse(asked[1]!));
   final m = RegExp(
     r'^/(assignments|grades/my|grades/class|resources/class|students|requests|office/requests|office/approvals|office/leave|office/leave-approvals|office/employees|attendance/class)(?:/(\d+))?$',
   ).firstMatch(path);
@@ -143,6 +145,9 @@ String? routeForPush(Map<String, dynamic> data, Role role) {
     'chat' when offering != null => '/announcements/chat/$offering',
     'assignment' when assignment != null => '/assignments/$assignment',
     'resource' when offering != null => '/resources/class/$offering',
+    'notice' || 'class_notice' => '/notices',
+    // teachers: a student asks; students: somebody answered
+    'question' || 'answer' when data['resource_id'] != null => '/resources/${data['resource_id']}/questions',
     'submitted' when assignment != null => '/assignments/$assignment', // teachers: a student handed in
     'given_back' when assignment != null => '/assignments/$assignment', // students: hand in again
     'marked' when assignment != null => '/assignments/$assignment', // students: my work was marked

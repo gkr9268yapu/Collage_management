@@ -302,6 +302,11 @@ export interface AssignmentUpdate {
   questions?: string[]
   publish?: boolean | null
 }
+export interface AudienceIn {
+  audience: 'all' | 'programs' | 'sections' | 'subjects' | 'classes'
+  ids?: number[]
+  with_staff?: boolean
+}
 export interface BackupCodesOut {
   codes: string[]
 }
@@ -368,7 +373,7 @@ export interface ChangeOut {
   made_at: string
   actor_name: string
   level: string
-  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'requests' | 'leave' | 'times' | 'salary' | 'calls' | 'applicants' | 'timetable'
+  kind: 'access' | 'people' | 'programs' | 'sessions' | 'classes' | 'enrollments' | 'grades' | 'settings' | 'attendance' | 'marks' | 'work' | 'resources' | 'notices' | 'requests' | 'leave' | 'times' | 'salary' | 'calls' | 'applicants' | 'timetable'
   offering_id: number | null
   title: string
   reason: string | null
@@ -383,6 +388,11 @@ export interface ChatOut {
   unread: number
   last_message: LastMessage | null
   can_post: boolean
+}
+export interface Choice {
+  id: number
+  name: string
+  program_id: number | null
 }
 export interface ChooseTeacherIn {
   offering_id: number
@@ -461,6 +471,12 @@ export interface ComingRequest {
   last_day: string
   from_section: string | null
   to_section: string | null
+}
+export interface ComingUp {
+  id: number
+  text: string
+  event_date: string
+  sent_to: string
 }
 export interface ComponentIn {
   id?: number | null
@@ -980,6 +996,8 @@ export interface HolidayOut {
   name: string
 }
 export interface HomeOut {
+  coming_up: ComingUp[]
+  questions: OpenQuestion[]
   work: UpcomingWorkOut[]
   classes_today: TodayClassOut[]
   classes_total: number
@@ -1325,6 +1343,33 @@ export interface MarksIn {
   component_id: number
   marks: MarkEntry[]
 }
+export interface MaterialClass {
+  offering: OfferingOut
+  documents: number
+  links: number
+  students: number
+  opened: number
+  possible: number
+  opened_percent: number | null
+  questions: number
+  open_questions: number
+}
+export interface MaterialGroup {
+  id: number
+  name: string
+  documents: number
+  links: number
+  opened_percent: number | null
+  questions: number
+  open_questions: number
+  classes: MaterialClass[]
+}
+export interface MaterialReport {
+  session_id: number | null
+  session: string | null
+  teachers: MaterialGroup[]
+  subjects: MaterialGroup[]
+}
 export interface MeOut {
   id: number
   role: string
@@ -1570,6 +1615,58 @@ export interface NoteOut {
 export interface NoteTextIn {
   text: string
 }
+export interface NoticeChoices {
+  programs: Choice[]
+  sections: Choice[]
+  subjects: Choice[]
+  classes: Choice[]
+}
+export interface NoticeCount {
+  students: number
+  teachers: number
+  others: number
+}
+export interface NoticeEdit {
+  body: string
+  event_date: string | null
+}
+export interface NoticeOut {
+  id: number
+  body: string
+  file: FileOut | null
+  event_date: string | null
+  sent_to: string
+  writer: PersonOut
+  as_admin: boolean
+  created_at: string
+  changed_at: string | null
+  is_new: boolean
+  can_change: boolean
+  people: number | null
+  opened: number | null
+}
+export interface NoticeReader {
+  person: PersonOut
+  opened_at: string | null
+}
+export interface NoticeReaders {
+  opened: NoticeReader[]
+  not_opened: NoticeReader[]
+}
+export interface NoticesChat {
+  unread: number
+  last_text: string | null
+  last_at: string | null
+  can_write: 'college' | 'classes' | null
+}
+export interface NoticesOpened {
+  ids: number[]
+}
+export interface NoticesPage {
+  notices: NoticeOut[]
+  has_more: boolean
+  can_write: 'college' | 'classes' | null
+}
 export interface NotificationOut {
   id: number
   kind: string
@@ -1609,9 +1706,34 @@ export interface OfferingOut {
   teachers: UserBrief[]
   attendance_max_marks: number | null
 }
+export interface OpenQuestion {
+  id: number
+  resource_id: number
+  offering_id: number
+  title: string
+  body: string
+  author: string
+  subject_code: string
+  section_name: string
+  created_at: string
+}
+export interface OpenedBy {
+  student: PersonOut
+  first_at: string | null
+  last_at: string | null
+  emoji: 'like' | 'heart' | 'idea' | 'thanks' | 'wow' | 'think' | null
+}
 export interface OpenedIn {
-  page: 'work' | 'grades' | 'resources' | 'requests' | 'approvals' | 'student' | 'logins' | 'timetable' | 'leave' | 'leave_approvals' | 'my_leave' | 'class_control' | 'employee' | 'my_times' | 'missing' | 'attendance' | 'salary' | 'salary_approvals' | 'my_salary'
+  page: 'work' | 'grades' | 'resources' | 'questions' | 'requests' | 'approvals' | 'student' | 'logins' | 'timetable' | 'leave' | 'leave_approvals' | 'my_leave' | 'class_control' | 'employee' | 'my_times' | 'missing' | 'attendance' | 'salary' | 'salary_approvals' | 'my_salary'
   ids?: number[] | null
+}
+export interface OpenedOut {
+  id: number
+  title: string
+  opened: OpenedBy[]
+  not_opened: OpenedBy[]
+  can_remind: boolean
+  reminded_at: string | null
 }
 export interface OtherClass {
   id: number
@@ -1720,6 +1842,21 @@ export interface PollOut {
   my_votes: number[]
   can_vote: boolean
 }
+export interface PostIn {
+  body: string
+}
+export interface PostOut {
+  id: number
+  author: PersonOut
+  body: string | null
+  created_at: string
+  changed_at: string | null
+  from_teacher: boolean
+  is_right: boolean
+  removed: boolean
+  can_change: boolean
+  can_remove: boolean
+}
 export interface PreviewOut {
   classes: number
   warnings: string[]
@@ -1777,9 +1914,29 @@ export interface Province {
   kind: string
   places: PlaceCount[]
 }
+export interface QuestionOut {
+  question: PostOut
+  answers: PostOut[]
+  answered: boolean
+}
+export interface QuestionsOut {
+  resource_id: number
+  title: string
+  questions: QuestionOut[]
+  can_ask: boolean
+  can_answer: boolean
+  can_mark: boolean
+}
 export interface RateIn {
   subject_id: number
   amount: number | string
+}
+export interface ReactIn {
+  emoji: 'like' | 'heart' | 'idea' | 'thanks' | 'wow' | 'think' | null
+}
+export interface Reaction {
+  counts: Record<string, number>
+  mine: 'like' | 'heart' | 'idea' | 'thanks' | 'wow' | 'think' | null
 }
 export interface ReadIn {
   last_message_id: number
@@ -1879,6 +2036,16 @@ export interface ResourceEdit {
   description: string | null
   url: string | null
 }
+export interface ResourceNumbers {
+  id: number
+  title: string
+  is_link: boolean
+  created_at: string
+  opened: number
+  students: number
+  questions: number
+  open_questions: number
+}
 export interface ResourceOut {
   id: number
   offering_id: number
@@ -1887,11 +2054,18 @@ export interface ResourceOut {
   file: FileOut | null
   url: string | null
   created_at: string
+  i_opened: boolean | null
+  opened: number | null
+  students: number | null
+  reactions: Reaction
+  questions: number
+  open_questions: number
 }
 export interface ResourcesOut {
   documents: ResourceOut[]
   links: ResourceOut[]
   can_edit: boolean
+  can_react: boolean
   other_classes: OtherClass[]
   max_file_mb: number
 }

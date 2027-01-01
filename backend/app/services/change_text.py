@@ -7,13 +7,13 @@ from sqlalchemy.orm import Session
 from app.core.employee_fields import LABELS as EMPLOYEE_LABELS, PRIVATE
 from app.core.levels import LEVELS
 from app.core.student_fields import DETAILS, DROPPED_OUT, LONG_LABELS, ON_BREAK, PASSED_OUT, STUDY_STATUS
-from app.models import ChangeRow, StoredFile
+from app.models import ChangeRow, ClassOffering, StoredFile
 from app.services.change_log import BY_NAME, NOISE, PUBLISHED, Row, read
 
 KINDS = {"access": "Access", "people": "People", "programs": "Programs, subjects and sections",
          "sessions": "Sessions and holidays", "classes": "Classes and their teachers",
          "enrollments": "Students in classes", "grades": "Mark parts and letter grades", "settings": "Settings",
-         "attendance": "Attendance", "marks": "Marks", "work": "Assignments and DQs", "resources": "Resources",
+         "attendance": "Attendance", "marks": "Marks", "work": "Assignments and DQs", "resources": "Resources", "notices": "Notices",
          "requests": "Requests of students", "leave": "Leave of employees", "times": "Arrival times", "salary": "Salary", "calls": "Calls of Reception", "timetable": "Timetable and class control", "applicants": "Inquiries and applications"}
 TICKS = {"see_reports": "See reports and charts", "see_students": "See student records", "see_employees": "See employees",
          "see_salaries": "See salaries", "see_ratings": "See teacher ratings", "decide_leave": "Decide leave",
@@ -47,7 +47,7 @@ WHAT = {
     "grade_components": "Mark part", "grade_scale": "Letter grade", "settings": "Setting",
     "attendance_sheets": "Attendance of a day", "attendance_records": "Attendance", "component_marks": "Mark",
     "submissions": "Handed-in work", "assignments": "Assignment or DQ", "assignment_questions": "Question",
-    "resources": "Resource", "discussion_replies": "Reply in a DQ", "student_requests": "Request of a student",
+    "resources": "Resource", "resource_questions": "Question or answer", "notices": "Notice", "discussion_replies": "Reply in a DQ", "student_requests": "Request of a student",
     "absence_calls": "Call to an absent student",
     "applicants": "Inquiry or application", "applicant_notes": "Note of a call", "applicant_documents": "Document of an applicant",
     "document_kinds": "Document for an application", "student_logins": "Way to the login",
@@ -75,7 +75,7 @@ FIELDS = {
     "absent_on": "Absent on", "result": "Result of the call",
     "province": "Province", "district": "District", "wish": "Wish", "how": "Asked", "asked_on": "Asked on", "next_call": "Next call",
     "left_why": "Why not coming", "left_text": "In words", "papers_asked_at": "Asked for missing papers", "is_right": "Checked, it is right",
-    "removed_at": "Removed", "sort_order": "Place in the list", "applicant_id": "Applicant", "kind_id": "Document",
+    "removed_at": "Removed", "event_date": "Date of the event", "sort_order": "Place in the list", "applicant_id": "Applicant", "kind_id": "Document",
     "seats": "Seats", "no_login": "Waits for a login", "came_back": "Came back after dropping out", "old_section_id": "Section before",
     "shift": "Shift", "hour_id": "Class hour", "start_time": "Start", "end_time": "End", "room": "Room", "day": "Class day", "to_day": "New day",
     "ended_at": "Taken back", "end_reason": "Why it was taken back",
@@ -89,7 +89,8 @@ FIELDS = {
     **LONG_LABELS,  # the details of a student
 }
 FIELDS_OF = {("employees", "address"): "Address", ("employees", "first_day"): "First day at the college",  # other words in this table
-             ("employees", "last_day"): "Last day at the college", ("employee_leaves", "answer"): "Answer"}
+             ("employees", "last_day"): "Last day at the college", ("employee_leaves", "answer"): "Answer",
+             ("notices", "body"): "Text", ("resource_questions", "body"): "Text"}
 HIDDEN = {("submissions", "status"), ("submissions", "student_id"), ("component_marks", "student_id"),
           ("component_marks", "class_offering_id"), ("attendance_records", "student_id"),
           ("assignments", "class_offering_id"), ("resources", "class_offering_id"), ("applicant_notes", "applicant_id"),
@@ -208,6 +209,10 @@ class Names:
             return v["title"]
         if table == "applicants":
             return v["full_name"]
+        if table == "notices":
+            return f"“{_short(v['body'])}” for {v['sent_to']}"
+        if table == "resource_questions":
+            return f"{self.name('users', v['author_id'])}: “{_short(v['body'])}”"
         return v["code"] if table == "programs" else v["name"]
 
     def _code(self, v: dict) -> str:
@@ -336,7 +341,7 @@ class Names:
             return TAKES_EFFECT.get(value) or MARKS_RULE[value]
         if value in STUDY_STATUS and (column, table) in (("study_status", "student_profiles"), ("status", "student_statuses")):
             return STUDY_STATUS[value]
-        if column in ("start_date", "end_date", "holiday_date", "sheet_date", "on_date", "back_on", "first_day", "last_day", "absent_on", "asked_on", "next_call", "day", "to_day", *DATE_DETAILS):
+        if column in ("start_date", "end_date", "holiday_date", "sheet_date", "on_date", "back_on", "first_day", "last_day", "absent_on", "asked_on", "next_call", "day", "to_day", "event_date", *DATE_DETAILS):
             return day_text(date.fromisoformat(value))
         if column in ("grades_published_at", "returned_at", "deleted_at", "done_at", "papers_asked_at", "removed_at", "placed_at", "accounts_at", "made_at", "ended_at"):
             return "Yes"
@@ -362,6 +367,11 @@ def by_class(names: Names, rows: list[Row]) -> dict[int | None, list[Row]]:
             v = names.find("assignments", v["assignment_id"])
         elif r.table == "discussion_replies":
             v = names.find("assignments", names.find("submissions", v["submission_id"])["assignment_id"])
+        elif r.table == "resource_questions":
+            v = names.find("resources", v["resource_id"])
+        elif r.table == "notices":  # to classes: it is seen with the changes of the first one; else the work of the office
+            first = next(iter(v["target_ids"]), None) if v["audience"] == "classes" else None
+            v = {"class_offering_id": first if first and names.db.get(ClassOffering, first) else None}
         elif r.table == "class_offerings" and r.op == "changed" and set(r.new) <= PUBLISHED:
             v = {"class_offering_id": int(r.key)}
         elif r.table not in ("attendance_sheets", "component_marks", "grade_components", "assignments", "resources"):
@@ -391,7 +401,17 @@ def _class_title(names: Names, by: dict[str, list[Row]], class_id: int) -> tuple
     if "resources" in by:
         rows = by["resources"]
         what = f"the resource {names.row(rows[0])}" if len(rows) == 1 else many(len(rows), "resource")
-        return "resources", f"{_DONE[rows[0].op]} {what}: {where}"
+        gone = (rows[0].new or {}).get("removed_at", "") if rows[0].op == "changed" else ""
+        return "resources", f"{'Put back' if gone is None else 'Deleted' if gone else _DONE[rows[0].op]} {what}: {where}"
+    if "resource_questions" in by:
+        r = by["resource_questions"][0]
+        v = names.find(r.table, r.key)
+        gone = r.new.get("removed_at", "")
+        done = "Put back" if gone is None else "Removed" if gone else "Changed"
+        what = f"{'an answer' if v['answer_to'] else 'a question'} of {names.name('users', v['author_id'])}"
+        return "resources", f"{done} {what} under {names.name('resources', v['resource_id'])}: {where}"
+    if "notices" in by:
+        return "notices", _notice(names, by["notices"][0])
     if "discussion_replies" in by:
         r = by["discussion_replies"][0]
         v = names.find(r.table, r.key)
@@ -409,6 +429,11 @@ def _class_title(names: Names, by: dict[str, list[Row]], class_id: int) -> tuple
     if all(r.op == "changed" and r.new.get("returned_at") for r in rows):
         return "work", f"Gave back the work of {who(rows)} for {for_what}: {where}"
     return "marks", f"{done} {who(rows)} for {for_what}: {where}"
+
+
+def _notice(names: Names, r: Row) -> str:
+    gone = r.new.get("removed_at", "")
+    return f"{'Put back' if gone is None else 'Removed' if gone else 'Changed'} the notice {names.row(r)}"
 
 
 def _work(names: Names, by: dict[str, list[Row]]) -> str:
@@ -470,6 +495,8 @@ def title_of(names: Names, rows: list[Row], class_id: int | None) -> tuple[str, 
     if "classes_taught" in by:
         r = by["classes_taught"][0]
         return "times", f"{'Took back that this class was taught' if r.op == 'deleted' else 'Confirmed that this class was taught'}: {names.row(r)}"
+    if "notices" in by:
+        return "notices", _notice(names, by["notices"][0])
     if "qr_screens" in by:
         return "times", counted("qr_screens", "QR screen", "QR screens")
     if "departments" in by and "users" not in by and "employees" not in by:

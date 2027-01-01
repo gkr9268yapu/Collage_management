@@ -20,6 +20,12 @@
 | no scan although the class or the   | that employee; HR when attendance was taken without |
 | work has started                    | a scan (time_corrections.py, every few minutes)     |
 | "I forgot to scan"                  | who corrects the times; the employee gets the answer|
+| a notice                            | everybody it was sent to, once: of the admin always |
+|                                     | a pop-up, of a teacher it follows the Messages switch|
+| a question under a document         | the class's teachers (Work switch)                  |
+| an answer to it                     | the student who asked (Work switch)                 |
+| "not opened yet" (the teacher       | the students of the class who have not opened that  |
+| pressed Remind)                     | document (Work switch)                              |
 
 Every notification is also saved for the bell list (Stage 10b), even when the person has no phone
 registered or turned that kind of pop-up off; admins also get class messages in the bell (no pop-up).
@@ -48,7 +54,9 @@ from app.models import (
     Message,
     Notification,
     NotificationSettings,
+    Notice,
     Resource,
+    ResourceQuestion,
     TeacherAssignment,
     User,
     UserLevel,
@@ -111,7 +119,7 @@ def deliver(tokens: list[str], push: Push) -> dict[str, int]:
 KIND_FOR_TYPE = {"chat": "messages", "assignment": "work", "grades": "grades", "marked": "grades",
                  "resource": "work", "given_back": "work", "submitted": "submitted",
                  "request": "requests", "my_request": "requests", "approval": "requests", "break_ends": "requests",
-                 "new_login": "requests", "class_change": "classes",
+                 "new_login": "requests", "class_change": "classes", "notice": "notices", "class_notice": "messages", "question": "work", "answer": "work",
                  "leave_check": "requests", "leave_approval": "requests", "my_leave": "requests",
                  "leave_classes": "classes", "teacher_left": "classes",
                  "scan_reminder": "requests", "my_times": "requests", "time_request": "requests", "scan_missing": "requests",
@@ -119,7 +127,7 @@ KIND_FOR_TYPE = {"chat": "messages", "assignment": "work", "grades": "grades", "
                  "salary_approval": "requests", "salary_hr": "requests", "salary_question": "requests", "my_salary": "requests"}
 SWITCHES = ("messages", "work", "grades")  # the kinds a person can turn off (pop-ups only)
 # always a pop-up: the answer to something the student asked for, a request that waits, or a class at another time
-ALWAYS = ("requests", "classes")
+ALWAYS = ("requests", "classes", "notices")
 
 
 def kind_of(push: Push) -> str:
@@ -286,6 +294,30 @@ def on_resource(background: BackgroundTasks, db: Session, r: Resource, offering:
     push = Push(title=f"New resource in {offering.subject.code}", body=_short(r.title),
                 data={"type": "resource", "offering_id": str(offering.id)})
     queue(background, db, class_students(db, offering.id), push)
+
+
+def on_notice(background: BackgroundTasks, db: Session, n: Notice, people: list[int]) -> None:
+    """One for each person, also when two of the chosen groups have them."""
+    push = Push(title=_short(f"Notice for {n.sent_to[:1].lower() + n.sent_to[1:] if n.audience == 'all' else n.sent_to}", 120),
+                body=_short(n.body), data={"type": "notice" if n.as_admin else "class_notice", "notice_id": str(n.id)})
+    queue(background, db, people, push)
+
+
+def on_question(background: BackgroundTasks, db: Session, q: ResourceQuestion, r: Resource, offering: ClassOffering,
+                asked_by: int | None) -> None:
+    """A question: the teachers of the class. An answer: only who asked. Nobody else is disturbed."""
+    data = {"type": "answer" if q.answer_to else "question", "offering_id": str(offering.id), "resource_id": str(r.id)}
+    if q.answer_to is None:
+        people, title = set(class_teachers(db, offering.id)), f"Question in {_class_name(offering)}"
+    else:
+        people, title = {asked_by}, f"Answer to your question in {offering.subject.code}"
+    queue(background, db, people - {q.author_id, None}, Push(title=title, body=_short(f"{r.title}: {q.body}"), data=data))
+
+
+def on_not_opened(background: BackgroundTasks, db: Session, r: Resource, offering: ClassOffering, people: list[int]) -> None:
+    push = Push(title=f"Please open this for {offering.subject.code}", body=_short(r.title),
+                data={"type": "resource", "offering_id": str(offering.id)})
+    queue(background, db, people, push)
 
 
 def on_grades_published(background: BackgroundTasks, db: Session, offering: ClassOffering) -> None:

@@ -670,9 +670,11 @@ def readable_file(db: Session, user: User, file_id: int) -> tuple[StoredFile, Pa
     if not allowed:
         from app.services.announcements import chat_file_readable  # (here to avoid a circular import)
 
+        from app.services.notices import file_readable as notice_file_readable
         from app.services.resources import resource_file_readable
 
-        allowed = chat_file_readable(db, user, f.id) or resource_file_readable(db, user, f.id)
+        allowed = (chat_file_readable(db, user, f.id) or resource_file_readable(db, user, f.id)
+                   or notice_file_readable(db, user, f.id))
     if not allowed:
         raise _error(status.HTTP_403_FORBIDDEN, "You do not have access to this file")
     path = get_settings().upload_dir / f.storage_path

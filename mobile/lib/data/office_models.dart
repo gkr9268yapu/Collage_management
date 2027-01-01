@@ -115,6 +115,7 @@ const classChangeKinds = {
   'marks': 'Marks',
   'work': 'Assignments and DQs',
   'resources': 'Resources',
+  'notices': 'Notices',
 };
 
 /// The kinds of changes of the office, in the order of the filter.
@@ -134,6 +135,7 @@ const changeKinds = {
   'applicants': 'Inquiries and applications',
   'grades': 'Mark parts and letters',
   'settings': 'Settings',
+  'notices': 'Notices',
 };
 
 /// The change that reverted this one, or that this one reverts.

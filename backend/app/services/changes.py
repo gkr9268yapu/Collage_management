@@ -35,6 +35,11 @@ from app.models import (
     Enrollment,
     GradeComponent,
     GradeScale,
+    Notice,
+    Resource,
+    ResourceQuestion,
+    ResourceReaction,
+    ResourceView,
     SalaryTerm,
     Setting,
     StoredFile,
@@ -54,7 +59,7 @@ from app.services.notify import forget_all_devices, on_marked
 LEVEL_NAMES = {**lv.LEVELS, "teacher": "Teacher", "student": "Student", "staff": "Without a level"}
 MAX_ITEMS = 100
 ACCESS_TABLES = {"user_levels", "management_rights", "program_heads"}
-FILE_COLUMNS = {"resources": "file_id", "users": "avatar_file_id", "applicant_documents": "file_id"}
+FILE_COLUMNS = {"resources": "file_id", "notices": "file_id", "users": "avatar_file_id", "applicant_documents": "file_id"}
 _COUNTED_AGAIN = "The attendance marks and percentages of the classes are counted again at once"
 
 
@@ -149,6 +154,9 @@ def _why_not_in_class(db: Session, actor: User, change: ChangeLog, rows: list[Ro
     if classes.RANKS.get(change.level, 0) > classes.rank(actor, offering):
         return f"{change.actor_name} did this as {LEVEL_NAMES[change.level]}, so it stays. Ask {change.actor_name} if it is wrong"
     tables, office = {r.table for r in rows}, lv.is_founder(actor) or lv.is_admin(actor)
+    if "notices" in tables and not office and any(
+            (Names(db, rows).find(r.table, r.key) or {}).get("written_by") != actor.id for r in rows):
+        return "Only the writer of the notice or the admin can revert this"
     if tables & {"attendance_sheets", "attendance_records"}:
         problem = attendance.edit_problem(db, actor, offering, *_day_of(db, rows))
         return problem[1] if problem and not (lv.is_founder(actor) and problem[0] == status.HTTP_403_FORBIDDEN) else None
@@ -448,6 +456,8 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
                 raise Blocked(f"{label} has an access level. Take it away first, on the page People and access")
             if work and (stays := work.stays(label, now[model][key])):
                 raise Blocked(stays)
+            if model is Resource and not _untouched(db, obj.id):
+                raise Blocked(f"Students have opened “{label}” or asked about it by now. Remove it on the page Resources instead")
             if model is StudentRequest and obj.status != requests.WITH_OFFICE:
                 raise Blocked(f"{label}: this request was answered by now. Revert the answer first")
             if model is Applicant and obj.documents:
@@ -496,7 +506,9 @@ def _apply(db: Session, actor: User, change: ChangeLog, rows: list[Row]) -> list
     _still_right(db, actor, change, rows, had_founder, names, warnings)
     if work:
         _right_class(db, work, rows, names)
-    files.note_use(db, [v.get(FILE_COLUMNS[r.table]) for r in rows if r.table in FILE_COLUMNS for v in (r.old, r.new) if v])
+    files.note_use(db, [v.get(FILE_COLUMNS[r.table]) for r in rows if r.table in FILE_COLUMNS for v in (r.old, r.new) if v]
+                   + [obj.file_id for r in rows if r.table in ("resources", "notices") and r.op == "changed"
+                      and (obj := db.get(BY_NAME[r.table], int(r.key))) is not None])
     db.flush()
     return list(dict.fromkeys(warnings))
 
@@ -508,6 +520,11 @@ _TIMES_PAGE = "This has its own way back: on the page of the employee, under Tim
 _SCREEN_PAGE = "This has its own way back: on the page QR screen, where a screen can be switched on, off and renamed"
 _EMPLOYEE_PAGE = "This has its own way back: on the page Employees, where the person can be brought back or marked as left"
 _LOGIN_PAGE = "This has its own way back: on the pages of Enrollment, where the login can be closed or opened and the tick taken away"
+
+
+def _untouched(db: Session, resource_id: int) -> bool:
+    return all(db.scalar(select(m.resource_id).where(m.resource_id == resource_id).limit(1)) is None
+               for m in (ResourceView, ResourceReaction, ResourceQuestion))
 
 
 def _answers(db: Session, assignment_id: int) -> list[Submission]:
@@ -553,11 +570,15 @@ def _audit(db: Session, work: ClassWork | None, record: AttendanceRecord, old: s
 def _old_values(db: Session, actor: User, change: ChangeLog, model, r: Row, now: dict | None, names: Names,
                 warnings: list[str], work: ClassWork | None) -> int:
     label = names.row(r)
+    if now is None and r.new.get("removed_at") and not _deleted_by_a_person(db, r):
+        raise Blocked(f"{label} is not there any more. What was removed is kept for {files.keep_days(db)} days")
     if now is None:
         raise Blocked(f"{label} was deleted later. Revert that deletion first")
     todo = [c for c in r.old if now[c] != r.old[c]]
     if QUIET.issuperset(todo):
         return 0
+    if model is ResourceQuestion and not now["body"]:
+        raise Blocked(f"The text is not there any more. What was removed is kept for {files.keep_days(db)} days")
     if model is StudentRequest and now["status"] == requests.TAKEN_BACK:
         raise Blocked(f"{label}: the student has taken this request back")
     if model is StudentRequest and "status" in r.new and now["status"] != r.new["status"]:
@@ -588,6 +609,12 @@ def _old_values(db: Session, actor: User, change: ChangeLog, model, r: Row, now:
         people.revoke_all_refresh_tokens(db, obj.user_id)
         forget_all_devices(db, obj.user_id)
     return 1
+
+
+def _deleted_by_a_person(db: Session, r: Row) -> bool:
+    """Was this row deleted by a person, for example with its class? That can be reverted first."""
+    return db.scalar(select(ChangeRow.id).where(ChangeRow.table_name == r.table, ChangeRow.row_key == r.key,
+                                                ChangeRow.new_values.is_(None)).limit(1)) is not None
 
 
 def _whole_scale(db: Session, rows: list[Row]) -> None:

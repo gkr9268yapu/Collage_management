@@ -4,6 +4,7 @@ import { NotFound } from '../../App'
 import { answersLeave, answersRequests, answersSalaries, asksLeave, givesAccess, isAdmin, isTeacher, makesCalls, opensEmployees, seesApplications, seesChanges, seesControl, seesEmployees, seesInquiries, seesLeave, seesLogins, seesNewStudents, seesRecords, seesReports, seesResults, seesSalaries, seesScreens, seesTimes, seesTimetable } from '../../lib/access'
 import { useMe } from '../../lib/session'
 import { ChatPage } from '../shared/Chat'
+import NoticesOnlyPage from '../shared/Notices'
 import { ResourcesPage } from '../shared/Resources'
 import { MyTimetablePage } from '../shared/Timetable'
 import { AttendanceDayPage, AttendanceSummaryPage, CoverPage } from './Attendance'
@@ -50,7 +51,7 @@ export default function StaffPages() {
   const staff = <>{seesEmployees(me) && <Route path="employees" element={<EmployeesPage />} />}{opensEmployees(me) && <Route path="employees/:id" element={<EmployeePage />} />}{seesLeave(me) && <Route path="leave" element={<LeavePage />} />}{asksLeave(me) && <><Route path="my-leave" element={<MyLeavePage />} /><Route path="my-times" element={<MyTimesPage />} /><Route path="my-salary" element={<MySalaryPage />} /></>}{seesSalaries(me) && <Route path="salary" element={<SalaryPage />} />}{seesTimes(me) && <><Route path="today" element={<TodayPage />} /><Route path="missing" element={<MissingPage />} /></>}{seesScreens(me) && <Route path="screens" element={<ScreensPage />} />}</>
   const access = <>{steps}{staff}{seesTimetable(me) && <Route path="timetable" element={<TimetablePage />} />}{seesControl(me) && <Route path="class-control" element={<ClassControlPage />} />}{seesRecords(me) && <Route path="records" element={<RecordsPage />} />}{makesCalls(me) && <Route path="absent" element={<AbsentPage />} />}{seesReports(me) && <Route path="reports" element={<ReportsPage />} />}{(answersRequests(me) || answersLeave(me) || answersSalaries(me)) && <Route path="approvals" element={<ApprovalsPage />} />}{givesAccess(me) && <Route path="access" element={<AccessPage />} />}{seesChanges(me) && <Route path="changes" element={<ChangesPage />} />}</>
   // the office: no classes, so none of the class pages
-  if (!admin && !isTeacher(me)) return <Routes><Route index element={<OfficeHomePage />} />{seesRecords(me) && <Route path="students/:id" element={<StudentPage />} />}{access}<Route path="*" element={<NotFound />} /></Routes>
+  if (!admin && !isTeacher(me)) return <Routes><Route index element={<OfficeHomePage />} /><Route path="notices" element={<NoticesOnlyPage />} />{seesRecords(me) && <Route path="students/:id" element={<StudentPage />} />}{access}<Route path="*" element={<NotFound />} /></Routes>
   return (
     <Routes>
       <Route index element={<HomePage />} />
@@ -60,6 +61,7 @@ export default function StaffPages() {
       <Route path="work" element={<ClassListPage title="Assignments and DQs" part="work" />} />
       <Route path="grades" element={<ClassListPage title={admin ? 'Grades' : 'Gradebook'} part="grades" />} />
       <Route path="chats" element={<ChatPage />} />
+      <Route path="notices" element={<ChatPage />} />
       <Route path="classes/:id" element={<ClassPage />} />
       <Route path="classes/:id/attendance" element={<AttendanceDayPage />} />
       <Route path="classes/:id/attendance/summary" element={<AttendanceSummaryPage />} />

@@ -12,6 +12,8 @@ import { LeaveWaiting } from '../hr/LeaveWaiting'
 import { SalaryWaiting } from '../hr/SalaryWaiting'
 import { useQueries } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { openLink } from '../shared/Material'
+import { ComingUpCard } from '../shared/Notices'
 import { keyOf } from '../../lib/data'
 
 export function HomePage() {
@@ -31,6 +33,7 @@ export function HomePage() {
         {(h) => (
           <div className="split home">
             <div>
+              <ComingUpCard rows={h.coming_up} />
               <section className="block">
                 <div className="block-head"><h2>{admin ? 'Attendance today' : 'Today’s classes'}</h2>{h.classes_total > 0 && <span className="mute">{h.classes_taken} of {h.classes_total} taken</span>}</div>
                 {h.classes_total > 0 && <Bar percent={(h.classes_taken / h.classes_total) * 100} color="var(--ok)" />}
@@ -62,7 +65,7 @@ export function HomePage() {
                     </table>
                   )}
                 </section>
-              ) : <ToMark />}
+              ) : <><Questions rows={h.questions} /><ToMark /></>}
             </div>
             <aside><NewMessages /></aside>
           </div>
@@ -75,6 +78,7 @@ export function HomePage() {
 /** Somebody of the office (founder, management, HR, ...). Their own pages come with the next stages. */
 export function OfficeHomePage() {
   const me = useMe()
+  const { data: home } = useGet<HomeOut>('/me/home', { every: 60_000 })
   const works = (level: string) => me.levels.includes(level) // the founder finds these pages in the menu
   const doors: { may: boolean; title: string; text: string; icon: IconName; to: string }[] = [
     { may: works('founder'), title: 'Timetable', text: 'The week of every section, teacher and room. Only to look.', icon: 'week' as const, to: '/timetable' },
@@ -101,6 +105,7 @@ export function OfficeHomePage() {
       {answersRequests(me) && <RequestBoard />}
       {answersLeave(me) && <LeaveWaiting />}
       {answersSalaries(me) && <SalaryWaiting />}
+      <ComingUpCard rows={home?.coming_up} />
       {doors.length > 0 && (
         <div className="doors">
           {doors.map((d, i) => (
@@ -115,6 +120,23 @@ export function OfficeHomePage() {
       {givesAccess(me) ? <p className="mute">The other pages for your work come with the next stages.</p>
         : !answers && doors.length < 2 && me.levels.length > 0 && <p className="mute">The other pages for {roleName(me)} come with the next stages.</p>}
     </>
+  )
+}
+
+/** Teacher: questions under the own documents that no teacher has answered. */
+function Questions({ rows = [] }: { rows?: HomeOut['questions'] }) {
+  if (!rows.length) return null
+  return (
+    <section className="block">
+      <div className="block-head"><h2>Questions of your students</h2><span className="mute">{many(rows.length, 'open question')}</span></div>
+      <table className="table home-rows">
+        <tbody>
+          {rows.map((q) => (
+            <tr key={q.id}><td><Link to={openLink(q)}><b>{q.body}</b></Link><small>{q.author}, {q.subject_code}, section {q.section_name}. {q.title}</small></td><td className="nowrap wide-only">{ago(q.created_at)}</td><td className="end"><LinkButton small to={openLink(q)}>Answer</LinkButton></td></tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   )
 }
 

@@ -17,6 +17,7 @@ import '../attendance/attendance_providers.dart' show classInfoProvider;
 import '../auth/auth_controller.dart';
 import '../files/file_viewer_screen.dart' show openFile;
 import '../profile/profile_screen.dart' show openLinkProvider;
+import 'material_screens.dart' show ResourceFeet;
 
 final resourceRepositoryProvider = Provider<ResourceRepository>(
   (ref) => ResourceRepository(ref.read(apiClientProvider)),
@@ -67,9 +68,19 @@ class _ResourcesScreenState extends ConsumerState<ResourcesScreen> {
   }
 
   Future<void> _open(Resource r) async {
-    if (r.file != null) return openFile(context, r.file!);
-    final opened = await ref.read(openLinkProvider)(r.url!);
-    if (!opened && mounted) showMessage(context, "This link can't be opened on this phone.");
+    final student = r.iOpened != null;
+    if (r.file != null) {
+      await openFile(context, r.file!); // the server counts it when the file is loaded
+    } else {
+      final told = student ? ref.read(resourceRepositoryProvider).opened(r.id) : null;
+      told?.ignore(); // without internet the link itself says so
+      final opened = await ref.read(openLinkProvider)(r.url!);
+      if (!opened && mounted) showMessage(context, "This link can't be opened on this phone.");
+      try {
+        await told;
+      } catch (_) {}
+    }
+    if (student && !r.iOpened! && mounted) ref.invalidate(classResourcesProvider(_id)); // shows the tick
   }
 
   Future<void> _remove(Resource r) async {
@@ -96,33 +107,38 @@ class _ResourcesScreenState extends ConsumerState<ResourcesScreen> {
     final info = ref.watch(classInfoProvider(_id)).value;
     final theme = Theme.of(context);
 
-    Widget tile(Resource r, bool canEdit) => listCard(
+    Widget tile(Resource r, ClassResources d) => listCard(
       context,
-      ListTile(
-        key: Key('resource_${r.id}'),
-        leading: Icon(r.file == null ? Icons.link : _iconOf(r.file!)),
-        title: Text(r.title),
-        subtitle: Text([r.facts, ?r.description].join('\n')),
-        isThreeLine: r.description != null,
-        trailing: canEdit
-            ? PopupMenuButton<String>(
-                key: Key('resource_menu_${r.id}'),
-                onSelected: (v) => v == 'remove' ? _remove(r) : context.push('/resources/class/$_id/edit/${r.id}'),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Change')),
-                  PopupMenuItem(value: 'remove', child: Text('Remove')),
-                ],
-              )
-            : Icon(r.file == null ? Icons.open_in_new : Icons.chevron_right),
-        onTap: () => _open(r),
+      Column(
+        children: [
+          ListTile(
+            key: Key('resource_${r.id}'),
+            leading: Icon(r.file == null ? Icons.link : _iconOf(r.file!)),
+            title: Text(r.title),
+            subtitle: Text([r.facts, ?r.description].join('\n')),
+            isThreeLine: r.description != null,
+            trailing: d.canEdit
+                ? PopupMenuButton<String>(
+                    key: Key('resource_menu_${r.id}'),
+                    onSelected: (v) => v == 'remove' ? _remove(r) : context.push('/resources/class/$_id/edit/${r.id}'),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'edit', child: Text('Change')),
+                      PopupMenuItem(value: 'remove', child: Text('Remove')),
+                    ],
+                  )
+                : Icon(r.file == null ? Icons.open_in_new : Icons.chevron_right),
+            onTap: () => _open(r),
+          ),
+          ResourceFeet(r, canReact: d.canReact),
+        ],
       ),
     );
 
-    List<Widget> section(String title, String kind, List<Resource> items, bool canEdit) => [
+    List<Widget> section(String title, String kind, List<Resource> items, ClassResources d) => [
       Row(
         children: [
           Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
-          if (canEdit)
+          if (d.canEdit)
             TextButton.icon(
               key: Key('add_$kind'),
               icon: const Icon(Icons.add),
@@ -132,7 +148,7 @@ class _ResourcesScreenState extends ConsumerState<ResourcesScreen> {
         ],
       ),
       if (items.isEmpty) EmptyNote('No ${title.toLowerCase()} yet.'),
-      for (final r in items) tile(r, canEdit),
+      for (final r in items) tile(r, d),
       const SizedBox(height: 12),
     ];
 
@@ -167,8 +183,17 @@ class _ResourcesScreenState extends ConsumerState<ResourcesScreen> {
               data: (d) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ...section('Documents', 'document', d.documents, d.canEdit),
-                  ...section('Links and tools', 'link', d.links, d.canEdit),
+                  if (roleOf(ref) == Role.student)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'Your teacher sees which documents and links you have opened.',
+                        key: const Key('teacher_sees'),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ...section('Documents', 'document', d.documents, d),
+                  ...section('Links and tools', 'link', d.links, d),
                 ],
               ),
             ),

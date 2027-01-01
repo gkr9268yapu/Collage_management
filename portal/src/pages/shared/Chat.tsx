@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { api, formOf, query } from '../../lib/api'
 import { keyOf, newOnBell, useGet, useSave } from '../../lib/data'
 import { ago, clock, fromInput, isoDay, longDay, many, toDate, whenIn } from '../../lib/format'
@@ -8,29 +8,36 @@ import { useMe } from '../../lib/session'
 import { SessionPicker, useSessions } from '../../lib/sessions'
 import type { ChatOut, MessageOut, MessagesPage, PollOut, VoterOut } from '../../lib/types'
 import { useToast } from '../../ui/feedback'
-import { DocCard, FILE_KINDS, FileList, MAX_BYTES } from '../../ui/files'
+import { ChatPhoto, DocCard, FILE_KINDS, FileList, Linked, MAX_BYTES } from '../../ui/files'
 import { Icon } from '../../ui/icons'
-import { Avatar, Bar, Button, Check, Dialog, Empty, FileButton, IconButton, Input, Load, Note, PageHead, SearchBox, useBlobUrl } from '../../ui/kit'
+import { Avatar, Bar, Button, Check, Dialog, Empty, FileButton, IconButton, Input, Load, Note, PageHead, SearchBox } from '../../ui/kit'
+import { NewNotice, NoticesRoom, useNoticesChat } from './Notices'
 
-/** Class announcements: the classes on the left, the messages of one class on the right. */
+/** Announcements: the notices and the classes on the left, the messages of one of them on the right. */
 export function ChatPage() {
   const me = useMe()
   const { id } = useParams()
+  const notices = useLocation().pathname === '/notices'
+  const line = useNoticesChat(15_000).data
   const { param } = useSessions()
   const chats = useGet<ChatOut[]>(`/announcements${query({ academic_session: param })}`, { every: 5_000 })
   const [find, setFind] = useState('')
   const title = me.role === 'student' ? 'Class chats' : 'Announcements'
   return (
-    <div className={id ? 'chat-page open' : 'chat-page'}>
-      <PageHead title={title}><SessionPicker /></PageHead>
+    <div className={id || notices ? 'chat-page open' : 'chat-page'}>
+      <PageHead title={title}><SessionPicker /><NewNotice /></PageHead>
       <Load q={chats}>
         {(all) => {
           const list = all.filter((c) => `${c.offering.subject.name} ${c.offering.subject.code} ${c.offering.section.name}`.toLowerCase().includes(find.toLowerCase()))
-          if (!all.length && !id) return <Empty>There are no class chats in this session.</Empty>
           return (
             <div className="chat">
               <aside className="chat-list">
                 {all.length > 6 && <SearchBox value={find} onChange={setFind} placeholder="Find a class" />}
+                <Link to="/notices" className={notices ? 'on' : ''}>
+                  <div className="spread"><b>Notices</b>{line?.last_at && <small>{ago(line.last_at)}</small>}</div>
+                  <div className="spread"><p>{line?.last_text ?? 'From the college and your teachers'}</p>{!!line?.unread && <b className="count">{line.unread}</b>}</div>
+                </Link>
+                {!all.length && <p className="mute pad">There are no class chats in this session.</p>}
                 {list.map((c) => (
                   <Link key={c.offering.id} to={`/classes/${c.offering.id}/chat`} className={String(c.offering.id) === id ? 'on' : ''}>
                     <div className="spread"><b>{c.offering.subject.name}</b>{c.last_message && <small>{ago(c.last_message.at)}</small>}</div>
@@ -39,7 +46,7 @@ export function ChatPage() {
                   </Link>
                 ))}
               </aside>
-              {id ? <Room key={id} id={Number(id)} title={all.find((c) => String(c.offering.id) === id)?.offering} /> : <div className="chat-none"><Icon name="chat" size={34} /><p>Choose a class to read its messages.</p></div>}
+              {notices ? <NoticesRoom /> : id ? <Room key={id} id={Number(id)} title={all.find((c) => String(c.offering.id) === id)?.offering} /> : <div className="chat-none"><Icon name="chat" size={34} /><p>Choose a class to read its messages.</p></div>}
             </div>
           )
         }}
@@ -148,16 +155,6 @@ function Room({ id, title }: { id: number; title?: ChatOut['offering'] }) {
   )
 }
 
-function Photo({ m }: { m: MessageOut }) {
-  const { url } = useBlobUrl(`/files/${m.file!.id}`)
-  return url ? <img className="chat-photo" src={url} alt={m.file!.name} /> : null
-}
-
-/** Addresses in a message become links. */
-export function Linked({ text }: { text: string }) {
-  return text.split(/(https?:\/\/[^\s<>"]+)/g).map((part, i) => (i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : part))
-}
-
 function Message({ m, mine, follows, onChange, onGone }: { m: MessageOut; mine: boolean; follows: boolean; onChange: () => void; onGone: () => void }) {
   const [asking, setAsking] = useState(false)
   return (
@@ -167,7 +164,7 @@ function Message({ m, mine, follows, onChange, onGone }: { m: MessageOut; mine: 
         {!follows && <header><b>{m.sender.full_name}</b>{m.sender.role !== 'student' && <span className="tag">{m.sender.role === 'admin' ? 'Admin' : 'Teacher'}</span>}<small>{clock(toDate(m.created_at))}</small></header>}
         {m.removed ? <p className="mute">Message removed{m.removed_by && ` by ${m.removed_by}`}</p> : (
           <>
-            {m.type === 'image' && m.file && <Photo m={m} />}
+            {m.type === 'image' && m.file && <ChatPhoto file={m.file} />}
             {m.file && (m.type === 'image' ? <FileList files={[m.file]} /> : <DocCard file={m.file} />)}
             {m.poll && <Poll poll={m.poll} onChange={onChange} />}
             {m.body && !m.poll && <p className="pre"><Linked text={m.body} /></p>}

@@ -22,7 +22,7 @@ FileKind kindOf(String mimeType) => switch (mimeType) {
 };
 
 /// Opens [f] in the viewer. The details go in the address, so a web page reload still works.
-void openFile(BuildContext context, FileInfo f) => context.push(
+Future<void> openFile(BuildContext context, FileInfo f) => context.push<void>(
   Uri(
     path: '/file/${f.id}',
     queryParameters: {'name': f.name, 'type': f.mimeType, 'size': '${f.sizeBytes}'},

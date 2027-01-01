@@ -8,6 +8,7 @@ import '../../core/api_client.dart';
 import '../../data/office_models.dart';
 import '../../data/office_repository.dart';
 import '../admin/admin_common.dart';
+import '../announcements/notices_screens.dart' show noticesChatProvider;
 import '../assignments/assignment_providers.dart';
 import '../attendance/attendance_providers.dart' show historyProvider, summaryProvider, visibleSessionsProvider;
 import '../auth/auth_controller.dart';
@@ -44,6 +45,7 @@ void forgetLists(WidgetRef ref) {
   ref.invalidate(submissionProvider);
   ref.invalidate(discussionProvider);
   ref.invalidate(classResourcesProvider);
+  ref.invalidate(noticesChatProvider);
   invalidateClasses(ref);
   forgetTimetable(ref);
   ref.read(authControllerProvider.notifier).syncProfile();

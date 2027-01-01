@@ -4,6 +4,7 @@ import '../core/api_client.dart';
 import 'admin_models.dart';
 import 'office_models.dart';
 import 'report_models.dart';
+import 'resource_models.dart' show MaterialReport, ResourceNumbers;
 
 /// Calls of the office pages: People and access, and Change history. The server checks on every call that
 /// this person has the level for it (403 otherwise).
@@ -119,6 +120,21 @@ class OfficeRepository {
     '/reports/admission',
     (b) => AdmissionReport.fromJson(b as Map<String, dynamic>),
     query: {'session_id': ?sessionId, 'program_id': ?programId},
+  );
+
+  /// The tab Study material, for the admin and the founder. Without a session: the running one, or the last one.
+  Future<MaterialReport> materialReport({int? sessionId}) => _call(
+    'GET',
+    '/reports/material',
+    (b) => MaterialReport.fromJson(b as Map<String, dynamic>),
+    query: {'session_id': ?sessionId},
+  );
+
+  /// The documents and links of one class, with their numbers.
+  Future<List<ResourceNumbers>> classMaterial(int offeringId) => _call(
+    'GET',
+    '/reports/material/$offeringId',
+    (b) => [for (final r in b as List) ResourceNumbers.fromJson(r as Map<String, dynamic>)],
   );
 
   Future<ChangeDetail> change(int id) =>

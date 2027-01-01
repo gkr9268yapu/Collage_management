@@ -70,6 +70,7 @@ PAGES = {
     "work": (("assignment", "marked", "given_back", "submitted"), "assignment_id"),
     "grades": (("grades",), "offering_id"),
     "resources": (("resource",), "offering_id"),
+    "questions": (("question", "answer"), "resource_id"),
     "requests": (("request", "my_request"), "request_id"),
     "approvals": (("approval",), "request_id"),
     "student": (("break_ends",), "student_id"),
@@ -110,6 +111,26 @@ def chat_was_read(db: Session, user_id: int, offering_id: int, up_to: int) -> No
     seen = [i for i, data in rows if int(json.loads(data).get("message_id", 0)) <= up_to]  # older ones have no message_id
     if seen:
         db.execute(update(Notification).where(Notification.id.in_(seen)).values(read_at=utcnow()))
+
+
+def _of_notice(notice_id: int):
+    """The notifications of one notice. The closing quote keeps 12 apart from 123."""
+    return Notification.kind.in_(("notices", "messages")) & Notification.data.contains(f'"notice_id": "{notice_id}"', autoescape=True)
+
+
+def notices_were_opened(db: Session, user_id: int, ids: list[int]) -> None:
+    """This person saw these notices: their notifications are read too. The caller saves."""
+    for i in ids:
+        db.execute(update(Notification).where(Notification.user_id == user_id, Notification.read_at.is_(None), _of_notice(i))
+                   .values(read_at=utcnow()))
+
+
+def notice_was_changed(db: Session, notice_id: int, text: str) -> None:
+    db.execute(update(Notification).where(_of_notice(notice_id)).values(body=text))
+
+
+def notice_was_removed(db: Session, notice_id: int) -> None:
+    db.execute(delete(Notification).where(_of_notice(notice_id)))
 
 
 def get_settings(db: Session, user: User) -> NotificationSettingsOut:

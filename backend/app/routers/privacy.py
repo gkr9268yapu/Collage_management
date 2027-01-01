@@ -56,7 +56,11 @@ questions about it. You, HR, the founder and those of the management who are all
 only by you, HR and the founder. The app never sends money.</li>
 <li><b>Your study records:</b> attendance, assignment and discussion answers and the files you hand
 in, marks, feedback and grades.</li>
-<li><b>Announcements:</b> chat messages, files and photos sent in your classes, and poll votes.</li>
+<li><b>Documents and links of your classes:</b> for students, when you opened each one for the first and the last time, the emoji
+you gave, and your questions and answers. Your class reads your questions and answers with your name. Your teachers, the admin and
+the founder see which documents you have opened. It never changes your marks.</li>
+<li><b>Announcements:</b> chat messages, files and photos sent in your classes, and poll votes. For notices, whether you have
+opened them: the writer and the admin see that.</li>
 <li><b>Your phone:</b> if you allow notifications, a notification address for your phone (a push
 token). The app keeps you logged in on your phone for up to 30 days.</li>
 <li><b>Your logins:</b> for each phone or browser its kind (for example "Chrome on Windows"), the first and last

@@ -191,6 +191,14 @@ const _today = HomeTile(
   about: 'Who is here, who is late, and who is on leave.',
   wide: true,
 );
+const _notices = HomeTile(
+  'notices',
+  'Notices',
+  Icons.campaign_rounded,
+  stage: '19', // built: /notices (students and teachers find them in Announcement)
+  about: 'What the college wrote to you.',
+  wide: true,
+);
 const _missing = HomeTile(
   'missing',
   'Missing records',
@@ -221,6 +229,7 @@ List<HomeTile> tilesOf(AppUser user) => [
   ...tilesFor(user.role),
   // every day, twice: for teachers it fills the empty place in the grid, for the others it is the first row
   if (user.scans) user.role == Role.teacher ? _scan : _scanRow,
+  if (user.role == Role.staff) _notices,
   if (user.seesTimetable) _timetable,
   if (user.seesControl) _control,
   if (user.isAdmin) ...[_newStudents, requestsTile],

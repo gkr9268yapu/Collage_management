@@ -142,7 +142,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 40),
             child: Text(
-              'New work, reminders, grades and class messages appear here.',
+              'New work, reminders, grades, notices and class messages appear here.',
               key: const Key('no_notifications_hint'),
               textAlign: TextAlign.center, // it takes two lines on a phone: centre both
               style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.outline, height: 1.4),
@@ -195,6 +195,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   IconData _icon(String kind) => switch (kind) {
     'messages' => Icons.chat_rounded,
+    'notices' => Icons.campaign_rounded,
     'grades' => Icons.workspace_premium_rounded,
     'requests' => Icons.mail_rounded,
     'classes' => Icons.event_repeat_rounded,

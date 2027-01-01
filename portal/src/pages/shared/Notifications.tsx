@@ -13,6 +13,8 @@ function linkOf(d: Record<string, string>): string {
   if (d.type === 'chat') return `/classes/${d.offering_id}/chat`
   if (d.type === 'grades') return `/classes/${d.offering_id}/grades`
   if (d.type === 'resource') return `/classes/${d.offering_id}/resources`
+  if (d.type === 'notice' || d.type === 'class_notice') return '/notices'
+  if (d.type === 'question' || d.type === 'answer') return `/classes/${d.offering_id}/resources?questions=${d.resource_id}`
   if (d.type === 'request') return `/requests?open=${d.request_id}`
   if (d.type === 'approval') return `/approvals?open=${d.request_id}`
   if (d.type === 'break_ends') return `/students/${d.student_id}`
@@ -33,7 +35,7 @@ function linkOf(d: Record<string, string>): string {
   if (d.type === 'teacher_left') return `/employees/${d.employee_id}`
   return d.assignment_id ? `/work/${d.assignment_id}` : '/'
 }
-const ICON: Record<string, IconName> = { messages: 'chat', work: 'doc', grades: 'chart', submitted: 'up', requests: 'mail', classes: 'week' }
+const ICON: Record<string, IconName> = { messages: 'chat', notices: 'chat', work: 'doc', grades: 'chart', submitted: 'up', requests: 'mail', classes: 'week' }
 
 export function NotificationRows({ items, onOpen }: { items: NotificationOut[]; onOpen?: () => void }) {
   if (!items.length) return <Empty>No notifications. New messages, work and marks will show here.</Empty>
@@ -79,8 +81,8 @@ export function NotificationsPage() {
 }
 
 const SWITCHES = {
-  messages: ['Class messages', 'Messages, files, photos and polls in your classes'],
-  work: ['New work and reminders', 'New assignments, DQs and resources, and “not submitted” reminders'],
+  messages: ['Class messages', 'Messages, files, photos and polls in your classes, and notices of your teachers. Notices of the college always pop up'],
+  work: ['New work and reminders', 'New assignments, DQs and resources, questions and answers, and reminders'],
   grades: ['Grades', 'When your work is marked and when your grades are published'],
 } as const
 

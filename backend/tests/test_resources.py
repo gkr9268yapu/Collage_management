@@ -137,7 +137,7 @@ def test_one_upload_for_several_sections(client, db, world, people, it_m, upload
     assert client.get(f"{API}/files/{d['file']['id']}", headers=people["s2"]).status_code == 200
     assert client.get(f"{API}/files/{d['file']['id']}", headers=people["s1"]).status_code == 403
     assert client.delete(f"{API}/resources/{m[0]['id']}", headers=people["t1"]).status_code == 204
-    assert (on_disk(uploads), rows(db, StoredFile), rows(db, Resource)) == (1, 1, 0)
+    assert (on_disk(uploads), rows(db, StoredFile), rows(db, Resource)) == (1, 1, 2)  # the rows stay, marked as removed
     assert client.get(f"{API}/files/{d['file']['id']}", headers=people["s2"]).status_code == 403
     assert client.delete(f"{API}/resources/{d['id']}", headers=people["t1"]).status_code == 404
 

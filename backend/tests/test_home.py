@@ -61,7 +61,8 @@ def test_student_sees_only_their_own_classes(client, world):
     assert [w["title"] for w in home(client, auth(client, "S002", "student"))["work"]] == ["Python lab"]
     # nothing at all: an empty card ("No upcoming activity")
     assert home(client, auth(client, "S003", "student")) == {
-        "work": [], "classes_today": [], "classes_total": 0, "classes_taken": 0}
+        "work": [], "classes_today": [], "classes_total": 0, "classes_taken": 0,
+        "coming_up": [], "questions": []}
 
 
 def test_dropped_student_no_longer_sees_the_work(client, db, world):

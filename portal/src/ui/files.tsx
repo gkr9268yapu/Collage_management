@@ -72,6 +72,17 @@ export function DocCard({ file }: { file: FileOut }) {
   )
 }
 
+/** A photo in a message. */
+export function ChatPhoto({ file }: { file: FileOut }) {
+  const { url } = useBlobUrl(`/files/${file.id}`)
+  return url ? <img className="chat-photo" src={url} alt={file.name} /> : null
+}
+
+/** Addresses in a message become links. */
+export function Linked({ text }: { text: string }) {
+  return text.split(/(https?:\/\/[^\s<>"]+)/g).map((part, i) => (i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : part))
+}
+
 export function FileList({ files, onRemove }: { files: FileOut[]; onRemove?: (f: FileOut) => void }) {
   const { show, viewer } = useFileViewer()
   if (!files.length) return null

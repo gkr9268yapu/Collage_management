@@ -22,7 +22,7 @@ from app.schemas.assignments import (
     SubmissionOut,
 )
 from app.services import assignments as svc
-from app.services import notify, previews
+from app.services import notify, previews, resource_people
 
 router = APIRouter(tags=["assignments"])
 
@@ -239,6 +239,7 @@ def put_reply_back(reply_id: int, user: User = Depends(get_current_user), db: Se
 @router.get("/files/{file_id}")
 def download_file(file_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     f, path = svc.readable_file(db, user, file_id)
+    resource_people.file_was_opened(db, user, file_id)  # a document of a class: its teacher sees who opened it
     return FileResponse(path, media_type=f.mime_type, filename=f.original_name)
 
 

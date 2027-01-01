@@ -235,12 +235,13 @@ void main() {
       }
     });
 
-    testWidgets('the founder: eleven rows, no classes card and no search', (tester) async {
+    testWidgets('the founder: twelve rows, no classes card and no search', (tester) async {
       final server = serverFor(founder);
       await pumpApp(tester, saved: founder, server: server);
       tester.view.physicalSize = const Size(1080, 3600); // tall enough for all rows
       await tester.pumpAndSettle();
       expect(tileKeys(tester), [
+        'notices',
         'timetable',
         'control',
         'approvals',
@@ -307,6 +308,7 @@ void main() {
       await pumpApp(tester, saved: before, server: serverFor(now));
       expect(tileKeys(tester), [
         'scan',
+        'notices',
         'my_times',
         'my_leave',
         'my_salary',

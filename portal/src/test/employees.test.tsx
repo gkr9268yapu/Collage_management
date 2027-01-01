@@ -43,7 +43,7 @@ describe('Employees', () => {
     const sent = serve({ ...routes, 'GET /employees': (s: { path: string }) => list(s.path.includes('kind=other') ? [GITA] : [TARA]) })
     open('/employees')
     expect(await find('link', 'Tara Sen')).toHaveAttribute('href', '/employees/41')
-    expect(menu()).toEqual(['Home', 'Employees', 'Today', 'Missing records', 'Leave', 'Salary', 'QR screen', 'Change history', 'My times', 'My leave', 'My salary', 'Settings'])
+    expect(menu()).toEqual(['Home', 'Notices', 'Employees', 'Today', 'Missing records', 'Leave', 'Salary', 'QR screen', 'Change history', 'My times', 'My leave', 'My salary', 'Settings'])
     await userEvent.click(screen.getByRole('tab', { name: /Other employees/ }))
     expect(await find('link', 'Gita Lama')).toBeVisible()
     await userEvent.selectOptions(screen.getByLabelText('Department'), 'Security')
@@ -247,7 +247,7 @@ describe('answering leave', () => {
     await userEvent.click(await find('button', 'Refuse'))
     expect(screen.queryByRole('radio', { name: 'Students' })).toBeNull()
     expect(within(await find('dialog', 'Refuse this leave?')).getByLabelText('Why?')).toBeRequired()
-    expect(menu()).toEqual(['Home', 'Today', 'Missing records', 'Approvals1', 'Change history', 'My times', 'My leave', 'My salary', 'Settings'])
+    expect(menu()).toEqual(['Home', 'Notices', 'Today', 'Missing records', 'Approvals1', 'Change history', 'My times', 'My leave', 'My salary', 'Settings'])
   })
   it('says why somebody can’t answer', async () => {
     serve({ ...routes, 'GET /leave-approvals/5': one({ ...SENT, why_not_answer: 'You checked this leave yourself, so somebody else answers it' }) })

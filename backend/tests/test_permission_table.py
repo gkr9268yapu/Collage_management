@@ -25,13 +25,15 @@ Who:  public = no login · any = any logged-in user · admin · staff = admin or
       salaries = looks at every salary: HR, the founder, management with this right (tests/test_salary.py) ·
       salary_work = writes amounts and bank accounts: HR, and the founder for the only person in HR ·
       salary_answers = the founder, or management with the right to decide salaries ·
+      openers = who opened a document: the teachers of the class, the admin and the founder ·
+      material = the tab Study material of Reports: the admin and the founder ·
       changes = the admin, the founder, HR, management with one of these rights, and a teacher (only the work in their
       own classes)
 Scope (what the ids in the path belong to, for the "other person" test):
       class = class it_n · work = an assignment of it_n · sub = student1's DQ answer in it_n ·
       file = a file of that answer · reply = student1's reply · person = student1 ·
       message = student1's chat message in it_n · poll = a poll in it_n's chat ·
-      resource = a link in it_n's Resources · teachers = the teachers of class it_n · None
+      resource = a link in it_n's Resources · post = a question of student1 under it · notice = of teacher1 to it_n · teachers = the teachers of class it_n · None
 
 Part 5 asks every address again with every access level of Stage 11a.
 """
@@ -157,6 +159,28 @@ TABLE: dict[tuple[str, str], tuple[str, str | None]] = {
     ("POST", "/offerings/{offering_id}/resources"): ("staff", "class"),
     ("PUT", "/resources/{resource_id}"): ("staff", "resource"),
     ("DELETE", "/resources/{resource_id}"): ("staff", "resource"),
+    ("POST", "/resources/{resource_id}/opened"): ("any", "resource"),
+    ("GET", "/resources/{resource_id}/opened"): ("openers", "resource"),
+    ("POST", "/resources/{resource_id}/remind"): ("staff", "resource"),
+    ("PUT", "/resources/{resource_id}/reaction"): ("student", "resource"),
+    ("GET", "/resources/{resource_id}/questions"): ("any", "resource"),
+    ("POST", "/resources/{resource_id}/questions"): ("student", "resource"),
+    ("POST", "/questions/{post_id}/answers"): ("any", "post"),
+    ("PUT", "/questions/{post_id}"): ("any", "post"),  # only the own text (test_material.py)
+    ("DELETE", "/questions/{post_id}"): ("any", "post"),
+    ("PUT", "/questions/{post_id}/right"): ("staff", "post"),
+    ("GET", "/reports/material"): ("material", None),
+    ("GET", "/reports/material/{offering_id}"): ("material", None),
+    # ---- notices ----
+    ("GET", "/notices"): ("any", None),  # only what was sent to me (test_notices.py)
+    ("GET", "/notices/chat"): ("any", None),
+    ("POST", "/notices/opened"): ("any", None),
+    ("GET", "/notices/choices"): ("staff", None),  # a teacher: only the own classes
+    ("POST", "/notices/count"): ("staff", None),
+    ("POST", "/notices"): ("staff", None),
+    ("PUT", "/notices/{notice_id}"): ("staff", "notice"),
+    ("DELETE", "/notices/{notice_id}"): ("staff", "notice"),
+    ("GET", "/notices/{notice_id}/people"): ("staff", "notice"),
     # ---- requests of students (tests/test_requests.py) ----
     ("GET", "/me/requests"): ("student", None),  # only my own
     ("GET", "/me/requests/classes"): ("student", None),
@@ -327,6 +351,8 @@ ALLOWED_ROLES = {
     "timetable": {"admin"},
     "control": {"admin"},
     "access": set(),
+    "openers": {"admin", "teacher"},
+    "material": {"admin"},
     "employee": {"admin", "teacher"},
     "employees": {"admin"},
     "departments": {"admin"},
@@ -351,7 +377,7 @@ ALLOWED_ROLES = {
 }
 ALL_IDS = ["offering_id", "assignment_id", "submission_id", "reply_id", "file_id", "student_id", "session_id",
            "user_id", "program_id", "section_id", "subject_id", "teacher_id", "message_id", "poll_id",
-           "resource_id", "change_id", "request_id", "applicant_id", "note_id", "document_id", "action_id", "leave_id", "screen_id", "slip_id", "question_id",
+           "resource_id", "change_id", "request_id", "applicant_id", "note_id", "document_id", "action_id", "leave_id", "screen_id", "slip_id", "question_id", "post_id", "notice_id",
            "line_id", "term_id", "day"]
 LOGINS = {"admin": ("admin1", "admin"), "teacher": ("T001", "teacher"), "student": ("S001", "student")}
 
@@ -420,8 +446,10 @@ def records(client, db, world, admin_headers, monkeypatch, tmp_path):
                        json={"question": "Ok?", "options": ["Yes", "No"]}).json()["poll"]
     resource = client.post(f"{API}/offerings/{world.it_n.id}/resources", headers=t1,
                            data={"title": "Notes", "url": "https://example.com"}).json()
+    asked = client.post(f"{API}/resources/{resource['id']}/questions", headers=s1, json={"body": "Why?"}).json()
+    notice = client.post(f"{API}/notices", headers=t1, data={"audience": "classes", "ids": str(world.it_n.id), "body": "Hello"}).json()
     return {
-        "resource_id": resource["id"],
+        "resource_id": resource["id"], "post_id": asked["questions"][0]["question"]["id"], "notice_id": notice["id"],
         "offering_id": world.it_n.id, "assignment_id": dq["id"], "submission_id": sub["id"],
         "file_id": sub["files"][0]["id"], "reply_id": reply["id"], "student_id": world.student1.id,
         "component_id": parts["parts"][1]["id"], "message_id": message["id"], "poll_id": poll["id"],
@@ -457,6 +485,12 @@ def body_for(method: str, path: str, r: dict, world) -> dict:
         return {"data": {"title": "x", "url": "https://example.com"}}
     if path == "/resources/{resource_id}" and method == "PUT":
         return {"json": {"title": "x"}}
+    if path.startswith("/questions/") or path == "/resources/{resource_id}/questions" and method == "POST":
+        return {"json": {"right": True} if path.endswith("/right") else {"body": "Because"}}
+    if path.endswith("/reaction"):
+        return {"json": {"emoji": "like"}}
+    if path == "/notices/{notice_id}":
+        return {"json": {"body": "x"}}
     if path.endswith("/teachers") and method == "POST":
         return {"json": {"teacher_id": world.teacher1.id}}
     if path.endswith("/polls"):
@@ -478,7 +512,7 @@ SCOPED = sorted((m, p, who) for (m, p), (who, scope) in TABLE.items() if scope)
 @pytest.mark.parametrize(("method", "path", "who"), SCOPED)
 def test_other_people_never_get_class_data(client, world, records, method, path, who):
     """teacher2 (another class) and student2 (not in it_n) are refused everything of it_n."""
-    outsiders = [("T002", "teacher")] if who in ("staff", "any") else []
+    outsiders = [("T002", "teacher")] if who in ("staff", "any", "openers") else []
     outsiders += [("S002", "student")] if who in ("student", "any") else []
     for login in outsiders:
         r = client.request(method, fill(path, records), headers=auth(client, *login), **body_for(method, path, records, world))
@@ -491,7 +525,7 @@ READS = sorted((p, who) for (m, p), (who, scope) in TABLE.items() if scope not i
 @pytest.mark.parametrize(("path", "who"), READS)
 def test_the_right_people_do_get_it(client, world, records, path, who):
     """...while the class's own teacher (or student) gets an answer: the table's ids are real."""
-    logins = {"staff": [("T001", "teacher")], "student": [("S001", "student")],
+    logins = {"staff": [("T001", "teacher")], "openers": [("T001", "teacher")], "student": [("S001", "student")],
               "any": [("T001", "teacher"), ("S001", "student")]}[who]
     for login in logins:
         if path == "/assignments/{assignment_id}/submissions" and login[1] == "student":
@@ -533,7 +567,7 @@ def test_every_address_with_every_level(client, db, world, records, level):
         if who == "public" or path == "/me/password" or (method, path) == ("PUT", "/access/people/{user_id}/levels"):
             continue
         status = ask(client, headers, records, world, method, path).status_code
-        opens = {"access": ("founder", "access"), "changes": ("founder", "access", "management", "hr"),
+        opens = {"openers": ("founder",), "material": ("founder",), "access": ("founder", "access"), "changes": ("founder", "access", "management", "hr"),
                  "employee": OFFICE, "employees": ("founder", "access", "management", "hr"), "departments": ("hr",), "hr": ("hr",),
                  "leave": ("founder", "hr"), "leave_answers": ("founder", "access", "management"),
                  "times": ("founder", "access", "management", "hr"), "screens": ("founder", "hr"),
@@ -550,7 +584,7 @@ def test_every_address_with_every_level(client, db, world, records, level):
 
 
 SEES = {(m, p) for (m, p), (who, scope) in TABLE.items()
-        if m == "GET" and who in ("any", "staff") and scope in ("class", "work", "sub", "person", "file")
+        if m == "GET" and who in ("any", "staff") and scope in ("class", "work", "sub", "person", "file", "resource")
         and "messages" not in p}
 CORRECTS = {("PUT", "/offerings/{offering_id}/attendance/day"), ("PUT", "/offerings/{offering_id}/grades"),
             ("PUT", "/submissions/{submission_id}/grade"), ("POST", "/submissions/{submission_id}/give-back"),

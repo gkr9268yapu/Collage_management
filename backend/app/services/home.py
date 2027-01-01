@@ -6,6 +6,7 @@
   and whether the attendance is taken.
 - Admin: the same for every class (how many taken, and the ones not taken yet), plus work due in the
   next 7 days across all classes.
+- Everybody: the notices with a date that is not over yet (Stage 19); a teacher also the open questions of students.
 Every list starts from access.my_offerings_stmt, so nobody sees a class that isn't theirs.
 """
 from datetime import date, datetime, time, timedelta
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.access import my_offerings_stmt
 from app.models import AcademicSession, Assignment, AttendanceSheet, ClassChange, ClassOffering, Submission, User
 from app.schemas.home import HomeOut, TodayClassOut, UpcomingWorkOut
-from app.services import schedule
+from app.services import notices, resource_questions, schedule
 from app.services.schedule import Schedule
 
 ADMIN_WORK_DAYS = 7
@@ -100,6 +101,14 @@ def classes_today(db: Session, user: User, day: date) -> list[TodayClassOut]:
 
 
 def home(db: Session, user: User, now: datetime, day: date) -> HomeOut:
+    out = _work(db, user, now, day)
+    out.coming_up = notices.coming_up(db, user)
+    if user.role == "teacher":
+        out.questions = resource_questions.open_questions(db, user)
+    return out
+
+
+def _work(db: Session, user: User, now: datetime, day: date) -> HomeOut:
     if user.role == "student":
         return HomeOut(work=student_work(db, user, now))
     today = classes_today(db, user, day)

@@ -13,6 +13,7 @@ import { Icon, rem } from '../ui/icons'
 import { Avatar, IconButton, useAway, useSettled } from '../ui/kit'
 import { hitLink, KIND_NAME } from '../pages/shared/Search'
 import { NotificationRows } from '../pages/shared/Notifications'
+import { useNoticesChat } from '../pages/shared/Notices'
 import { CHAT, menuItem, type Item } from './menu'
 
 const STUDENT: Item[] = [
@@ -56,7 +57,7 @@ export function Shell() {
   const side = useRef<HTMLElement>(null)
   const works = me.role === 'student' || isTeacher(me) || isAdmin(me) // has classes
   const { data: chats } = useGet<ChatOut[]>(works ? '/announcements' : null, { every: 60_000 })
-  const unread = chats?.reduce((n, c) => n + c.unread, 0) ?? 0
+  const unread = (chats?.reduce((n, c) => n + c.unread, 0) ?? 0) + (useNoticesChat().data?.unread ?? 0)
   const student = me.role === 'student'
   const worksIn = (level: string) => me.levels.includes(level)
   // salaries are agreed to as a list, so each month that waits counts once
